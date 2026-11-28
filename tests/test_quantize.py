@@ -2,13 +2,14 @@ import cv2
 import numpy as np
 import pytest
 
-from tessellatum.core.color import MIN_PALETTE_DE00, pairwise_de00
+from tessellatum.core.color import MIN_PALETTE_DE00, bgr_to_lab, ciede2000, pairwise_de00
 from tessellatum.core import quantize as quantize_module
 from tessellatum.core.quantize import (
     _lab_centers_to_bgr,
     _merge_close_colors,
     _nearest_color,
     _sparse_bilateral,
+    _toward_faces,
     bilateral_filter,
     quantize,
 )
@@ -352,6 +353,80 @@ def test_the_faces_and_the_subject_keep_their_near_blacks():
     keep[:90] = True  # the near-blacks are the subject
     _, kept = quantize(image, num_colors=12, blur_sigma=0.0, min_de00=4.0, paper_black_lstar=25.0, keep=keep)
     assert _darks(kept) == 3
+
+
+SKIN = (120, 150, 210)  # BGR: a warm skin tone, far from every color of the picture around it
+
+
+def _small_face_picture() -> tuple[np.ndarray, np.ndarray]:
+    """A ramp of greens over a ramp of grays, which k-means splits into all the colors it is given, and a face of skin
+    a quarter of a percent of the picture; and the face's mask."""
+    image = np.zeros((400, 400, 3), np.uint8)
+    ramp = np.linspace(0, 1, 400)[:, None]
+    image[:200] = (np.array([60, 140, 40]) * (1 - ramp) + np.array([110, 200, 90]) * ramp).astype(np.uint8)
+    image[200:] = (np.array([90, 90, 90]) * (1 - ramp) + np.array([200, 200, 200]) * ramp).astype(np.uint8)
+    face = np.zeros((400, 400), dtype=bool)
+    face[100:120, 300:320] = True
+    image[face] = SKIN
+    return image, face
+
+
+def _off_skin(palette: np.ndarray, color_index: int) -> float:
+    return float(ciede2000(bgr_to_lab(np.array([[SKIN]], np.uint8)), bgr_to_lab(palette[color_index][None, None]))[0, 0])
+
+
+def test_a_small_face_gets_a_color_of_its_own():
+    # The 1909 lock keeper's face, 0.7% of the picture, was painted in the greens and grays of the lock around it.
+    image, face = _small_face_picture()
+
+    labels, without = quantize(image, num_colors=6, blur_sigma=0.0)
+    assert _off_skin(without, labels[110, 310]) > 15
+
+    labels, palette = quantize(image, num_colors=6, blur_sigma=0.0, faces=face)
+    assert _off_skin(palette, labels[110, 310]) < 1
+    assert labels.shape == face.shape and labels.max() == len(palette) - 1  # labels for the picture's pixels only
+
+
+def test_a_face_of_one_color_s_share_or_more_leaves_the_page_as_it_is(sample_image_bgr):
+    face = np.zeros(sample_image_bgr.shape[:2], dtype=bool)
+    face[: face.shape[0] // 2, : face.shape[1] // 2] = True  # a quarter of the picture, over a sixth
+
+    plain = quantize(sample_image_bgr, num_colors=6, blur_sigma=2.0)
+    with_face = quantize(sample_image_bgr, num_colors=6, blur_sigma=2.0, faces=face)
+
+    assert np.array_equal(plain[0], with_face[0]) and np.array_equal(plain[1], with_face[1])
+
+
+@pytest.mark.parametrize("face_pixels", [1, 7, 30])
+def test_the_faces_count_as_one_color_s_average_share_of_the_samples(face_pixels):
+    assert quantize_module.FACE_COLORS == 1
+    samples = np.arange(300, dtype=np.float32).reshape(100, 3)
+    faces = np.zeros(100, dtype=bool)
+    faces[np.arange(face_pixels) * 3] = True
+    kept = np.zeros(100, dtype=bool)
+    kept[:50] = True
+
+    weighed, weighed_kept = _toward_faces(samples, kept, faces, num_colors=5)
+
+    in_faces = np.isin(weighed[:, 0], samples[faces, 0])
+    if face_pixels >= 20:  # a fifth of the picture already
+        assert weighed is samples and weighed_kept is kept
+    else:
+        assert in_faces.sum() / len(weighed) == pytest.approx(1 / 5, abs=1 / len(weighed))
+        assert np.array_equal(weighed[:100], samples) and np.array_equal(weighed_kept[:100], kept)
+        assert np.array_equal(weighed_kept[100:], np.isin(weighed[100:, 0], samples[kept, 0]))
+        # The repeats are spread over the faces' pixels: none is repeated more than once more than another.
+        repeats = np.unique(weighed[100:, 0], return_counts=True)[1]
+        assert len(repeats) == min(face_pixels, len(weighed) - 100) and repeats.max() - repeats.min() <= 1
+
+
+def test_without_faces_or_with_one_color_the_samples_are_left_as_they_are():
+    samples = np.zeros((10, 3), dtype=np.float32)
+    faces = np.zeros(10, dtype=bool)
+    assert _toward_faces(samples, None, None, 4)[0] is samples
+    assert _toward_faces(samples, None, faces, 4)[0] is samples
+    faces[0] = True
+    assert _toward_faces(samples, None, faces, 1)[0] is samples
 
 
 def test_a_picture_without_darks_paper_can_t_show_is_the_same_page_whatever_the_paper_s_black(sample_image_bgr):
