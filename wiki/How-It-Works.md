@@ -38,6 +38,11 @@ flowchart TD
    comes back with a handful of clearly different browns instead of twenty near-identical ones. That is why the legend
    can be shorter than the difficulty asked for.
 
+   K-means spends its colors where the pixels are, so a small face would get none of its own and be painted in the
+   colors around it. The faces found count as at least one color's average share of the picture (1 / colors) while
+   the colors are found: a small face's pixels are repeated until they weigh that much, and a larger face is left
+   as it is.
+
    Colors must also stay apart on paper. Paper and paint have a darkest black (about L* 25), so the merge goes on with
    the colors as printed: black point compensation squeezes the darks toward the paper's black and toward neutral, and
    leaves mid-tones and white alone. A dark picture's ground, a night sky or a painting's dark background, otherwise

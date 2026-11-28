@@ -101,6 +101,12 @@ _OPENCV_LIGHTNESS_SCALE = 255 / 100
 # of one block stay a few MB instead of the whole page's.
 _NEAREST_BLOCK = 1 << 16
 
+# The faces found count as at least this many of the palette's colors' average share of the picture when k-means
+# finds the colors (see ``_toward_faces``): one. A face smaller than that is outweighed by every color around it and
+# gets none of its own -- the 1909 portrait's face, 0.7% of the picture, was painted in the greens and grays of the
+# lock around it, 12-15 CIEDE2000 off at every level (photo-misreads D-005). Larger faces are left as they are.
+FACE_COLORS = 1
+
 
 def quantize(
     image_bgr: np.ndarray,
@@ -114,6 +120,7 @@ def quantize(
     keep: np.ndarray | None = None,
     paints_bgr: np.ndarray | None = None,
     mix: MixRule | None = None,
+    faces: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray] | tuple[np.ndarray, np.ndarray, tuple]:
     """Reduce ``image_bgr`` to at most ``num_colors`` flat, clearly different colors.
 
@@ -164,6 +171,10 @@ def quantize(
         mix: with ``paints_bgr``, colors mixed from two of the paints are
             taken too where they meet this rule (``mixed_palette``), and the
             result has a third item, the recipes.
+        faces: HxW bool, the faces found, or None. When the colors are found
+            by k-means, faces smaller than ``FACE_COLORS`` colors' average
+            share of the picture count as that much (``_toward_faces``), so
+            a small face gets colors of its own.
 
     Returns:
         (label_map, palette_bgr):
@@ -207,8 +218,10 @@ def quantize(
         return (label_map, palette_bgr, *extra)
     if fitted is None:
         kept = None if keep is None else np.asarray(keep, dtype=bool).reshape(-1)
-        labels, palette_bgr = _kmeans_colors(samples, num_colors, seed, min_de00, paper_black_lstar, kept)
-        return labels.reshape(lab.shape[:2]), palette_bgr
+        in_faces = None if faces is None else np.asarray(faces, dtype=bool).reshape(-1)
+        weighed, weighed_kept = _toward_faces(samples, kept, in_faces, num_colors)
+        labels, palette_bgr = _kmeans_colors(weighed, num_colors, seed, min_de00, paper_black_lstar, weighed_kept)
+        return labels[: len(samples)].reshape(lab.shape[:2]), palette_bgr
 
     samples = np.ascontiguousarray(samples[fitted.reshape(-1)])
     centers_lab = flat_color_palette(samples, num_colors, min_de00)
@@ -217,6 +230,33 @@ def quantize(
     label_map[fitted] = _nearest_color(samples, centers_lab)
     label_map[~fitted & ~ink] = _nearest_fitted(label_map, fitted)[~fitted & ~ink]
     return label_map, palette_bgr
+
+
+def _toward_faces(
+    samples: np.ndarray, kept: np.ndarray | None, faces: np.ndarray | None, num_colors: int
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """``samples`` and ``kept``, the faces' samples repeated until the faces are ``FACE_COLORS / num_colors`` of them.
+
+    K-means has no weights, so a face counts more by being there more often:
+    every face pixel as many whole times as it takes, then the rest of the
+    count from pixels spread evenly through the faces. The repeats go after
+    the picture's own samples, so the first ``len(samples)`` labels k-means
+    gives are the picture's. Faces already that large, or none, leave both as
+    they are.
+    """
+    share = FACE_COLORS / max(num_colors, 1)
+    if faces is None or share >= 1:
+        return samples, kept
+    where = np.flatnonzero(faces)
+    count, total = len(where), len(samples)
+    if count == 0 or count >= share * total:
+        return samples, kept
+    # (count + extra) / (total + extra) == share
+    extra = int(round((share * total - count) / (1 - share)))
+    copies, rest = divmod(extra, count)
+    repeated = np.concatenate([np.tile(where, copies), where[np.arange(rest) * count // rest]]) if rest else np.tile(where, copies)
+    weighed = np.ascontiguousarray(np.concatenate([samples, samples[repeated]]))
+    return weighed, None if kept is None else np.concatenate([kept, kept[repeated]])
 
 
 def _kmeans_colors(

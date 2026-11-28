@@ -84,6 +84,18 @@ def test_generate_can_be_cancelled_while_the_numbers_are_placed(sample_image_bgr
     assert page.num_regions >= 2 and finished
 
 
+def test_the_palette_is_told_where_the_faces_found_are(sample_image_bgr, monkeypatch):
+    seen = []
+    real_quantize = pipeline.quantize
+    monkeypatch.setattr(pipeline, "quantize", lambda *args, **kwargs: seen.append(kwargs.get("faces")) or real_quantize(*args, **kwargs))
+    monkeypatch.setattr(pipeline.faces, "find_faces", lambda picture: [pipeline.faces.Face((10.0, 20.0, 30.0, 40.0), 0.9, "yunet")])
+    pipeline.clear_cache()
+
+    page = generate(sample_image_bgr, MIDDLE, long_edge=pipeline.PREVIEW_LONG_EDGE)
+
+    assert seen[-1] is not None and seen[-1].shape == np.asarray(page.page).shape[:2] and seen[-1].any()
+
+
 def test_generate_reuses_quantization_across_region_size_changes(sample_image_bgr, monkeypatch):
     quantize_calls = []
     real_quantize = pipeline.quantize

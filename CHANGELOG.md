@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.9] - 2026-11-28
+
+### Fixed
+- A small face in a photo gets colors of its own. A face a few percent of the picture or less was painted in the
+  colors around it: the 1909 lock keeper's face in the greens and grays of the lock. The faces found now count as at
+  least one color's average share of the picture when the colors are found. Larger faces are unchanged.
+
 ## [2.0.8] - 2026-11-28
 
 ### Fixed

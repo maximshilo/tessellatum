@@ -1108,7 +1108,7 @@ def _make_page(
         lambda: quantize(
             resized, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
             halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
-            paints_bgr=_paints_bgr(handling.paints), mix=mix_rule,
+            paints_bgr=_paints_bgr(handling.paints), mix=mix_rule, faces=in_faces,
         ),
     )
     labels, palette_bgr = quantized[:2]
