@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.8] - 2026-11-28
+
+### Fixed
+- Dark, detailed photos (a forest, a garden at dusk) are no longer taken for line art, which printed their shadows as
+  solid ink. A deep line now counts towards line art only as part of a stroke at least 20 mm long on paper, as a
+  drawing's outlines are, not in the specks of shade between needles and leaves.
+
 ## [2.0.7] - 2026-11-28
 
 ### Changed

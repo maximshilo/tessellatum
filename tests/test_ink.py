@@ -1,5 +1,6 @@
 """Ink lines: the dark lines line art is drawn with, and whether a picture is line art at all."""
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -9,11 +10,14 @@ import numpy as np
 import pytest
 
 from tessellatum.core import ink
+from tessellatum.core.pipeline import PREVIEW_LONG_EDGE, resize_to_long_edge
 from tessellatum.core.print_size import print_scale
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
 
 import bench_metrics as bm  # noqa: E402
+
+SAMPLES = Path(__file__).resolve().parent / "sample_images"
 
 # An A4 landscape page at 4 px/mm, about what a preview prints at.
 PAGE = (1108, 760)
@@ -65,6 +69,8 @@ def test_the_agreed_values():
     assert ink.MAX_LINE_WIDTH_MM == bm.INK_MAX_WIDTH_MM == 5.0
     assert ink.GAP_MM == 0.5
     assert (ink.MAX_FLATNESS, ink.DEEP_LINE_DEPTH, ink.MIN_DEEP_LINE_SHARE) == (3.4, 40.0, 0.016)
+    # photo-misreads D-002: deep lines count in strokes at least 20 mm long.
+    assert ink.MIN_LINE_LENGTH_MM == 20.0
     # D-035: flatness is the best of three k-means runs, which holds a textured picture's within 0.3 of itself over seeds.
     assert ink._KMEANS_ATTEMPTS == 3
 
@@ -129,6 +135,77 @@ def test_lines_on_textured_fills_are_not_line_art():
     assert not decision.is_line_art
     assert decision.deep_line_share > 3 * ink.MIN_DEEP_LINE_SHARE
     assert decision.flatness > 2 * ink.MAX_FLATNESS
+
+
+def test_dark_specks_between_flat_fills_are_not_line_art():
+    # The shade between a forest's needles, or a garden's leaves at dusk: deep and thin, over far more of the picture
+    # than line art's lines need, between fills as flat as a drawing's. But in specks: dashes 3 mm long and 1 mm wide,
+    # one in each 6 mm square, none joined to another, so no stroke is 20 mm long.
+    image = _drawing(lines=False)
+    rng = np.random.default_rng(0)
+    for y in range(60, 700, 24):
+        for x in range(60, 1050, 24):
+            if rng.random() < 0.5:
+                image[y : y + 4, x : x + 12] = BLACK
+            else:
+                image[y : y + 12, x : x + 4] = BLACK
+    measured = ink._Measured(image)
+    deep = measured.ink & (measured.depth >= ink.DEEP_LINE_DEPTH)
+
+    decision = ink.line_art(image)
+
+    assert deep.mean() > 3 * ink.MIN_DEEP_LINE_SHARE  # enough deep lines for line art, were they strokes
+    assert decision.flatness < ink.MAX_FLATNESS / 2
+    assert decision.deep_line_share == 0
+    assert not decision.is_line_art
+
+
+def test_a_deep_line_counts_in_a_stroke_whose_bounding_box_is_twenty_millimeters_long():
+    length = PX_PER_MM * ink.MIN_LINE_LENGTH_MM
+    mask = np.zeros((400, 400), bool)
+    mask[10, 10 : 10 + int(length)] = True  # exactly 20 mm: counts
+    mask[30, 10 : 10 + int(length) - 1] = True  # a pixel short: doesn't
+    mask[50, 10:30] = True  # short, but joined to a long stroke at a corner: counts with it
+    mask[51:51 + int(length), 30] = True
+    mask[200:260, 10] = mask[259, 10:70] = True  # a bend, 15 mm each way: its bounding box is too short
+
+    strokes = ink._long_strokes(mask, length)
+
+    assert strokes[10].sum() == length and not strokes[30].any()
+    assert strokes[50, 10:30].all() and strokes[51:51 + int(length), 30].all()
+    assert not strokes[200:260].any()
+    assert not (strokes & ~mask).any()
+
+
+@pytest.fixture(scope="module")
+def benchmark_pictures():
+    """Each benchmark picture's line-art decision at preview size, and whether it is line art (the manifest gives
+    its ink colors)."""
+    images = json.loads((SAMPLES / "manifest.json").read_text(encoding="utf-8"))["images"]
+    return {
+        name: (ink.line_art(resize_to_long_edge(cv2.imread(str(SAMPLES / name)), PREVIEW_LONG_EDGE)), "ink_colors" in entry)
+        for name, entry in images.items()
+    }
+
+
+def test_every_benchmark_picture_is_read_as_what_it_is(benchmark_pictures):
+    # The forest valley and the dusk lantern were taken for line art (photo-misreads B1): flat enough, and deep lines
+    # over 0.028 and 0.025 of them, in the shade between needles and leaves.
+    wrong = {name: decision for name, (decision, line_art) in benchmark_pictures.items() if decision.is_line_art != line_art}
+    assert not wrong
+    assert sum(line_art for _decision, line_art in benchmark_pictures.values()) == 4
+
+
+def test_the_benchmark_pictures_nearest_the_rule_sit_well_clear_of_it(benchmark_pictures):
+    # photo-misreads D-002: the comics page has 0.032 of the picture in long deep lines, 2.0 times the least line art
+    # needs. Of the pictures flat enough for line art, the dusk lantern has the most, 0.0074, 2.2 times under it; the
+    # still life, the flattest, 0.0017.
+    margin = 1.8
+    for name, (decision, line_art) in benchmark_pictures.items():
+        if line_art:
+            assert decision.deep_line_share >= margin * ink.MIN_DEEP_LINE_SHARE, name
+        elif decision.flatness <= ink.MAX_FLATNESS:
+            assert decision.deep_line_share <= ink.MIN_DEEP_LINE_SHARE / margin, name
 
 
 def test_print_texture_is_evened_out_before_flatness_is_measured():
