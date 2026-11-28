@@ -131,8 +131,10 @@ flowchart TD
 A cartoon or comic is flat fills with dark ink lines between them, and those lines are printed, not painted. The
 pipeline tells such a picture from a photograph and finds its ink without being told its colors: a line is dark against
 what lies beside it (a morphological closing estimates the paper around every pixel) and at most 5 mm wide on paper,
-and a picture is line art when its fills are flat and deep lines cover enough of it. Its page is then drawn from its
-ink:
+and a picture is line art when its fills are flat and deep lines cover enough of it. A deep line counts only in a
+connected stroke at least 20 mm long: a drawing's outlines are, while the shade between a forest's needles or a garden's
+leaves at dusk is dark against light in specks, and would otherwise make a photograph with large, flat shadows pass for
+line art. Its page is then drawn from its ink:
 
 - the ink is printed solid, in the artwork's own tone, and it is the line wherever it runs: no line is drawn beside it
   and no number goes on it;

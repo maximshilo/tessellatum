@@ -20,10 +20,14 @@ A photograph has thin dark shapes too -- a window in a sunlit wall, the night
 between two lit signs -- and locally they look just like ink. What they lack
 is line art's flat fills. So a picture is taken for line art when, away from
 its lines, a handful of flat colors match it closely, and deep lines -- dark
-against light -- cover enough of it. Either alone is not enough: a portrait's
-dark background is flat, a castle's windows are deep lines. The decision is
-about the picture, not the page, so the pipeline makes it on the picture at
-preview size, and a preview and an export always agree.
+against light, and long -- cover enough of it. Either alone is not enough: a
+portrait's dark background is flat, a castle's windows are deep lines. A deep
+line counts only as part of a stroke at least ``MIN_LINE_LENGTH_MM`` long, as
+the outlines of a drawing are: the shade between a forest's needles or a
+garden's leaves at dusk is dark against light too, but in specks, and on a
+photograph whose shadows are large and flat it would pass for line art.
+The decision is about the picture, not the page, so the pipeline makes it on
+the picture at preview size, and a preview and an export always agree.
 
 Sizes are on the printed page (see ``print_size``), so a line is judged by how
 wide it prints, whatever the page's pixel count.
@@ -62,13 +66,20 @@ THIN_INK_MM = 1.5
 
 # Deciding whether a picture is line art. Its lines are deep where at least
 # DEEP_LINE_DEPTH darker than the paper around them, as ink on a light fill
-# is; line art has them over at least MIN_DEEP_LINE_SHARE of the picture. Its
+# is, and they count where they are part of a stroke of deep line -- the
+# pixels joined to them, diagonals included -- at least MIN_LINE_LENGTH_MM long
+# along its bounding box's longer side; line art has them over at least
+# MIN_DEEP_LINE_SHARE of the picture. Its
 # flatness is how far the pixels off the lines, after a blur of FLAT_BLUR_MM
 # that evens out print texture, lie from the nearest of FLAT_COLORS colors
 # k-means finds for them (the median, in CIE Lab units); line art is at most
 # MAX_FLATNESS. Pixels within LINE_MARGIN_MM of a line are left out, which
 # keeps the lines' anti-aliased edges out of the fills.
 DEEP_LINE_DEPTH = 40.0
+# 20 mm: line art keeps enough of its deep lines in longer strokes (the comics page, the nearest, still has 0.032 of
+# the picture in them), a photograph has its in shorter specks (the dusk lantern, the nearest with flat fills, 0.0074; the
+# forest valley 0; photo-misreads D-002).
+MIN_LINE_LENGTH_MM = 20.0
 MIN_DEEP_LINE_SHARE = 0.016
 FLAT_BLUR_MM = 0.25
 FLAT_COLORS = 16
@@ -94,7 +105,7 @@ class LineArt:
 
     is_line_art: bool
     flatness: float  # median CIE Lab distance off the lines to the nearest of FLAT_COLORS flat colors
-    deep_line_share: float  # share of the picture in deep lines
+    deep_line_share: float  # share of the picture in deep lines, in strokes at least MIN_LINE_LENGTH_MM long
 
 
 def find_ink(
@@ -172,11 +183,21 @@ class _Measured:
 
     def line_art(self) -> LineArt:
         ink, scale = self.ink, self.scale
-        deep_line_share = float(np.count_nonzero(ink & (self.depth >= DEEP_LINE_DEPTH))) / ink.size
+        deep = _long_strokes(ink & (self.depth >= DEEP_LINE_DEPTH), scale.mm_to_px(MIN_LINE_LENGTH_MM))
+        deep_line_share = float(np.count_nonzero(deep)) / ink.size
         near_lines = cv2.dilate(ink.view(np.uint8), _disk(max(1.0, scale.mm_to_px(LINE_MARGIN_MM)))).view(bool)
         flatness = _flatness(self.image, ~near_lines, scale.mm_to_px(FLAT_BLUR_MM))
         is_line_art = flatness <= MAX_FLATNESS and deep_line_share >= MIN_DEEP_LINE_SHARE
         return LineArt(is_line_art=is_line_art, flatness=flatness, deep_line_share=deep_line_share)
+
+
+def _long_strokes(mask: np.ndarray, length_px: float) -> np.ndarray:
+    """The pixels of ``mask`` in its 8-connected pieces whose bounding box is at least ``length_px`` along its longer side."""
+    count, pieces, stats, _centroids = cv2.connectedComponentsWithStats(mask.view(np.uint8), connectivity=8)
+    extent = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT])
+    long_enough = extent >= length_px
+    long_enough[0] = False  # the background
+    return long_enough[pieces]
 
 
 def _lightness_and_depth(image_bgr: np.ndarray, max_width_px: float) -> tuple[np.ndarray, np.ndarray]:
