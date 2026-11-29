@@ -583,7 +583,9 @@ preset again. A setting that does nothing with the other choices as they are is 
 - **Background**: how much detail the rest of the picture gets beside the faces and subject found. *As is* gives it
   the difficulty's detail; *Simpler* makes its regions at least twice the smallest size, and *Simplest* four times,
   so a busy wall, crowd or foliage behind the subject becomes a few broad areas to paint. Where no face or subject
-  is found, it changes nothing; it is off with More detail on faces and subject.
+  is found, it changes nothing; it is off with More detail on faces and subject. The subject found is seldom all of
+  it (a building often only in part): View > Detail Areas shows what was found, and a More Detail stroke over the
+  rest keeps it out of the simpler background.
 - **Print text**: the letters of signs, titles and captions found are printed, their ground left bare, and no number
   goes on them.
 
