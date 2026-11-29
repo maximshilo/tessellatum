@@ -69,8 +69,12 @@ PALETTE_MIN_DE00 = 10.0
 # as printed with black point compensation to it (``printed_de00``). L* 25 is a little darker than plain office paper's
 # black (density 1.2-1.4, L* 27-30), so it errs toward keeping colors. Every page is judged on it, whatever its own
 # setting, so versions and settings compare; the target is held only by pages made for paper (see
-# `bench_case.made_for_paper`), and colors a page keeps for its faces and subject may miss it by design.
+# `bench_case.made_for_paper`), and only by the pairs the pipeline holds to it (``printed_held_min``): colors a page
+# keeps for its faces and subject, and line art's own colors, keep the screen's margin by design.
 PAPER_BLACK_LSTAR = 25.0
+# A legend color with more than this share of its pixels in the faces and the subject found keeps the screen's margin as
+# printed, as the pipeline's `quantize._KEPT_SHARE` decides (from 1.0.16; palette-focus D-004).
+KEPT_SHARE = 0.5
 # The printed distance is on the mid-tones' scale: divided by the share of their CIEDE2000 two neutral grays this light
 # keep as printed.
 PRINTED_REFERENCE_PAIR = (50.0, 54.0)
@@ -898,6 +902,43 @@ def printed_separation(
         differences = printed_de00(lab[first], lab[second], paper_black_lstar)
         scores["printed_min_de00"] = float(differences.min())
         scores["printed_close_pairs"] = int((differences < min_de00).sum())
+    return scores
+
+
+def kept_for_detail(region_id_map: np.ndarray, region_color, detail: np.ndarray | None, colors: int) -> np.ndarray:
+    """Which of a legend's ``colors`` keep the screen's margin as printed: more than ``KEPT_SHARE`` of their pixels lie
+    in ``detail`` (HxW bool, the faces and the subject found). None of them without ``detail``.
+
+    The pipeline decides it on the pixels' colors before the regions are drawn; here it is read from the regions' colors
+    on the page, which differ from those only where a region too small was merged into a neighbor.
+    """
+    if detail is None:
+        return np.zeros(colors, dtype=bool)
+    color = np.asarray(region_color)[np.asarray(region_id_map)].reshape(-1)
+    in_detail = np.asarray(detail, dtype=bool).reshape(-1)
+    on_legend = color < colors
+    pixels = np.bincount(color[on_legend], minlength=colors)[:colors]
+    kept = np.bincount(color[on_legend & in_detail], minlength=colors)[:colors]
+    return kept > KEPT_SHARE * np.maximum(pixels, 1)
+
+
+def printed_held_min(
+    legend_bgr: np.ndarray, kept: np.ndarray, paper_black_lstar: float = PAPER_BLACK_LSTAR
+) -> dict[str, float | int | None]:
+    """The legend's closest printed pair among those the pipeline holds to the printed margin, and the pairs it keeps.
+
+    ``printed_min_de00_held`` is the smallest ``printed_de00`` between two legend colors neither of which is ``kept``
+    (see ``kept_for_detail``), None for fewer than two such colors. ``kept_pairs`` counts the pairs with a kept color,
+    which the target leaves out: their shading is what the page is looked at for (palette-focus D-004).
+    """
+    colors = np.asarray(legend_bgr, dtype=np.uint8).reshape(-1, 3)
+    kept = np.asarray(kept, dtype=bool).reshape(-1)
+    first, second = np.triu_indices(len(colors), k=1)
+    held = ~(kept[first] | kept[second])
+    scores: dict[str, float | int | None] = {"printed_min_de00_held": None, "kept_pairs": int((~held).sum())}
+    if held.any():
+        lab = bgr_to_lab_exact(colors)
+        scores["printed_min_de00_held"] = float(printed_de00(lab[first[held]], lab[second[held]], paper_black_lstar).min())
     return scores
 
 

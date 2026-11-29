@@ -681,6 +681,36 @@ def test_printed_separation_counts_close_printed_pairs_and_the_dark_and_light_le
     assert bm.printed_separation(palette, 4.0, paper_black_lstar=0)["printed_close_pairs"] == 0
 
 
+def test_a_color_mostly_in_the_faces_and_subject_is_kept_for_them():
+    region_id_map = np.array([[0, 0, 1, 1], [2, 2, 3, 3]])
+    region_color = [0, 1, 1, 2]  # color 0 in region 0, color 1 in regions 1 and 2, color 2 in region 3
+    detail = np.array([[True, True, True, False], [True, False, False, False]])
+
+    kept = bm.kept_for_detail(region_id_map, region_color, detail, colors=3)
+
+    # Color 0: 2 of 2 pixels in the detail; color 1: 2 of 4, not more than half; color 2: none.
+    assert kept.tolist() == [True, False, False]
+    assert not bm.kept_for_detail(region_id_map, region_color, None, colors=3).any()
+    assert bm.kept_for_detail(region_id_map, region_color, detail, colors=2).tolist() == [True, False]  # off the legend
+
+
+def test_the_held_printed_min_leaves_out_the_pairs_with_a_kept_color():
+    # The near-blacks of the separation test: 2.6 apart printed. Kept for a subject, the held pairs are the rest.
+    palette = np.array([[8] * 3, [30] * 3, [48] * 3, [128] * 3, [250] * 3], dtype=np.uint8)
+    everything = bm.printed_separation(palette, min_de00=4.0)["printed_min_de00"]
+
+    none_kept = bm.printed_held_min(palette, np.zeros(5, dtype=bool))
+    assert none_kept == {"printed_min_de00_held": pytest.approx(everything), "kept_pairs": 0}
+
+    kept = bm.printed_held_min(palette, np.array([True, False, False, False, False]))
+    assert kept["kept_pairs"] == 4 and kept["printed_min_de00_held"] > everything
+    lab = bm.bgr_to_lab_exact(palette[1:])
+    first, second = np.triu_indices(4, k=1)
+    assert kept["printed_min_de00_held"] == pytest.approx(float(bm.printed_de00(lab[first], lab[second]).min()))
+
+    assert bm.printed_held_min(palette, np.array([True, True, True, True, False]))["printed_min_de00_held"] is None
+
+
 def test_vivid_fidelity_scores_the_most_colorful_tenth_of_the_pixels():
     source = np.full((10, 10, 3), 128, dtype=np.uint8)
     source[0] = (0, 0, 220)  # a red row: 10% of the pixels

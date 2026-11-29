@@ -414,8 +414,10 @@ whether a brush can paint the bands a gradient breaks into:
 | color margin | the page's color margin, which the palette min is held to (10 ΔE00 where a version sets none) | informational |
 | palette min ΔE00 | smallest CIEDE2000 color difference between two colors on the legend | higher (≥ the color margin) |
 | close color pairs | pairs of legend colors that differ by less than the page's color margin ("color pairs < 10 ΔE00" until 0.1.51) | lower (0) |
-| printed min ΔE00 | smallest difference between two legend colors as printed: CIEDE2000 after black point compensation to a paper black of L* 25 (`bench_metrics.PAPER_BLACK_LSTAR`, the same for every version and setting), divided by the share two grays at L* 50 and 54 keep, and never more than the CIEDE2000 on screen (from 1.0.16) | higher (≥ the color margin, on pages made for paper: not `-Screen` presets or Max) |
+| printed min ΔE00 | smallest difference between two legend colors as printed: CIEDE2000 after black point compensation to a paper black of L* 25 (`bench_metrics.PAPER_BLACK_LSTAR`, the same for every version and setting), divided by the share two grays at L* 50 and 54 keep, and never more than the CIEDE2000 on screen (from 1.0.16; its target moved to the held pairs in 2.0.10) | higher |
+| printed min ΔE00, held pairs | the printed min over the pairs the pipeline holds to the printed margin (from 2.0.10): none on line art, which keeps the artist's colors, and no pair with a legend color more than half of whose pixels lie in the faces and the subject found (`bench_metrics.kept_for_detail`, read from the regions' colors), which keeps the screen's margin (palette-focus D-004) | higher (≥ the color margin, on pages made for paper: not `-Screen` presets or Max) |
 | printed close pairs | pairs of legend colors closer than the page's color margin as printed (from 1.0.16) | lower (0) |
+| pairs kept for faces and subject | legend pairs with a color kept for the faces and the subject (`kept_pairs`; from 2.0.10), which the held target leaves out | informational |
 | colors < L* 25, colors > L* 90 | legend colors near black and near white (`dark_legend_colors`, `light_legend_colors`; from 1.0.16) | informational |
 | ink line F1 | how well drawn lines, and the centerlines of the ink the page prints, run down the middle of the artwork's ink lines, within 0.5 mm; `case.json` also records `ink_line_precision` and `ink_line_recall` | higher |
 | ink printed recall / precision | on line art, how much of the artwork's ink lines the page prints, and how much of what it prints is the artwork's ink, each pixel within 0.5 mm (from 0.1.28); `case.json` also records `ink_print_f1` | higher |
@@ -968,7 +970,8 @@ below). The preview tolerances were measured on 1100 px pages.
 | labels on text | clean drawing | 1.3 | 2.7 | 0 |
 | palette min ΔE00 | palette | 1.3 | 0.93 | ≥ color margin |
 | close color pairs | palette | 3.2 | 3.1 | – |
-| printed min ΔE00 | palette | 0.87 | (0.87) | ≥ color margin, on pages made for paper |
+| printed min ΔE00 | palette | 0.87 | (0.87) | – |
+| printed min ΔE00, held pairs | palette | 0.87 | (0.87) | ≥ color margin, on pages made for paper |
 | printed close pairs | palette | 1 | (1) | – |
 | flat colors ΔE00 | palette | 1.2 | 0.81 | ≤ flat colors ΔE00 best + 2.5 on exact colors |
 

@@ -151,12 +151,22 @@ mid-tones' scale (divided by the share of their difference two grays at L* 50 an
 apart printed than on screen. A near-white needs no such test: legends print on white paper, where differences near
 the paper's lightness look larger.
 
+Two kinds of pair keep the screen's margin by design, and the target leaves them out:
+- **A color mostly in the faces or the subject** (more than half its pixels). A dark subject's shading is what the
+  page is looked at for: dark skin, a black animal's coat, a dark suit. Merging its near-blacks as printed flattens
+  it.
+- **Line art's own colors.** The page offers the colors the artist chose, such as a black fill beside a dark gray one.
+
+Both are still counted in printed min ΔE00 and printed close pairs, so a change to them shows up as a regression.
+
 | metric | what it measures | target |
 |---|---|---|
 | palette min ΔE00 | smallest CIEDE2000 difference between two legend colors | ≥ the page's color margin |
 | close color pairs | pairs of legend colors closer than the page's color margin | regression |
-| printed min ΔE00 | the same as printed, with black point compensation to a paper black of L* 25 | ≥ the page's color margin, on pages made for paper (not Screen or Max) |
+| printed min ΔE00 | the same as printed, with black point compensation to a paper black of L* 25 | regression |
+| printed min ΔE00, held pairs | the same over the pairs the page holds to the printed margin: not line art's own colors, nor a pair with a color kept for the faces and the subject | ≥ the page's color margin, on pages made for paper (not Screen or Max) |
 | printed close pairs | pairs of legend colors closer than the page's color margin, as printed | regression |
+| pairs kept for faces and subject | pairs with a legend color mostly in the faces and the subject found, which keep the screen's margin | inform |
 | colors < L* 25, colors > L* 90 | legend colors near black and near white | inform |
 | flat colors ΔE00 | on line art, mean distance from each of the artwork's flat colors to the nearest legend color | at most 2.5 above the best a legend of that many colors could reach, where the manifest's colors are the file's exact values |
 
