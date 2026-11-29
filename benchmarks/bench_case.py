@@ -397,6 +397,7 @@ def main() -> int:
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--threads", type=int)
     parser.add_argument("--paper", default="A4", help="the sheet the page is made for and measured on (from 1.0.9)")
+    parser.add_argument("--background", default="As is", help="the Background choice the page is made with (2.0.12)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
@@ -460,6 +461,15 @@ def main() -> int:
         else:
             paints = synthetic_paints(paint_set)
         page_options["handling"] = Handling(paints=paints, **({"mix_paints": True} if mix else {}))
+    if args.background != "As is":
+        from tessellatum.core.pipeline import Handling
+
+        if "background" not in {field.name for field in dataclasses.fields(Handling)}:
+            print("this version has no Background choice", file=sys.stderr)
+            return 2
+        page_options["handling"] = dataclasses.replace(
+            page_options.get("handling", Handling()), background=args.background
+        )
 
     def run_once(collect_analysis: bool = False):
         probe.reset()

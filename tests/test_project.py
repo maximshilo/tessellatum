@@ -118,6 +118,20 @@ def test_the_manifest_names_every_setting_by_its_registry_name(tmp_path):
     assert Image.open(io.BytesIO(projects.read_thumbnail(path))).size[0] <= projects.THUMBNAIL_EDGE
 
 
+def test_the_background_is_kept_and_a_version_2_project_opens_as_it_is(tmp_path):
+    path = tmp_path / "background.tessellatum"
+    _save(path, DocumentSettings(background="Simplest"))
+    assert projects.read_project(path).settings.background == "Simplest"
+    assert projects.FORMAT_VERSION == 3
+
+    def older(info):
+        info["format_version"] = 2
+        del info["settings"]["choices"]["background"]
+
+    _manifest_change(path, older)
+    assert projects.read_project(path).settings.background == "As is"
+
+
 def test_a_setting_it_lacks_takes_its_default_and_one_it_doesn_t_know_is_ignored(tmp_path):
     path = tmp_path / "older.tessellatum"
     _save(path, DocumentSettings())

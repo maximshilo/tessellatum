@@ -27,7 +27,7 @@ from typing import Callable, Mapping
 from tessellatum.core import difficulty
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
-from tessellatum.core.pipeline import Handling
+from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, SIMPLER, SIMPLEST, Handling
 from tessellatum.core.print_size import (
     CUSTOM_MAX_MM, CUSTOM_MIN_MM, PAPERS, paper_size_text,
 )
@@ -540,6 +540,15 @@ MEDIUM_TOOLTIPS = {
     f"{difficulty.SCREEN_MARGIN_DE00:g} ΔE00, enough to keep two neighboring regions apart. More of the picture's "
     "shades stay on the legend.",
 }
+BACKGROUND_TOOLTIPS = {
+    AS_IS: "The background gets as much detail as the difficulty gives the whole page.",
+    SIMPLER: "Regions in the background are at least twice the smallest size: fewer of them to paint.",
+    SIMPLEST: "Regions in the background are at least four times the smallest size: a few broad areas.",
+}
+BACKGROUND_TOOLTIP = (
+    "How much detail the page spends around the faces and subject found in a photograph or painting. Where none is "
+    "found, it changes nothing. "
+) + " ".join(f"{name}: {tip}" for name, tip in BACKGROUND_TOOLTIPS.items())
 MEDIUM_TOOLTIP = "What the page will be colored with. " + " ".join(
     f"{name}: {tip}" for name, tip in MEDIUM_TOOLTIPS.items()
 )
@@ -619,6 +628,10 @@ CHOICES: tuple[Choice, ...] = (
            PRECISE, "On a photograph or a painting, regions in the faces and the subject found may be smaller (see "
            "Face and subject detail), a face is painted in a few tones, and its thin dark marks (pupils, lip lines) "
            "are printed.", field="Handling.detail", aliases=("faces", "subject", "saliency")),
+    Choice("background", "Background", ENUM, AS_IS, "handling/background", SOURCE, "Picture handling", PRECISE,
+           BACKGROUND_TOOLTIP, options=tuple(BACKGROUNDS), option_tips=BACKGROUND_TOOLTIPS,
+           field="Handling.background", aliases=("simplify", "busy background", "focus", "simpler"),
+           enabled_when=_unless("detail", ONLY_WITH_DETAIL)),
     Choice("text", "Print text", BOOL, True, "handling/text", SOURCE, "Picture handling", PRECISE,
            "Print the letters of the signs, titles and captions found in the picture, their ground left bare, and "
            "keep the numbers off them.", field="Handling.text", aliases=("text", "lettering", "OCR")),

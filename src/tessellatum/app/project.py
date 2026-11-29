@@ -58,7 +58,7 @@ from tessellatum.core.painting import Version
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -80,7 +80,7 @@ IMAGE_FORMATS = {
     "GIF",
 }  # what Open Image reads (``gui.main_window.image_filter``)
 
-_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from")  # DocumentSettings' text choices
+_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background")  # the text choices
 _SWITCHES = ("mix", "line_art", "detail", "text")
 
 
@@ -251,8 +251,15 @@ def _from_1(data: dict) -> dict:
     return {**data, "format_version": 2}
 
 
+def _from_2(data: dict) -> dict:
+    """Version 2 (2.0.4 to 2.0.11) to 3 (2.0.12, the Background choice): nothing to change, since a version 2 project
+    has no background choice, which takes its default, As is. Version 3 says that an older Tessellatum, which would
+    leave out a simpler background and make another page, refuses the project instead."""
+    return {**data, "format_version": 3}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
-_MIGRATIONS: dict[int, object] = {1: _from_1}
+_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2}
 
 
 def _migrate(data: dict) -> dict:

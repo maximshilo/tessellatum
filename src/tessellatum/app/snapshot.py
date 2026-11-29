@@ -18,7 +18,7 @@ from typing import Mapping
 from tessellatum.core import difficulty, settings, swatches
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import Handling
+from tessellatum.core.pipeline import AS_IS, Handling
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
 from tessellatum.core.settings import (  # noqa: F401 - the registry's names for the choices' values, kept here too
     COLORS_FROM,
@@ -63,7 +63,7 @@ def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_
 _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
-    "detail": "detail", "text": "text",
+    "detail": "detail", "text": "text", "background": "background",
 }
 
 
@@ -81,6 +81,7 @@ class DocumentSettings:
     line_art: bool = True
     detail: bool = True
     text: bool = True
+    background: str = AS_IS
     export: ExportOptions = ExportOptions()
 
     def __post_init__(self):
@@ -144,7 +145,10 @@ class DocumentSettings:
     def handling(self) -> Handling:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
-        return Handling(**switches, **self._owned(settings.HANDLING), paints=paints, mix_paints=bool(paints) and self.mix)
+        return Handling(
+            **switches, **self._owned(settings.HANDLING), background=self.background, paints=paints,
+            mix_paints=bool(paints) and self.mix,
+        )
 
     def changed_entries(self, made: DocumentSettings) -> tuple[str, ...]:
         """The registry's entries, by name, that differ from ``made`` (a page's) and change the page: not the

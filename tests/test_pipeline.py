@@ -825,6 +825,42 @@ def test_with_detail_off_no_face_or_subject_is_looked_for_and_the_page_is_drawn_
     assert off.page.tobytes() == nothing.page.tobytes()
 
 
+def test_a_simpler_background_has_fewer_regions_round_the_subject_and_the_same_ones_without_one(monkeypatch):
+    # Patches of six colors, of many sizes, with a subject in the middle as the stubbed finder says, and no face.
+    rng = np.random.default_rng(3)
+    colors = np.array([(40, 40, 200), (40, 200, 40), (200, 40, 40), (40, 200, 200), (200, 200, 40), (230, 230, 230)])
+    cells = rng.integers(0, len(colors), size=(30, 40))
+    picture = np.ascontiguousarray(colors[np.kron(cells, np.ones((10, 10), dtype=int))].astype(np.uint8))
+    middle = np.zeros((40, 40), np.float32)
+    middle[12:28, 12:28] = 1.0
+    monkeypatch.setattr(faces, "find_faces", lambda picture: [])
+    monkeypatch.setattr(subject, "find_subject", lambda picture: middle)
+    params = FINE
+
+    def made(background):
+        pipeline.clear_cache()
+        page = generate(picture, params, long_edge=400, collect_analysis=True,
+                        handling=Handling(background=background)).analysis
+        return page
+
+    as_is, simpler, simplest = (made(name) for name in (pipeline.AS_IS, pipeline.SIMPLER, pipeline.SIMPLEST))
+    assert as_is.detail is not None and as_is.detail.any()
+    outside = ~as_is.detail
+
+    def background_regions(page):
+        return len(np.unique(page.region_id_map[outside & (page.region_id_map >= 0)]))
+
+    assert background_regions(as_is) > background_regions(simpler) > background_regions(simplest)
+    default = made(pipeline.AS_IS)
+    np.testing.assert_array_equal(default.region_id_map, as_is.region_id_map)
+
+    # With no subject or face found, there is no background apart from the rest: the page is the same.
+    monkeypatch.setattr(subject, "find_subject", lambda picture: np.zeros((40, 40), np.float32))
+    plain = made(pipeline.AS_IS)
+    np.testing.assert_array_equal(made(pipeline.SIMPLEST).region_id_map, plain.region_id_map)
+    pipeline.clear_cache()
+
+
 def test_with_text_off_no_text_is_looked_for_and_no_lettering_is_printed(monkeypatch):
     # D-052 (Q36). A dark band of "lettering" the stubbed finder calls a line of text.
     picture = np.full((300, 400, 3), 235, dtype=np.uint8)
