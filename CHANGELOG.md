@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.15] - 2026-11-29
+
+### Fixed
+- The benchmark's count of undersized regions weighs a region as its page was made: a pixel in the faces and subject
+  counts as many times as Face and subject detail says (4 in every preset), not twice, and one in a simpler
+  background a half or a quarter. Every photograph with a subject was reported with dozens to hundreds of undersized
+  regions that are not (the dusk lantern's 6, the dog's 261 at Medium); they now have none. No page changes.
+
 ## [2.0.14] - 2026-11-29
 
 ### Added
