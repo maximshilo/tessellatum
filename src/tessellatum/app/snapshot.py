@@ -20,6 +20,7 @@ from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import AS_IS, Handling
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
+from tessellatum.core.strokes import DetailStroke
 from tessellatum.core.settings import (  # noqa: F401 - the registry's names for the choices' values, kept here too
     COLORS_FROM,
     CUSTOM,
@@ -31,6 +32,9 @@ from tessellatum.core.settings import (  # noqa: F401 - the registry's names for
 )
 
 PNG, PDF, PALETTE = "PNG", "PDF", "Palette"
+# The detail strokes, as ``changed_entries`` names them (no entry of the registry: they are painted, not set) and as
+# the app says them.
+STROKES, STROKES_LABEL = "strokes", "Detail strokes"
 FORMATS = (PNG, PDF, PALETTE)
 DPI, PIXELS = "dpi", "px"
 DEFAULT_DPI = 600
@@ -82,6 +86,7 @@ class DocumentSettings:
     detail: bool = True
     text: bool = True
     background: str = AS_IS
+    strokes: tuple = ()  # the painter's detail strokes (``core.strokes.DetailStroke``), in the order painted
     export: ExportOptions = ExportOptions()
 
     def __post_init__(self):
@@ -96,6 +101,8 @@ class DocumentSettings:
             reason = settings.choice(entry).check(getattr(self, name))
             if reason is not None:
                 raise ValueError(f"{name}: {reason}")
+        if not isinstance(self.strokes, tuple) or not all(isinstance(s, DetailStroke) for s in self.strokes):
+            raise ValueError("strokes: not a tuple of detail strokes")
 
     def chosen(self) -> dict:
         """The choices, by their registry names: what the registry's enablement reads (``disabled_reason``)."""
@@ -146,8 +153,8 @@ class DocumentSettings:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
-            **switches, **self._owned(settings.HANDLING), background=self.background, paints=paints,
-            mix_paints=bool(paints) and self.mix,
+            **switches, **self._owned(settings.HANDLING), background=self.background, strokes=self.strokes,
+            paints=paints, mix_paints=bool(paints) and self.mix,
         )
 
     def changed_entries(self, made: DocumentSettings) -> tuple[str, ...]:
@@ -167,6 +174,8 @@ class DocumentSettings:
         for name, entry in _CHOICE_FIELDS.items():
             if entry not in ("legend_detail", "preset") and getattr(made, name) != getattr(self, name):
                 names.append(entry)
+        if made.strokes != self.strokes:
+            names.append(STROKES)
         return tuple(names) or ("settings",)
 
     def changes_from(self, made: DocumentSettings) -> tuple[str, ...]:
@@ -175,7 +184,7 @@ class DocumentSettings:
         names = self.changed_entries(made)
         if names == ("settings",):
             return ("the settings",)
-        return tuple(settings.entry(name).label for name in names)
+        return tuple(STROKES_LABEL if name == STROKES else settings.entry(name).label for name in names)
 
     def change_text(self, before: DocumentSettings) -> str:
         """What changed from ``before``, in a few words, as Edit > Undo names it: the one setting moved ("Brush
@@ -192,6 +201,7 @@ class DocumentSettings:
         if before.tone != self.tone and self.tone != CUSTOM_TONE:
             return f"Tone: {self.tone}"
         names = values + choices + (["Export options"] if before.export != self.export else [])
+        names += [STROKES_LABEL] if before.strokes != self.strokes else []
         if len(names) == 1:
             return names[0]
         return f"{len(names)} settings" if names else "Settings"

@@ -55,6 +55,8 @@ from tessellatum.app.snapshot import (
 )
 from tessellatum.core import settings, swatches
 from tessellatum.core.painting import Version
+from tessellatum.core.strokes import KINDS as STROKE_KINDS
+from tessellatum.core.strokes import MAX_RADIUS, DetailStroke
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
@@ -81,6 +83,10 @@ IMAGE_FORMATS = {
 }  # what Open Image reads (``gui.main_window.image_filter``)
 
 _CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background")  # the text choices
+# The most detail strokes a project holds, and points in all of them: far more than a painter paints, and bounded, so
+# a file can't ask for unbounded work.
+MAX_STROKES = 10_000
+MAX_STROKE_POINTS = 1_000_000
 _SWITCHES = ("mix", "line_art", "detail", "text")
 
 
@@ -143,6 +149,9 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
         "switches": {name: getattr(snapshot, name) for name in _SWITCHES},
         "values": {s.name: snapshot.values[s.name] for s in settings.SETTINGS},
         "paints": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.paints],
+        "strokes": [
+            {"kind": s.kind, "radius": s.radius, "points": [list(point) for point in s.points]} for s in snapshot.strokes
+        ],
         "export": {
             "version": options.version.value, "format": options.format, "palette_format": options.palette_format,
             "unit": options.unit, "dpi": options.dpi, "pixels": options.pixels,
@@ -195,6 +204,7 @@ def settings_from_json(data) -> DocumentSettings:
                 and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgb),
                 f"the paint {name!r} has no color")
         listed.append((name, tuple(rgb)))
+    strokes = _strokes_from_json(data.get("strokes", []))
     export = data.get("export", {})
     _expect(isinstance(export, dict), "its export options aren't a table")
     base = ExportOptions()
@@ -215,11 +225,33 @@ def settings_from_json(data) -> DocumentSettings:
             "its export's size is wrong")
     try:
         return DocumentSettings(
-            **fields, values=values, paints=tuple(listed),
+            **fields, values=values, paints=tuple(listed), strokes=strokes,
             export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels),
         )
     except ValueError as exc:
         raise ProjectError(f"its settings are wrong: {exc}") from exc
+
+
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _strokes_from_json(strokes) -> tuple:
+    """The detail strokes a manifest keeps, every one checked and bounded (``MAX_STROKES``, ``MAX_STROKE_POINTS``)."""
+    _expect(isinstance(strokes, list) and len(strokes) <= MAX_STROKES, "its detail strokes aren't a list")
+    kept, points_in_all = [], 0
+    for stroke in strokes:
+        _expect(isinstance(stroke, dict), "a detail stroke in it isn't a stroke")
+        kind, radius, points = stroke.get("kind"), stroke.get("radius"), stroke.get("points")
+        _expect(kind in STROKE_KINDS, "a detail stroke in it is of no kind there is")
+        _expect(_number(radius) and 0 < radius <= MAX_RADIUS, "a detail stroke in it has no brush size")
+        _expect(isinstance(points, list) and 0 < len(points), "a detail stroke in it has no points")
+        points_in_all += len(points)
+        _expect(points_in_all <= MAX_STROKE_POINTS, "its detail strokes have too many points")
+        _expect(all(isinstance(p, list) and len(p) == 2 and all(_number(v) and 0 <= v <= 1 for v in p) for p in points),
+                "a detail stroke in it has a point off the picture")
+        kept.append(DetailStroke(kind, radius, tuple((p[0], p[1]) for p in points)))
+    return tuple(kept)
 
 
 def manifest(snapshot: DocumentSettings, source_name: str, source_bytes: bytes, image: np.ndarray) -> dict:
@@ -252,9 +284,10 @@ def _from_1(data: dict) -> dict:
 
 
 def _from_2(data: dict) -> dict:
-    """Version 2 (2.0.4 to 2.0.11) to 3 (2.0.12, the Background choice): nothing to change, since a version 2 project
-    has no background choice, which takes its default, As is. Version 3 says that an older Tessellatum, which would
-    leave out a simpler background and make another page, refuses the project instead."""
+    """Version 2 (2.0.4 to 2.0.11) to 3 (2.0.12, the Background choice; from 2.0.13 the detail strokes too, with no
+    release between): nothing to change, since a version 2 project has no background choice, which takes its default,
+    As is, and no strokes. Version 3 says that an older Tessellatum, which would leave them out and make another page,
+    refuses the project instead."""
     return {**data, "format_version": 3}
 
 

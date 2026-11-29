@@ -40,6 +40,7 @@ from tessellatum.core.regions import (
     weight_map,
 )
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, ink_coverage, render_page
+from tessellatum.core.strokes import DetailStroke, stroke_masks
 from tessellatum.core.text import MAX_BOX_HEIGHT_MM as MAX_TEXT_HEIGHT_MM
 from tessellatum.core.texture import smooth_regions
 
@@ -247,6 +248,10 @@ class Handling:
     faces and subject. Simpler and Simplest make its regions at least twice and four times the smallest. Where neither
     a face nor a subject is found, there is no background to tell apart, and it changes nothing.
 
+    ``strokes``, the painter's own (see ``strokes``), on a picture drawn from its colors: where a "more" stroke lies,
+    the page has the detail of the faces and subject; where a "simpler" one lies, the background's Simplest, whatever
+    was found there. A later stroke paints over an earlier one.
+
     And how finely: a page is made with ``brush_px`` pixels across its brush on paper (see ``working_long_edge``).
 
     And with what: ``paints``, the painter's own, or none; and with ``mix_paints``, colors mixed from two of them as
@@ -264,6 +269,7 @@ class Handling:
     face_tone_step_de00: float = tones.MIN_STEP_DE00
     text_max_height_mm: float = MAX_TEXT_HEIGHT_MM
     background: str = AS_IS
+    strokes: tuple[DetailStroke, ...] = ()
     brush_px: float = BRUSH_PX
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
@@ -810,6 +816,9 @@ def draw_page(
             found = detect_faces(image_bgr, resized)
             in_subject = detect_subject(image_bgr, resized)
             detail = in_subject | faces.mask(found, (w, h)) if found else in_subject
+        if model.drawn_from_colors:
+            stroked, _simpler = _with_strokes(detail if detail.any() else None, handling, (w, h))
+            detail = stroked if stroked is not None else np.zeros((h, w), dtype=bool)
         analysis = PageAnalysis(
             region_id_map=region_id_map,
             region_color=model.region_color,
@@ -956,6 +965,22 @@ def _read_only(*arrays) -> None:
             array.flags.writeable = False
 
 
+def _with_strokes(
+    detail: np.ndarray | None, handling: Handling, size: tuple[int, int]
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Where a picture drawn from its colors has more detail, ``detail`` (the faces and subject found, or None) with the
+    painter's strokes: the "more" strokes added, the "simpler" ones taken out; and where those ask for less, or None.
+    Either is None where it is empty."""
+    more, simpler = stroke_masks(handling.strokes, size)
+    if more is not None:
+        detail = more if detail is None else detail | more
+    if simpler is not None and detail is not None:
+        detail = detail & ~simpler
+        if not detail.any():
+            detail = None
+    return detail, simpler
+
+
 def _page_regions(
     resized: np.ndarray,
     labels: np.ndarray,
@@ -963,6 +988,7 @@ def _page_regions(
     ink_mask: np.ndarray | None,
     halo_px: float,
     detail: np.ndarray | None,
+    simpler: np.ndarray | None,
     in_faces: np.ndarray | None,
     found_text: list,
     params: DifficultyParams,
@@ -975,7 +1001,8 @@ def _page_regions(
 ) -> _PageRegions:
     """The region stage of ``_make_page``: the regions of ``resized``, its page, from ``labels``, its quantized colors,
     as the difficulty and the handling ask, and the ink printed with them. ``found_text`` is the lines of text found in
-    it, whose letters are printed."""
+    it, whose letters are printed. ``detail`` is where it has more detail, ``simpler`` where the painter's strokes ask
+    for less (see ``_with_strokes``)."""
     h, w = resized.shape[:2]
     ink_gray = 0
     region_labels = labels
@@ -1003,6 +1030,10 @@ def _page_regions(
     # subject found, the whole picture is the background, and is left as it is.
     elsewhere = BACKGROUNDS[handling.background] if detail is not None else WEIGHT_UNIT
     weights = weight_map((h, w), detail, params.detail_weight, elsewhere)
+    if simpler is not None:
+        # Where the painter asked for less, the background's simplest, whatever else is there.
+        weights = np.full((h, w), WEIGHT_UNIT, dtype=np.uint8) if weights is None else weights
+        weights[simpler] = BACKGROUNDS[SIMPLEST]
     region_id_map, region_color = build_regions(
         region_labels, len(palette_bgr), min_area_px, min_width_px, corners=corner_rule, weights=weights
     )
@@ -1114,6 +1145,9 @@ def _make_page(
         detail = in_subject | in_faces if in_faces is not None else in_subject
         if not detail.any():
             detail = None
+    simpler = None
+    if ink_mask is None:
+        detail, simpler = _with_strokes(detail, handling, (w, h))
 
     check_cancelled()
     stages.start("quantize")
@@ -1123,7 +1157,7 @@ def _make_page(
         # Line art's colors are taken around its ink, unless line art is turned off (see ``Handling``).
         ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
          handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
-         tuple(rgb for _name, rgb in handling.paints), mix_rule),
+         tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else ()),
         lambda: quantize(
             resized, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
             halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
@@ -1150,7 +1184,8 @@ def _make_page(
     made = _cache.get_or_compute(
         image_bgr, ("regions", long_edge, params, handling, style.paper_format),
         lambda: _page_regions(
-            resized, labels, palette_bgr, ink_mask, halo_px, detail, in_faces, found_text, params, handling, paper,
+            resized, labels, palette_bgr, ink_mask, halo_px, detail, simpler, in_faces, found_text, params, handling,
+            paper,
             min_area_px, min_width_px, thin_px, check_cancelled,
         ),
     )
