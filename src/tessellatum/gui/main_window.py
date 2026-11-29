@@ -264,9 +264,21 @@ class MainWindow(QMainWindow):
         self.canvas_bar.setMovable(False)
         self.canvas_bar.addWidget(self.version_bar)
         self.canvas_bar.addWidget(self.compare_button)
+        # The detail brush (see ``core.strokes``): its menu, as Compare's (given it with the commands); one button, so
+        # the view buttons keep their room. It shows pressed while a brush is on. Made here, beside Compare, to come
+        # after it on the Tab path.
+        self.brush_button = QToolButton()
+        self.brush_button.setObjectName("brushButton")
+        self.brush_button.setText(translate("main_window", "Brush"))
+        self.brush_button.setAccessibleName(translate("main_window", "Detail brush"))
+        self.brush_button.setToolTip(translate("main_window", "Paint where the page should have more detail, or be "
+                                                              "simpler"))
+        self.brush_button.setPopupMode(QToolButton.InstantPopup)
+        self.brush_button.setCheckable(True)
+        self.canvas_bar.addWidget(self.brush_button)
         # Whether the page shown is what the settings make (see ``gui.freshness``).
         self.freshness = freshness.FreshnessBadge()
-        self._freshness_action = self.canvas_bar.addWidget(self.freshness)
+        self.canvas_bar.addWidget(self.freshness)
         gap = QWidget()
         gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.canvas_bar.addWidget(gap)
@@ -563,19 +575,9 @@ class MainWindow(QMainWindow):
         for view, command_id in COMPARE_WITH_ACTIONS.items():
             commands[command_id].triggered.connect(lambda _checked=False, v=view: self.set_compare_with(v))
         self.compare_button.setMenu(commands.submenus[COMPARE_MENU])
-        # The detail brush (see ``core.strokes``): its menu on the canvas's bar, as Compare's, before the page's
-        # freshness; one button, so the view buttons keep their room. It shows pressed while a brush is on.
+        # The detail brush (see ``core.strokes``).
         self._brush_radius = BRUSH_RADIUS
-        self.brush_button = QToolButton()
-        self.brush_button.setObjectName("brushButton")
-        self.brush_button.setText(translate("main_window", "Brush"))
-        self.brush_button.setAccessibleName(translate("main_window", "Detail brush"))
-        self.brush_button.setToolTip(translate("main_window", "Paint where the page should have more detail, or be "
-                                                              "simpler"))
-        self.brush_button.setPopupMode(QToolButton.InstantPopup)
-        self.brush_button.setCheckable(True)
         self.brush_button.setMenu(commands.submenus[BRUSH_MENU])
-        self.canvas_bar.insertWidget(self._freshness_action, self.brush_button)
         for command_id in BRUSH_ACTIONS.values():
             commands[command_id].toggled.connect(lambda _on: self._show_brush())
         self._brush_tips = {command_id: commands[command_id].toolTip()
