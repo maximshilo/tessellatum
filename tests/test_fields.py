@@ -360,9 +360,9 @@ def test_the_sidebar_starts_wide_enough_for_its_rows_side_by_side_and_can_be_nar
     row = panel.colors_from_combo.parentWidget()
     assert not row.is_stacked() and not panel.colors_from_combo.is_stacked()
     # Narrower, the Paints button goes under the choices, never cut. (Which fonts the test process has loaded decides
-    # whether another row is wider still: then the sidebar's minimum already fits this row side by side.)
+    # whether another row is wider still: then the sidebar's minimum may still fit this row side by side.)
     if panel.preferred_width() > panel.minimumSizeHint().width():
         window.splitter.setSizes([panel.minimumSizeHint().width(), 1600, 240])
         _app.processEvents()
-        assert row.is_stacked()
+        assert row.is_stacked() or row.width() >= row.row_width()
     window.close()
