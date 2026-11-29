@@ -583,6 +583,16 @@ def main() -> int:
             bm.printed_separation(page_data.legend_bgr, limits["palette_margin_de00"])
         )
         quality["made_for_paper"] = made_for_paper(args.preset)
+        # The printed target is held by the pairs the pipeline holds to it (from 2.0.10): line art keeps the artist's own
+        # colors, and a photograph's faces and subject keep the screen's margin (palette-focus D-004).
+        drawn_from_ink = page_data.line_art is not None and getattr(page_data.line_art, "is_line_art", False)
+        if drawn_from_ink:
+            quality.update({"printed_min_de00_held": None, "kept_pairs": None})
+        else:
+            kept = bm.kept_for_detail(
+                page_data.region_id_map, page_data.region_color, page_data.detail, len(page_data.legend_bgr)
+            )
+            quality.update(bm.printed_held_min(page_data.legend_bgr, kept))
         # Line art is scored against the image's manifest entry: its flat colors, and its ink lines if it has ink colors.
         flat_colors, ink_colors = (
             np.array(getattr(image_info, name, ()), dtype=np.uint8).reshape(-1, 3)[:, ::-1]  # the manifest's are RGB

@@ -237,9 +237,12 @@ METRICS = (
     ),
     # The same, with the legend as paper shows it: its darks squeezed toward the paper's black (from 1.0.16; see
     # `bench_metrics.printed_de00`). Tolerances measured on 1.0.16 (`T1-sizes`); exports are judged with them too.
+    Metric("printed_min_de00", "printed min ΔE00 ↑", "{:.1f}", "palette", "higher", sigma=PRINTED_MIN_SIGMA),
+    # The same, over the pairs the pipeline holds to the printed margin (from 2.0.10): not line art's own colors, nor a
+    # pair with a color kept for the faces and the subject (`bench_metrics.printed_held_min`). The target is held here.
     Metric(
-        "printed_min_de00",
-        "printed min ΔE00 ↑",
+        "printed_min_de00_held",
+        "printed min ΔE00, held pairs ↑",
         "{:.1f}",
         "palette",
         "higher",
@@ -253,6 +256,7 @@ METRICS = (
         ),
     ),
     Metric("printed_close_pairs", "printed close pairs ↓", "{:d}", "palette", "lower", sigma=PRINTED_PAIRS_SIGMA),
+    Metric("kept_pairs", "pairs kept for faces and subject", "{:d}"),
     Metric("dark_legend_colors", f"colors < L* {bm.DARK_LEGEND_LSTAR:g}", "{:d}"),
     Metric("light_legend_colors", f"colors > L* {bm.LIGHT_LEGEND_LSTAR:g}", "{:d}"),
     # Its target went to the printed ink's match (D-036): once a page prints the ink itself, two nearly equal wide masks

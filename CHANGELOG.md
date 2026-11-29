@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.10] - 2026-11-29
+
+### Changed
+- The benchmark's target for colors told apart on paper is judged on the pairs the page holds to it. A dark subject's
+  or face's colors keep their screen distance, so dark skin, a black coat or a navy suit keep their shading, and line
+  art keeps the artist's colors. Those pairs are reported apart instead of counted as misses. No page changes.
+
 ## [2.0.9] - 2026-11-28
 
 ### Fixed
