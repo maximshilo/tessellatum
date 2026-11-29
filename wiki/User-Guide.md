@@ -80,6 +80,26 @@ the zoom and the scroll:
 - **Original**: the picture itself, in the page's place, so a point of the page is the same point of the picture. It
   is shown, never exported.
 
+### The detail brush
+
+On a photograph or a painting, you decide where the page spends its detail. **Edit > Detail Brush > More Detail**
+(Ctrl+Shift+M), also in the *Brush* menu above the canvas, turns the brush on: drag over the page where you want
+smaller regions and the colors kept apart, as the faces and subject found get; a click is a dab. **Simpler**
+(Ctrl+Shift+L) paints where the page should have fewer, larger regions, at least four times the smallest: a busy
+wall, foliage, a crowd. Each stroke is one step to undo, and the page is made again a moment after the last one.
+A later stroke paints over an earlier one, a Simpler stroke over a face takes its extra detail, and **Clear Detail
+Strokes** takes them all away.
+
+With the brush on, the left button paints instead of moving the page; Space+drag and the middle button still move it.
+[ and ] make the brush smaller and larger (the status bar says its size), and it shows as a ring under the pointer.
+The strokes are tinted over the page while the brush is on, green for more detail and blue for simpler, and
+**View > Detail Areas** (Ctrl+Shift+A) tints where the page shown has more detail, the faces and subject the app
+found as well as your strokes, so you can see what it took for the subject.
+
+The strokes are kept in the picture's own frame: an export covers the same parts of the picture as the preview, and a
+project keeps them. They belong to their picture, so opening another takes them away (undo brings them back). On line
+art the brush is off, since its regions are the areas its ink encloses.
+
 ### Comparing
 
 **Compare** above the page (also View > Compare) shows two views at once, each named in a corner:
@@ -169,6 +189,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Undo, Redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
 | Edit > Paste Picture | Ctrl+V |
 | Edit > Find Setting | Ctrl+F |
+| Edit > Detail Brush > More Detail, Simpler | Ctrl+Shift+M, Ctrl+Shift+L ([ and ] on the canvas size the brush) |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |
@@ -176,6 +197,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | View > Zoom In, Zoom Out | Ctrl+plus, Ctrl+minus |
 | View > Fit Page, 100% | Ctrl+0, Ctrl+Alt+0 |
 | View > Rulers, Grid | Ctrl+R, Ctrl+' |
+| View > Detail Areas | Ctrl+Shift+A |
 | View > Source, Generation, Colors, Document Settings; Analysis | Ctrl+Shift+1 to 4; Ctrl+Shift+5 |
 | View > Sidebar, Inspector | Ctrl+B, Ctrl+Alt+B |
 | View > Focus Mode | Ctrl+Shift+F (Esc leaves it) |
@@ -561,7 +583,9 @@ preset again. A setting that does nothing with the other choices as they are is 
 - **Background**: how much detail the rest of the picture gets beside the faces and subject found. *As is* gives it
   the difficulty's detail; *Simpler* makes its regions at least twice the smallest size, and *Simplest* four times,
   so a busy wall, crowd or foliage behind the subject becomes a few broad areas to paint. Where no face or subject
-  is found, it changes nothing; it is off with More detail on faces and subject.
+  is found, it changes nothing; it is off with More detail on faces and subject. The subject found is seldom all of
+  it (a building often only in part): View > Detail Areas shows what was found, and a More Detail stroke over the
+  rest keeps it out of the simpler background.
 - **Print text**: the letters of signs, titles and captions found are printed, their ground left bare, and no number
   goes on them.
 

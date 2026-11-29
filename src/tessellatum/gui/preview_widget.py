@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QComboBox,
+    QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsItemGroup,
     QGraphicsLineItem,
@@ -51,6 +52,7 @@ from PySide6.QtWidgets import (
 
 from tessellatum.core.painting import Version
 from tessellatum.core.print_size import A4, MM_PER_INCH, PaperFormat, print_scale
+from tessellatum.core.strokes import MORE, SIMPLER
 from tessellatum.gui import vision
 from tessellatum.gui.i18n import number, term, translate
 
@@ -80,6 +82,11 @@ COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL = "off", "side by si
 COMPARE_MODES = (COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL)
 # How near the divider, in the screen's logical pixels, the mouse takes hold of it.
 DIVIDER_GRAB_PX = 6
+
+
+# The detail brush's colors on the canvas, translucent: green where it asks for more detail, blue where for less.
+BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230)}
+BRUSH_ALPHA = 110
 
 
 def view_name(view: Hashable) -> str:
@@ -159,6 +166,11 @@ class PreviewWidget(QGraphicsView):
     A drag pans with the left button, the middle one, or the left with Space held (the Space only while the canvas has
     the keyboard, so a text field keeps its spaces). A click without a drag says where (``clicked``).
 
+    With the detail brush on (``set_brush``), the left button paints instead: from press to release one stroke, shown
+    as it is painted and then handed over (``stroke_painted``), its points as shares of the page's width and height
+    and its brush as a share of its long edge, so that it means the same part of the picture at any size. Space and the
+    middle button still pan.
+
     Split (``set_split``), a second view is shown past a divider across the page, in the same place; the divider is
     dragged to move it. Another canvas can show what this one shows (``mirror``) and follow its zoom and place
     (``view_state``), for two views side by side.
@@ -168,6 +180,10 @@ class PreviewWidget(QGraphicsView):
     zoom_changed = Signal(float)  # how far in, as ``printed_zoom`` gives it
     clicked = Signal(QPointF)  # a click that didn't pan: where, in the page's pixels (the scene's)
     view_moved = Signal()  # the zoom or the place changed: what a view kept in step with this one follows
+    # A detail stroke painted: its kind (``core.strokes``), its brush's radius as a share of the page's long edge, and
+    # its points as (x, y) shares of the page's width and height.
+    stroke_painted = Signal(str, float, object)
+    brush_step = Signal(int)  # [ or ] on the canvas with the brush on: -1 for a smaller brush, 1 for a larger
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -243,6 +259,18 @@ class PreviewWidget(QGraphicsView):
         self._sharpen_timer.setSingleShot(True)
         self._sharpen_timer.setInterval(SHARPEN_DELAY_MS)
         self._sharpen_timer.timeout.connect(self._sharpen)
+        # The detail brush: its kind, or None while it is off; its radius as a share of the page's long edge; the stroke
+        # being painted, in the page's pixels; how it shows; and the ring that shows the brush's size under the cursor.
+        self._brush: str | None = None
+        self._brush_radius = 0.03
+        self._stroke: list[QPointF] | None = None
+        self._stroke_item = QGraphicsPathItem(self.layers[INTERACTION])
+        self._stroke_item.hide()
+        self._brush_ring = QGraphicsEllipseItem(self.layers[INTERACTION])
+        ring = QPen(QColor(255, 255, 255), 0)
+        ring.setCosmetic(True)
+        self._brush_ring.setPen(ring)
+        self._brush_ring.hide()
         # Panning: Space held, and the drag under way (where it was last, and whether it is a pan yet).
         self._space = False
         self._press: QPointF | None = None
@@ -273,8 +301,68 @@ class PreviewWidget(QGraphicsView):
         """The page's size in its pixels, the scene's: every view is shown at it."""
         return self._page_size
 
+    # -- The detail brush ---------------------------------------------------------------------------------
+    def set_brush(self, kind: str | None, radius: float | None = None) -> None:
+        """Paint detail strokes of ``kind`` (``core.strokes.MORE`` or ``SIMPLER``) with the left button, or, with None,
+        pan with it again; ``radius``, the brush's, as a share of the page's long edge, if given."""
+        if radius is not None:
+            self._brush_radius = radius
+        if kind != self._brush:
+            self._brush = kind
+            self._end_stroke(emit=False)
+        if kind is None:
+            self._brush_ring.hide()
+        self._show_ring()
+        self._show_cursor()
+
+    def brush(self) -> tuple[str | None, float]:
+        """The detail brush's kind (None while it is off) and its radius as a share of the page's long edge."""
+        return self._brush, self._brush_radius
+
+    def painting(self) -> bool:
+        """Whether a stroke is being painted."""
+        return self._stroke is not None
+
+    def _brush_px(self) -> float:
+        return self._brush_radius * max(self._page_size) if self._page_size else 0.0
+
+    def _show_ring(self, viewport_point: QPointF | None = None) -> None:
+        """The brush's ring at ``viewport_point`` (by default where it was), as large as the brush."""
+        if self._brush is None or self._page_size is None:
+            self._brush_ring.hide()
+            return
+        r = self._brush_px()
+        center = self._brush_ring.rect().center() if viewport_point is None else self.page_point(viewport_point)
+        self._brush_ring.setRect(QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r))
+        self._brush_ring.setVisible(viewport_point is not None or self._brush_ring.isVisible())
+
+    def _show_stroke(self) -> None:
+        """The stroke being painted, as the brush sweeps it, translucent."""
+        points = self._stroke
+        path = QPainterPath(points[0])
+        for point in points[1:]:
+            path.lineTo(point)
+        if len(points) == 1:
+            path.lineTo(points[0] + QPointF(0.01, 0))  # a dab: the round cap draws the brush's disk
+        color = QColor(*BRUSH_COLORS[self._brush], BRUSH_ALPHA)
+        self._stroke_item.setPen(QPen(color, 2 * self._brush_px(), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        self._stroke_item.setPath(path)
+        self._stroke_item.show()
+
+    def _end_stroke(self, emit: bool = True) -> None:
+        """The stroke painted ends: handed over (``stroke_painted``) if ``emit``, and no longer shown."""
+        points, self._stroke = self._stroke, None
+        self._stroke_item.hide()
+        if not (emit and points and self._page_size and self._brush):
+            return
+        w, h = self._page_size
+        shares = [(min(max(p.x() / w, 0.0), 1.0), min(max(p.y() / h, 0.0), 1.0)) for p in points]
+        self.stroke_painted.emit(self._brush, self._brush_radius, shares)
+
     def clear_page(self) -> None:
         """Show no page, as at the start: the picture was closed."""
+        self._end_stroke(emit=False)
+        self._brush_ring.hide()
         for item in (self._page_item, self._legend_item):
             item.setPixmap(QPixmap())
             item.hide()
@@ -663,6 +751,10 @@ class PreviewWidget(QGraphicsView):
         return super().viewportEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._brush is not None and event.key() in (Qt.Key_BracketLeft, Qt.Key_BracketRight):
+            self.brush_step.emit(-1 if event.key() == Qt.Key_BracketLeft else 1)
+            event.accept()
+            return
         if event.key() == Qt.Key_Space and not event.modifiers():
             if not event.isAutoRepeat():
                 self._space = True
@@ -678,6 +770,10 @@ class PreviewWidget(QGraphicsView):
             event.accept()
             return
         super().keyReleaseEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._brush_ring.hide()  # the brush is where the cursor is, on the canvas
+        super().leaveEvent(event)
 
     def focusOutEvent(self, event) -> None:
         self._space = False  # its release goes elsewhere
@@ -700,6 +796,11 @@ class PreviewWidget(QGraphicsView):
             self._show_cursor()
             event.accept()
             return
+        if event.button() == Qt.LeftButton and self._brush is not None and self._page_size is not None:
+            self._stroke = [self.page_point(event.position())]
+            self._show_stroke()
+            event.accept()
+            return
         if event.button() == Qt.LeftButton:
             self._press, self._panning = event.position(), False
             event.accept()
@@ -709,6 +810,15 @@ class PreviewWidget(QGraphicsView):
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if self._dividing:
             self._drag_divider(event.position())
+            event.accept()
+            return
+        if self._brush is not None:
+            self._show_ring(event.position())
+        if self._stroke is not None:
+            point = self.page_point(event.position())
+            if QLineF(point, self._stroke[-1]).length() >= max(1.0, self._brush_px() / 8):
+                self._stroke.append(point)
+                self._show_stroke()
             event.accept()
             return
         if self._press is None:
@@ -736,6 +846,13 @@ class PreviewWidget(QGraphicsView):
             self._show_cursor()
             event.accept()
             return
+        if self._stroke is not None and event.button() == Qt.LeftButton:
+            point = self.page_point(event.position())
+            if point != self._stroke[-1]:
+                self._stroke.append(point)
+            self._end_stroke()
+            event.accept()
+            return
         if self._press is not None and event.button() in (Qt.LeftButton, Qt.MiddleButton):
             clicked = not self._panning and event.button() == Qt.LeftButton
             self._press, self._panning = None, False
@@ -753,6 +870,8 @@ class PreviewWidget(QGraphicsView):
             self.viewport().setCursor(QCursor(Qt.OpenHandCursor))
         elif self._near or self._dividing:
             self.viewport().setCursor(QCursor(Qt.SplitVCursor if self._split_horizontal else Qt.SplitHCursor))
+        elif self._brush is not None:
+            self.viewport().setCursor(QCursor(Qt.CrossCursor))
         else:
             self.viewport().unsetCursor()
 

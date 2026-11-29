@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+import cv2
 import numpy as np
 import pytest
 
@@ -24,6 +25,7 @@ from tessellatum.core.print_size import print_scale  # noqa: E402
 from tessellatum.core.render import PageStyle  # noqa: E402
 from tessellatum.gui import controls_panel, main_window  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
+from tessellatum.gui.preview_widget import ANNOTATION  # noqa: E402
 from tessellatum.app import jobs  # noqa: E402
 from tessellatum.app.jobs import EXPORT, PREVIEW, PRINT_LAYOUT, JobManager, page_task  # noqa: E402
 
@@ -996,3 +998,96 @@ def test_an_export_waiting_for_its_page_is_stopped_when_the_picture_is_replaced(
     window.generate_preview()
     drive.wait()
     assert window.current_page is not None and window.document.result_is_current()
+
+
+# -- The detail brush --------------------------------------------------------------------------------------------------
+def _photo(size: tuple[int, int]) -> np.ndarray:
+    """Smooth color noise, BGR: a picture drawn from its colors, not line art."""
+    rng = np.random.default_rng(5)
+    small = rng.integers(0, 256, (size[1] // 40, size[0] // 40, 3), dtype=np.uint8)
+    return np.ascontiguousarray(cv2.resize(small, size, interpolation=cv2.INTER_CUBIC))
+
+
+def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_makes_the_page_again(drive, tmp_path):
+    from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    commands = window.commands
+    assert not commands["brush_more"].isEnabled()  # no page to paint over yet
+    window.generate_preview()
+    drive.wait()
+    assert commands["brush_more"].isEnabled() and not commands["clear_strokes"].isEnabled()
+    commands["brush_more"].trigger()
+    assert window.brush_kind() == MORE and window.preview.brush()[0] == MORE
+    commands["brush_simpler"].trigger()  # one brush at a time
+    assert window.brush_kind() == SIMPLER and not commands["brush_more"].isChecked()
+    radius = window.preview.brush()[1]
+    commands["brush_larger"].trigger()
+    assert window.preview.brush()[1] > radius
+
+    calls = len(drive.calls)
+    window.preview.stroke_painted.emit(SIMPLER, 0.05, [(0.2, 0.2), (0.4, 0.3)])
+    assert window.controls.strokes() == (DetailStroke(SIMPLER, 0.05, ((0.2, 0.2), (0.4, 0.3))),)
+    assert window.preview.overlay(ANNOTATION, "detail strokes") is not None
+    _until(lambda: len(drive.calls) > calls)  # made again, a moment after the stroke
+    drive.wait()
+    assert window.current_page.model.detail_areas is not None
+    assert commands["clear_strokes"].isEnabled()
+    _app.processEvents()
+    assert window.history.undo_text() == "Detail Stroke"
+
+    window.undo()
+    _app.processEvents()
+    assert window.controls.strokes() == ()
+    window.redo()
+    _app.processEvents()
+    assert len(window.controls.strokes()) == 1
+    commands["detail_areas"].setChecked(True)
+    assert window.preview.overlay(ANNOTATION, "detail areas") is not None
+    commands["clear_strokes"].trigger()
+    _app.processEvents()
+    assert window.controls.strokes() == () and window.history.undo_text() == "Clear Detail Strokes"
+    drive.wait()
+
+
+def test_a_new_picture_takes_the_last_one_s_strokes_away(drive, tmp_path):
+    from tessellatum.core.strokes import MORE, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.5, 0.5),)))
+    _app.processEvents()
+    Image.fromarray(_photo((600, 800))[:, :, ::-1]).save(tmp_path / "other.png")
+    drive.open_path = str(tmp_path / "other.png")
+    window.open_image()
+    _app.processEvents()
+    assert window.controls.strokes() == ()
+    window.undo()  # the Open
+    _app.processEvents()
+    assert window.controls.strokes() == ()
+    window.undo()  # the strokes taken away
+    _app.processEvents()
+    assert len(window.controls.strokes()) == 1
+
+
+def test_the_detail_brush_is_off_on_line_art(drive, tmp_path):
+    # Four flat fills outlined in black, on white: a drawing, whose regions are the areas its ink encloses.
+    drawing = np.full((800, 600, 3), 255, dtype=np.uint8)
+    for i, color in enumerate([(90, 150, 230), (60, 160, 60), (200, 120, 40), (180, 180, 250)]):
+        x0, y0 = 40 + (i % 2) * 270, 40 + (i // 2) * 300
+        drawing[y0 : y0 + 250, x0 : x0 + 250] = 0
+        drawing[y0 + 4 : y0 + 246, x0 + 4 : x0 + 246] = color
+    Image.fromarray(drawing[:, :, ::-1]).save(tmp_path / "drawing.png")
+    drive.open_path = str(tmp_path / "drawing.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    assert not window.current_page.model.drawn_from_colors
+    assert not window.commands["brush_more"].isEnabled()
+    assert window.commands["brush_more"].toolTip().startswith("Line art")

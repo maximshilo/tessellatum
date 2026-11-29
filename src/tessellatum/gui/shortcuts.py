@@ -69,6 +69,16 @@ def context_keys() -> tuple[tuple[str, str, str], ...]:
             translate("shortcuts", "Canvas"),
         ),
         (
+            translate("shortcuts", "Paint a detail stroke, with the detail brush on"),
+            translate("shortcuts", "Drag, or click for a dab"),
+            translate("shortcuts", "Canvas"),
+        ),
+        (
+            translate("shortcuts", "Smaller, larger detail brush"),
+            translate("shortcuts", "[, ]"),
+            translate("shortcuts", "Canvas"),
+        ),
+        (
             translate("shortcuts", "Move between colors"),
             translate("shortcuts", "Arrow keys"),
             translate("shortcuts", "Palette"),
