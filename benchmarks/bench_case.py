@@ -321,6 +321,10 @@ def paints_of(preset: str) -> tuple[str, int | str | None, bool]:
     return preset[: found.start()], paints, found.group(3) is not None
 
 
+# How much a pixel outside the faces and subject counts toward its region's area, by the Background choice (2.0.12).
+BACKGROUND_WEIGHTS = {"As is": 1, "Simpler": 0.5, "Simplest": 0.25}
+
+
 def made_for_paper(preset: str) -> bool:
     """Whether a preset's page is meant to keep its colors apart as printed: not one colored on a screen, nor Max,
     which every version is compared at as it was."""
@@ -545,8 +549,11 @@ def main() -> int:
         painting = bm.painting_at(painted, (w, h))
         quality.update(bm.fidelity(reference, painting))
         quality.update(bm.vivid_fidelity(reference, painting))
+        # Weighed as the version's pipeline weighs a region (its faces' and subject's weight from 0.1.34, 2 until it was a
+        # setting), and as the Background choice the page was made with.
         quality["undersized_regions"] = bm.count_undersized(
-            page_data.region_id_map, page_data.min_region_area_px, page_data.detail
+            page_data.region_id_map, page_data.min_region_area_px, page_data.detail,
+            getattr(params, "detail_weight", 2), BACKGROUND_WEIGHTS[args.background],
         )
         # The share of the area to paint, the regions: what the page prints, line art's ink, carries no number, but its
         # thin parts lie in the regions whose paint goes over them (from 0.1.30).

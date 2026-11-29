@@ -1372,6 +1372,19 @@ def test_a_region_in_the_detail_counts_its_pixels_there_twice_towards_the_thresh
     assert bm.count_undersized(ids, 10, detail) == 1
 
 
+def test_a_region_counts_toward_the_threshold_as_the_pipeline_weighs_it():
+    # A region is undersized only by the weights its page was made with: the presets' faces and subject count 4 times,
+    # and a simpler background half.
+    ids = np.zeros((10, 20), dtype=np.int64)
+    ids[2:5, 8:10] = 1  # 6 px beside region 0
+    detail = np.zeros(ids.shape, dtype=bool)
+    detail[2:5, 8:10] = True
+    assert bm.count_undersized(ids, 24, detail, 4) == 0 and bm.count_undersized(ids, 25, detail, 4) == 1
+    detail[:, :] = False
+    detail[0, 0] = True  # region 1 wholly outside: 6 px at half
+    assert bm.count_undersized(ids, 3, detail, 4, 0.5) == 0 and bm.count_undersized(ids, 4, detail, 4, 0.5) == 1
+
+
 def test_background_regions_are_those_with_no_pixel_in_any_face_box():
     ids = np.full((10, 25), -1)
     for region in range(4):

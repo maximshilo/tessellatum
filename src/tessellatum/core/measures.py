@@ -152,23 +152,33 @@ _TIP_RIM_PX = 2
 _TIP_APART_RADII = 2.0
 
 
-def count_undersized(region_id_map: np.ndarray, min_area_px: int, detail: np.ndarray | None = None) -> int:
+def count_undersized(
+    region_id_map: np.ndarray,
+    min_area_px: int,
+    detail: np.ndarray | None = None,
+    detail_weight: float = 2,
+    elsewhere: float = 1,
+) -> int:
     """Regions still smaller than the merge threshold (should be none) that another region touches.
 
     A region no other region touches, diagonals included, has nothing to merge
     into: on line art, a shape the ink encloses on its own, whose size is the
     artwork's.
 
-    ``detail`` (HxW bool) is where the page lets a region be half as large, its
-    faces (``PageAnalysis.detail``, from 0.1.34): a pixel there counts twice
-    towards the threshold, as the pipeline counts it.
+    Each pixel counts toward the threshold as the pipeline counts it (see
+    ``regions.weight_map``): ``detail_weight`` times in ``detail`` (HxW bool,
+    its faces and subject, ``PageAnalysis.detail``, from 0.1.34), which lets a
+    region there be that many times smaller, and ``elsewhere`` times outside
+    it, a half or a quarter for a simpler background (from 2.0.12).
     """
     ids = np.asarray(region_id_map)
     inside = ids >= 0
     pixels = np.bincount(ids[inside].ravel())
     sizes = pixels
-    if detail is not None:
-        sizes = pixels + np.bincount(ids[inside & np.asarray(detail, dtype=bool)].ravel(), minlength=pixels.size)
+    if detail is not None and np.asarray(detail, dtype=bool).any():
+        in_detail = np.bincount(ids[inside & np.asarray(detail, dtype=bool)].ravel(), minlength=pixels.size)
+        # Weights are whole quarters, which floats hold exactly.
+        sizes = elsewhere * (pixels - in_detail) + detail_weight * in_detail
     touched = np.zeros(pixels.size, dtype=bool)
     for a, b, _spacing in _neighbor_pairs(ids):
         differ = (a != b) & (a >= 0) & (b >= 0)
