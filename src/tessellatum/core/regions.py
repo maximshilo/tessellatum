@@ -56,6 +56,41 @@ _TIP_SLACK = 1.2
 _TIP_APART_RADII = 2.0
 
 
+# How many times a pixel counts toward its region's area is kept in quarters (see ``weight_map``): a weight map holds
+# WEIGHT_UNIT for a pixel that counts once, 2 for one that counts half, 1 for a quarter, and 4 x ``detail_weight`` in
+# the faces and subject. Quarters keep the merges in whole numbers, and a map whose every weight is a whole count
+# compares exactly as counts did.
+WEIGHT_UNIT = 4
+
+
+def weight_map(
+    shape: tuple[int, int],
+    detail: np.ndarray | None = None,
+    detail_weight: int = 2,
+    elsewhere: int = WEIGHT_UNIT,
+) -> np.ndarray | None:
+    """How many quarters each pixel counts toward its region's area (HxW uint8), or None where every pixel counts once.
+
+    A pixel in ``detail`` (HxW bool: the faces and subject) counts ``detail_weight`` times, so a region there may be
+    that many times smaller; every other pixel counts ``elsewhere`` quarters -- ``WEIGHT_UNIT``, once, by default, 2
+    for half, so a region there must be twice as large. See ``build_regions``.
+
+    Raises ValueError if ``detail_weight`` is below 1 or ``elsewhere`` not from 1 to 255 quarters.
+    """
+    if detail_weight < 1:
+        raise ValueError(f"a pixel in the detail counts at least once, not {detail_weight} times")
+    if not 1 <= elsewhere <= 255:
+        raise ValueError(f"a pixel counts from 1 to 255 quarters, not {elsewhere}")
+    if detail is not None and (not detail.any() or detail_weight * WEIGHT_UNIT == elsewhere):
+        detail = None
+    if detail is None and elsewhere == WEIGHT_UNIT:
+        return None
+    weights = np.full(shape, elsewhere, dtype=np.uint8)
+    if detail is not None:
+        weights[np.asarray(detail, dtype=bool)] = min(detail_weight * WEIGHT_UNIT, 255)
+    return weights
+
+
 @dataclass(frozen=True, eq=False)
 class CornerRule:
     """Which corners' tips the brush rule keeps (see ``absorb_thin_parts`` and ``corner_tips``).
@@ -233,6 +268,7 @@ def build_regions(
     detail: np.ndarray | None = None,
     detail_weight: int = 2,
     corners: CornerRule | None = None,
+    weights: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Split ``labels`` into connected regions and merge away what can't be painted.
 
@@ -251,6 +287,12 @@ def build_regions(
     somewhere between that share and all of it. Sizes are counted so for which
     region is smallest, too.
 
+    ``weights`` (HxW uint8, see ``weight_map``) says the same per pixel, in
+    quarters of a count, and replaces ``detail`` and ``detail_weight`` when
+    given: a pixel counting a half or a quarter makes a region there need
+    twice or four times the pixels. Weights change only which regions are
+    too small; the brush rule below is the same everywhere.
+
     With ``min_width_px`` set, every part of a region narrower than that --
     which a brush that wide cannot paint without crossing a line -- is then
     given away to the region whose paint reaches it first, and the regions
@@ -264,22 +306,35 @@ def build_regions(
         region id to its color index in the palette.
     """
     labels = np.ascontiguousarray(labels, dtype=np.int32)
-    if detail is not None and not detail.any():
-        detail = None
-    if detail_weight < 1:
-        raise ValueError(f"a pixel in the detail counts at least once, not {detail_weight} times")
-    if detail is not None and detail_weight == 1:
-        detail = None
-    region_id_map, region_color = _regions_from_labels(labels, num_colors, min_area_px, detail, detail_weight)
+    if weights is None:
+        weights = weight_map(labels.shape, detail, detail_weight)
+    elif weights.shape != labels.shape:
+        raise ValueError(f"weights {weights.shape} must be the labels' size, {labels.shape}")
+    region_id_map, region_color = _regions_from_labels(labels, num_colors, min_area_px, weights)
     if min_width_px > 0 and region_color.size:
         widened = absorb_thin_parts(region_id_map, region_color, labels, min_width_px, corners)
         if widened is not None:
-            region_id_map, region_color = _regions_from_labels(widened, num_colors, min_area_px, detail, detail_weight)
+            region_id_map, region_color = _regions_from_labels(widened, num_colors, min_area_px, weights)
     return region_id_map, region_color
 
 
+def _weighed(weights: np.ndarray | None, min_area_px: int) -> tuple[np.ndarray | None, int, int]:
+    """``weights`` and ``min_area_px`` in the largest unit both are whole numbers of, with that unit's size in quarters.
+
+    A map of whole counts is weighed in counts, as regions always were: its areas and its smallest region are those
+    the counts give, and no larger. Only a map with halves or quarters is weighed in them.
+    """
+    if weights is None:
+        return None, int(min_area_px), WEIGHT_UNIT
+    present = np.flatnonzero(np.bincount(weights.reshape(-1), minlength=256))
+    if present.size and present[0] == 0:
+        raise ValueError("a pixel counts at least a quarter toward its region's area, not 0")
+    unit = int(np.gcd.reduce(np.append(present, WEIGHT_UNIT)))
+    return weights, int(min_area_px) * (WEIGHT_UNIT // unit), unit
+
+
 def _regions_from_labels(
-    labels: np.ndarray, num_colors: int, min_area_px: int, detail: np.ndarray | None = None, detail_weight: int = 2
+    labels: np.ndarray, num_colors: int, min_area_px: int, weights: np.ndarray | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
     """Connected components of ``labels``, with the two merges that always apply."""
     h, w = labels.shape
@@ -288,10 +343,12 @@ def _regions_from_labels(
 
     region_color, areas = kernels.label_components(labels.reshape(-1), h, w, int(num_colors), flat_ids)
     if region_color.size:
-        if detail is not None:
-            # A pixel in the detail counts detail_weight times: once in its region's pixel count, the rest here.
-            ids_in_detail = flat_ids[np.asarray(detail, dtype=bool).reshape(-1) & (flat_ids >= 0)]
-            areas += (detail_weight - 1) * np.bincount(ids_in_detail, minlength=areas.size)
+        weights, min_area_px, unit = _weighed(weights, min_area_px)
+        if weights is not None:
+            # Each pixel counts its weight, in the unit _weighed found, toward its region's area.
+            inside = flat_ids >= 0
+            counted = weights.reshape(-1)[inside].astype(np.int64) // unit
+            areas = np.bincount(flat_ids[inside], weights=counted, minlength=areas.size).astype(np.int64)
         kernels.merge_small_regions(flat_ids, h, w, areas, int(min_area_px), True)
         kernels.merge_same_color_neighbors(flat_ids, h, w, region_color, areas, True)
     return region_id_map, region_color

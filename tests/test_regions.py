@@ -7,7 +7,15 @@ import pytest
 from tessellatum.core import ink as ink_module
 from tessellatum.core import kernels
 from tessellatum.core import regions as regions_module
-from tessellatum.core.regions import CornerRule, absorb_thin_parts, build_regions, corner_tips, extract_regions
+from tessellatum.core.regions import (
+    WEIGHT_UNIT,
+    CornerRule,
+    absorb_thin_parts,
+    build_regions,
+    corner_tips,
+    extract_regions,
+    weight_map,
+)
 
 
 def test_small_regions_get_merged_away():
@@ -1139,6 +1147,86 @@ def test_how_much_smaller_a_region_may_be_in_the_detail_is_a_setting():
     )
     with pytest.raises(ValueError):
         build_regions(labels, 2, 100, detail=detail, detail_weight=0)
+
+
+
+def _speckled(seed: int, shape: tuple[int, int] = (60, 80), colors: int = 4) -> np.ndarray:
+    """Blocky random labels: 4 x 4 cells of random colors, so the page has regions of many sizes to merge."""
+    rng = np.random.default_rng(seed)
+    cells = rng.integers(0, colors, size=(shape[0] // 4, shape[1] // 4), dtype=np.int32)
+    return np.ascontiguousarray(np.kron(cells, np.ones((4, 4), dtype=np.int32)))
+
+
+def test_a_pixel_counting_half_makes_a_region_there_need_twice_the_pixels():
+    # Weighing every pixel at a half is the same as asking for twice the smallest region; at a quarter, four times.
+    for seed in range(4):
+        labels = _speckled(seed)
+        for quarters, times in ((2, 2), (1, 4)):
+            weights = np.full(labels.shape, quarters, dtype=np.uint8)
+            ids, color = build_regions(labels, 4, 24, weights=weights)
+            expected_ids, expected_color = build_regions(labels, 4, 24 * times)
+            np.testing.assert_array_equal(ids, expected_ids)
+            np.testing.assert_array_equal(color, expected_color)
+
+
+def test_a_half_weight_over_part_of_the_page_merges_its_regions_to_twice_the_size():
+    labels = _speckled(7, (80, 80))
+    simpler = np.zeros(labels.shape, dtype=bool)
+    simpler[:, :40] = True
+    weights = np.where(simpler, 2, WEIGHT_UNIT).astype(np.uint8)
+    ids, _color = build_regions(labels, 4, 30, weights=weights)
+    sizes = np.bincount(ids.reshape(-1))
+    for region in np.unique(ids):
+        inside = simpler[ids == region]
+        if inside.all():
+            assert sizes[region] >= 60  # wholly where it counts half: twice the smallest region
+        elif not inside.any():
+            assert sizes[region] >= 30
+    # The other half of the page needs only the smallest region, and so keeps more of them.
+    assert len(np.unique(ids[:, 40:])) > len(np.unique(ids[:, :40]))
+
+
+def test_a_weight_map_of_whole_counts_gives_the_regions_the_detail_gave():
+    for seed in range(4):
+        labels = _speckled(seed)
+        detail = np.zeros(labels.shape, dtype=bool)
+        detail[10:40, 20:60] = True
+        for weight in (1, 2, 3, 4):
+            weights = weight_map(labels.shape, detail, weight)
+            ids, color = build_regions(labels, 4, 30, 3.0, weights=weights)
+            expected_ids, expected_color = build_regions(labels, 4, 30, 3.0, detail=detail, detail_weight=weight)
+            np.testing.assert_array_equal(ids, expected_ids)
+            np.testing.assert_array_equal(color, expected_color)
+        once = np.full(labels.shape, WEIGHT_UNIT, dtype=np.uint8)
+        np.testing.assert_array_equal(build_regions(labels, 4, 30, weights=once)[0], build_regions(labels, 4, 30)[0])
+
+
+def test_a_light_weight_never_makes_a_region_thinner_than_the_brush():
+    # A strip 3 px wide is too thin for a 7 px brush wherever it lies, at any weight: it goes into its neighbors.
+    labels = np.zeros((60, 60), dtype=np.int32)
+    labels[:, 30:33] = 1
+    for quarters in (1, 2, WEIGHT_UNIT, 4 * WEIGHT_UNIT):
+        weights = np.full(labels.shape, quarters, dtype=np.uint8)
+        ids, color = build_regions(labels, 2, 4, 7.0, weights=weights)
+        assert (color[ids] == 0).all()
+
+
+def test_the_weight_map_is_none_where_every_pixel_counts_once():
+    detail = np.zeros((10, 10), dtype=bool)
+    assert weight_map((10, 10)) is None
+    assert weight_map((10, 10), detail, 3) is None
+    detail[2:5, 2:5] = True
+    assert weight_map((10, 10), detail, 1) is None
+    weights = weight_map((10, 10), detail, 3, elsewhere=2)
+    assert weights.dtype == np.uint8 and weights[3, 3] == 3 * WEIGHT_UNIT and weights[0, 0] == 2
+    with pytest.raises(ValueError):
+        weight_map((10, 10), detail, 0)
+    with pytest.raises(ValueError):
+        weight_map((10, 10), elsewhere=0)
+    with pytest.raises(ValueError):
+        build_regions(np.zeros((10, 10), dtype=np.int32), 1, 4, weights=np.zeros((10, 10), dtype=np.uint8))
+    with pytest.raises(ValueError):
+        build_regions(np.zeros((10, 10), dtype=np.int32), 1, 4, weights=np.ones((5, 5), dtype=np.uint8))
 
 
 def _triangle(apex_deg: float) -> np.ndarray:

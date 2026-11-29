@@ -68,6 +68,7 @@ def smooth_regions(
     color_step: float = COLOR_STEP,
     detail_weight: int = 2,
     corners: CornerRule | None = None,
+    weights: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The page's regions with their edges settled by the vote, rebuilt (see the module's docstring).
 
@@ -77,8 +78,8 @@ def smooth_regions(
     sets how far the vote reaches -- ``REACH`` of it to one sigma, times
     ``settling``; 0 settles nothing. ``color_step`` is the vote's
     ``COLOR_STEP``. ``min_width_px``, ``min_area_px``, ``detail``,
-    ``detail_weight`` and ``corners`` are what the regions were built with,
-    and are rebuilt with.
+    ``detail_weight``, ``corners`` and ``weights`` are what the regions were
+    built with, and are rebuilt with.
 
     Returns (region_id_map, region_color) as ``build_regions`` does: the
     arrays passed in if the vote changes nothing, else new ones. Pixels in no
@@ -113,7 +114,7 @@ def smooth_regions(
     # Off the palette is how the region stage is told a pixel is in no region.
     return build_regions(
         np.where(inside, voted, len(palette_bgr)), len(palette_bgr), min_area_px, min_width_px, detail, detail_weight,
-        corners,
+        corners, weights,
     )
 
 
