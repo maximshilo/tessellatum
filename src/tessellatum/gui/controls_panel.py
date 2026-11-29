@@ -359,6 +359,9 @@ class ControlsPanel(QWidget):
         self.medium_combo.setCurrentText(difficulty.DEFAULT_MEDIUM)
         self.medium_combo.setToolTip(term(MEDIUM_TOOLTIP))
         self._paints: tuple = ()
+        # The painter's detail strokes (``core.strokes``), painted on the canvas: the document's, as the settings are,
+        # but never kept in the store, since they belong to one picture.
+        self._strokes: tuple = ()
         self.colors_from_combo = SegmentedControl()
         self.colors_from_combo.addItems(list(COLORS_FROM))
         self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
@@ -1217,6 +1220,7 @@ class ControlsPanel(QWidget):
             mix=self.mix_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
             background=self.background_combo.currentText(),
+            strokes=self._strokes,
             export=ExportOptions(
                 version=self.version_combo.currentData(),
                 format=PALETTE if self.palette_radio.isChecked() else PDF if self.pdf_radio.isChecked() else PNG,
@@ -1259,6 +1263,7 @@ class ControlsPanel(QWidget):
             for name, check in self._switches.items():
                 check.setChecked(getattr(snapshot, name))
             self.background_combo.setCurrentText(snapshot.background)
+            self._strokes = snapshot.strokes
             options = snapshot.export
             self.version_combo.setCurrentIndex(self.version_combo.findData(options.version))
             radio = {PNG: self.png_radio, PDF: self.pdf_radio, PALETTE: self.palette_radio}[options.format]
@@ -1308,6 +1313,24 @@ class ControlsPanel(QWidget):
         self._show_paints()
         self._save()
         self.paints_changed.emit()
+
+    def strokes(self) -> tuple:
+        """The painter's detail strokes, in the order painted."""
+        return self._strokes
+
+    def set_strokes(self, strokes: tuple, label: str | None = None) -> None:
+        """The detail strokes are ``strokes``: one edit to undo, called ``label`` (else "Detail strokes")."""
+        strokes = tuple(strokes)
+        if strokes == self._strokes:
+            return
+        if label is not None:
+            self.edit_label = label
+        self._strokes = strokes
+        self._save()
+
+    def add_stroke(self, stroke) -> None:
+        """One more detail stroke, painted over the others."""
+        self.set_strokes((*self._strokes, stroke), translate("controls_panel", "Detail Stroke"))
 
     def listed_paints(self) -> tuple:
         """The paints listed, (name, RGB) each, whether or not the page takes its colors from them: what the legend's

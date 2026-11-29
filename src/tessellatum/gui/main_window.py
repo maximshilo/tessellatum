@@ -54,13 +54,15 @@ from tessellatum.core import difficulty, export, measures, mixing, pipeline, swa
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.pipeline import DETAIL_LESS, DETAIL_MORE, GeneratedPage
+from tessellatum.core.strokes import KINDS as STROKE_KINDS
+from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke, stroke_kinds
 from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
 from tessellatum.core import settings as registry
 from tessellatum.gui.actions import (
-    ACTIVITY_ACTIONS, ANALYSIS, COMPARE_ACTIONS, COMPARE_MENU, COMPARE_WITH_ACTIONS, GUIDE_ACTIONS, THEME_ACTIONS,
-    VERSION_ACTIONS, VISION_ACTIONS, ZOOM_ACTIONS, Actions,
+    ACTIVITY_ACTIONS, ANALYSIS, BRUSH_ACTIONS, COMPARE_ACTIONS, COMPARE_MENU, COMPARE_WITH_ACTIONS, GUIDE_ACTIONS,
+    THEME_ACTIONS, VERSION_ACTIONS, VISION_ACTIONS, ZOOM_ACTIONS, Actions,
 )
 from tessellatum.gui.actions import FILE as FILE_MENU
 from tessellatum.gui.welcome import WelcomePage
@@ -72,8 +74,8 @@ from tessellatum.gui.notifications import (
     show_in_folder,
 )
 from tessellatum.gui.preview_widget import (
-    ANNOTATION, COMPARE_OFF, DIAGNOSTICS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL, SPLIT_VERTICAL, PreviewWidget, SideBySide,
-    VersionBar, ZoomBar, view_name,
+    ANNOTATION, BRUSH_COLORS, COMPARE_OFF, DIAGNOSTICS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL, SPLIT_VERTICAL,
+    PreviewWidget, SideBySide, VersionBar, ZoomBar, view_name,
 )
 from tessellatum.gui.status import BUSY, CANCELLED, DONE, FAILED, IDLE, StatusBar
 from tessellatum.gui import analysis
@@ -121,6 +123,15 @@ SCROLL_RESTORE_MS = 1000  # how long a kept scroll position waits for its page's
 DEFAULT_SPLIT = (340, 700, 240)  # the sidebar, the canvas, the inspector
 DEFAULT_ACTIVITY = registry.GENERATION
 _NOT_MIXED = object()  # recipes asked for but not mixed yet (see MainWindow._recipes)
+# The detail brush: its radius at the start, as a share of the picture's long edge (3%, a brush 6% of the picture
+# across), its limits, and the step [ and ] take; how long after the last stroke the page is made again; and how
+# strongly the detail areas and the strokes tint the page.
+BRUSH_RADIUS = 0.03
+MIN_BRUSH_RADIUS, MAX_BRUSH_RADIUS = 0.005, 0.25
+BRUSH_STEP = 1.25
+STROKE_DELAY_MS = 400
+DETAIL_AREAS_ALPHA = 80
+STROKES_ALPHA = 110
 
 log = logging.getLogger(__name__)
 
@@ -255,7 +266,7 @@ class MainWindow(QMainWindow):
         self.canvas_bar.addWidget(self.compare_button)
         # Whether the page shown is what the settings make (see ``gui.freshness``).
         self.freshness = freshness.FreshnessBadge()
-        self.canvas_bar.addWidget(self.freshness)
+        self._freshness_action = self.canvas_bar.addWidget(self.freshness)
         gap = QWidget()
         gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.canvas_bar.addWidget(gap)
@@ -552,6 +563,31 @@ class MainWindow(QMainWindow):
         for view, command_id in COMPARE_WITH_ACTIONS.items():
             commands[command_id].triggered.connect(lambda _checked=False, v=view: self.set_compare_with(v))
         self.compare_button.setMenu(commands.submenus[COMPARE_MENU])
+        # The detail brush (see ``core.strokes``): its two kinds on the canvas's bar, before the page's freshness.
+        self._brush_radius = BRUSH_RADIUS
+        self.brush_buttons: dict[str, QToolButton] = {}
+        for kind, command_id in BRUSH_ACTIONS.items():
+            button = QToolButton()
+            button.setObjectName(f"{kind}BrushButton")
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            button.setDefaultAction(commands[command_id])
+            self.canvas_bar.insertWidget(self._freshness_action, button)
+            self.brush_buttons[kind] = button
+            commands[command_id].toggled.connect(lambda _on: self._show_brush())
+        self._brush_tips = {command_id: commands[command_id].toolTip()
+                            for command_id in (*BRUSH_ACTIONS.values(), "brush_smaller", "brush_larger")}
+        commands["brush_smaller"].triggered.connect(lambda: self.resize_brush(1 / BRUSH_STEP))
+        commands["brush_larger"].triggered.connect(lambda: self.resize_brush(BRUSH_STEP))
+        commands["clear_strokes"].triggered.connect(self.clear_strokes)
+        commands["detail_areas"].toggled.connect(lambda _shown: self._show_detail_areas())
+        for view in (self.preview, self.compare_view):
+            view.stroke_painted.connect(self._on_stroke_painted)
+            view.brush_step.connect(lambda step: self.resize_brush(BRUSH_STEP ** step))
+        # A page made again a moment after the last stroke, so that strokes painted in a row make one page.
+        self._stroke_timer = QTimer(self)
+        self._stroke_timer.setSingleShot(True)
+        self._stroke_timer.setInterval(STROKE_DELAY_MS)
+        self._stroke_timer.timeout.connect(self._generate_after_stroke)
         for mode, command_id in VISION_ACTIONS.items():
             commands[command_id].triggered.connect(lambda _checked=False, m=mode: self.set_vision(m))
         self.set_vision(vision.NORMAL)  # the badge's text and name, hidden
@@ -604,6 +640,8 @@ class MainWindow(QMainWindow):
             commands[command_id].setEnabled(self.version_bar.isEnabled())
         for command_id in ZOOM_ACTIONS:
             commands[command_id].setEnabled(self.zoom_bar.isEnabled())
+        if hasattr(self, "_brush_tips"):
+            self._sync_brush_commands()
         # One button starts the page or stops it, whichever can be done.
         if hasattr(self, "run_button"):
             busy = not c.progress_row.isHidden()
@@ -1066,6 +1104,8 @@ class MainWindow(QMainWindow):
         self._recorded = self.controls.snapshot()
         self._on_settings_changed_for_preview()
         self._regenerate_if_made()
+        self._sync_brush_commands()
+        self._show_detail_areas()
 
     # -- Whether the preview is the page the settings make (see ``gui.freshness``) ------------
     def _on_settings_changed_for_preview(self, _settings=None) -> None:
@@ -1694,6 +1734,12 @@ class MainWindow(QMainWindow):
     def _open_picture(self, image: np.ndarray, path: Path | None, data: bytes | None, name: str | None) -> None:
         """Make ``image`` the picture: into the work open as one step to undo, the settings kept."""
         old = self.document.source()
+        if self.controls.strokes():
+            # The strokes were painted on the last picture: they mean nothing on this one. Taken away first, so that
+            # undoing the Open shows the last picture with them gone, and undoing again brings them back.
+            self.controls.set_strokes((), translate("main_window", "Clear Detail Strokes"))
+            if self._record_scheduled:
+                self._record_settings()
         self._show_source(image, path, data, name)
         if old is not None:  # a picture replaced in an open document: undoable, the loads kept with their hashes
             self.history.record_source(
@@ -2005,6 +2051,93 @@ class MainWindow(QMainWindow):
             self.preview.show_detail({version: print_page.image(version) for version in Version})
         self._show_previous_state()
         self._refresh_compare()
+        self._sync_commands()
+        self._show_detail_areas()
+
+    # -- The detail brush (see ``core.strokes``) --------------------------------------------------------------
+    def _brush_reason(self) -> str | None:
+        """Why the detail brush can't be used on the page shown, or None if it can."""
+        page = self.current_page
+        if page is None or page.model is None:
+            return translate("main_window", "Make a page first: the brush paints over it.")
+        if not page.model.drawn_from_colors:
+            return translate("main_window", "Line art's regions are the areas its ink encloses: the detail brush "
+                                            "works on photographs and paintings.")
+        return None
+
+    def _sync_brush_commands(self) -> None:
+        commands = self.commands
+        reason = self._brush_reason()
+        for command_id, tip in self._brush_tips.items():
+            commands[command_id].setEnabled(reason is None)
+            commands[command_id].setToolTip(tip if reason is None else f"{reason} {tip}")
+        if reason is not None:
+            for command_id in BRUSH_ACTIONS.values():
+                if commands[command_id].isChecked():
+                    commands[command_id].setChecked(False)
+        commands["clear_strokes"].setEnabled(bool(self.controls.strokes()))
+        commands["detail_areas"].setEnabled(self.current_page is not None)
+
+    def brush_kind(self) -> str | None:
+        """The detail brush's kind, or None while it is off."""
+        return next((kind for kind, command_id in BRUSH_ACTIONS.items() if self.commands[command_id].isChecked()), None)
+
+    def _show_brush(self) -> None:
+        kind = self.brush_kind()
+        for view in (self.preview, self.compare_view):
+            view.set_brush(kind, self._brush_radius)
+        self._show_detail_areas()
+
+    def resize_brush(self, factor: float) -> None:
+        """The detail brush ``factor`` times as large, within its limits."""
+        self._brush_radius = min(max(self._brush_radius * factor, MIN_BRUSH_RADIUS), MAX_BRUSH_RADIUS)
+        self._show_brush()
+        size = translate("main_window", "Detail brush: {size:.1f}% of the picture across.").format(
+            size=200 * self._brush_radius)
+        self._say(size)
+
+    def _on_stroke_painted(self, kind: str, radius: float, points) -> None:
+        try:
+            stroke = DetailStroke(kind, radius, tuple(points))
+        except ValueError:
+            return  # nothing a brush could paint: no stroke
+        self.controls.add_stroke(stroke)
+        self._sync_brush_commands()
+        self._show_detail_areas()
+        self._stroke_timer.start()
+
+    def _generate_after_stroke(self) -> None:
+        if self.commands["generate"].isEnabled() and self.current_image_bgr is not None:
+            self.generate_preview()
+
+    def clear_strokes(self) -> None:
+        """Take away every detail stroke: one edit to undo, and the page made again."""
+        if not self.controls.strokes():
+            return
+        self.controls.set_strokes((), translate("main_window", "Clear Detail Strokes"))
+        self._sync_brush_commands()
+        self._show_detail_areas()
+        self._stroke_timer.start()
+
+    def _show_detail_areas(self) -> None:
+        """Over each view of the page: with View > Detail Areas, where the page shown has more detail and where less;
+        and while the brush is on, the strokes painted, made into the page or not yet."""
+        page = self.current_page
+        areas = page.model.detail_areas if page is not None and page.model is not None else None
+        show_areas = self.commands["detail_areas"].isChecked() and areas is not None
+        strokes = self.controls.strokes() if self.brush_kind() is not None else ()
+        for view in (self.preview, self.compare_view):
+            size = view.page_size()
+            areas_image = strokes_image = None
+            if size is not None and show_areas:
+                areas_image = _tinted(areas, {DETAIL_MORE: BRUSH_COLORS[MORE], DETAIL_LESS: BRUSH_COLORS[SIMPLER]},
+                                      DETAIL_AREAS_ALPHA)
+            if size is not None and strokes:
+                kinds = stroke_kinds(strokes, size)
+                strokes_image = _tinted(kinds, {1 + i: BRUSH_COLORS[kind] for i, kind in enumerate(STROKE_KINDS)},
+                                        STROKES_ALPHA)
+            view.set_overlay(ANNOTATION, "detail areas", areas_image)
+            view.set_overlay(ANNOTATION, "detail strokes", strokes_image)
 
     # -- Inspecting the page: its colors ---------------------------------------------------------------
     def _inspect_page(self) -> None:
@@ -2847,6 +2980,15 @@ def about_text() -> str:
                                  "models (MIT or Apache 2.0); their license texts are in its <i>resources</i> "
                                  "folder.</p>").format(__version__=__version__)
     )
+
+
+def _tinted(values: np.ndarray, colors: dict, alpha: int) -> QImage:
+    """An image of ``values`` (HxW): each value of ``colors`` in its (r, g, b) at ``alpha``, the rest clear."""
+    h, w = values.shape
+    rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    for value, rgb in colors.items():
+        rgba[values == value] = (*rgb, alpha)
+    return QImage(rgba.data, w, h, 4 * w, QImage.Format_RGBA8888).copy()
 
 
 def _warm_up_pipeline() -> None:

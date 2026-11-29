@@ -418,3 +418,73 @@ def test_the_view_buttons_become_a_list_where_the_canvas_has_no_room_for_them():
     _app.processEvents()
     assert not bar.is_compact() and bar.buttons[Version.TINTED].isChecked()
     bar.close()
+
+
+# -- The detail brush --------------------------------------------------------------------------------------------------
+def test_with_the_brush_on_a_drag_paints_one_stroke_in_shares_of_the_page_and_doesnt_pan(canvas):
+    from tessellatum.core.strokes import MORE
+
+    painted = []
+    canvas.stroke_painted.connect(lambda kind, radius, points: painted.append((kind, radius, points)))
+    canvas.zoom_to(1.5)
+    canvas.horizontalScrollBar().setValue(200)
+    canvas.verticalScrollBar().setValue(100)
+    canvas.set_brush(MORE, 0.05)
+    assert canvas.brush() == (MORE, 0.05)
+    before = _scroll(canvas)
+    start, end = canvas.page_point(QPointF(100, 100)), canvas.page_point(QPointF(300, 200))
+    _drag(canvas, (100, 100), (300, 200))
+    assert _scroll(canvas) == before and len(painted) == 1 and not canvas.painting()
+    kind, radius, points = painted[0]
+    assert kind == MORE and radius == 0.05 and len(points) >= 2
+    w, h = PAGE
+    assert points[0] == pytest.approx((start.x() / w, start.y() / h))
+    assert points[-1] == pytest.approx((end.x() / w, end.y() / h))
+
+    # Zoomed and panned elsewhere, the same points of the page give the same shares.
+    canvas.zoom_to(0.8)
+    canvas.horizontalScrollBar().setValue(10)
+    first, last = canvas.mapFromScene(start), canvas.mapFromScene(end)
+    _drag(canvas, (first.x(), first.y()), (last.x(), last.y()))
+    again = painted[1][2]
+    assert again[0] == pytest.approx(points[0], abs=2 / w) and again[-1] == pytest.approx(points[-1], abs=2 / w)
+
+
+def test_with_the_brush_on_space_and_the_middle_button_still_pan_and_off_the_left_button_pans_again(canvas):
+    from tessellatum.core.strokes import SIMPLER
+
+    painted = []
+    canvas.stroke_painted.connect(lambda *args: painted.append(args))
+    canvas.zoom_to(1.5)
+    canvas.set_brush(SIMPLER)
+    before = _scroll(canvas)
+    _drag(canvas, (300, 200), (200, 150), Qt.MiddleButton)
+    assert _scroll(canvas) != before and not painted
+    canvas.set_brush(None)
+    before = _scroll(canvas)
+    _drag(canvas, (300, 200), (200, 150))
+    assert _scroll(canvas) != before and not painted
+
+
+def test_a_click_with_the_brush_is_a_dab(canvas):
+    from tessellatum.core.strokes import MORE
+
+    painted = []
+    canvas.stroke_painted.connect(lambda *args: painted.append(args))
+    canvas.set_brush(MORE, 0.02)
+    _mouse(canvas, QEvent.MouseButtonPress, QPointF(200, 150), Qt.LeftButton)
+    _mouse(canvas, QEvent.MouseButtonRelease, QPointF(200, 150), Qt.LeftButton, Qt.NoButton)
+    assert len(painted) == 1 and len(painted[0][2]) == 1
+
+
+def test_the_brackets_step_the_brush_only_while_it_is_on(canvas):
+    from tessellatum.core.strokes import MORE
+
+    steps = []
+    canvas.brush_step.connect(steps.append)
+    QApplication.sendEvent(canvas, QKeyEvent(QEvent.KeyPress, Qt.Key_BracketRight, Qt.NoModifier, "]"))
+    assert steps == []
+    canvas.set_brush(MORE)
+    QApplication.sendEvent(canvas, QKeyEvent(QEvent.KeyPress, Qt.Key_BracketRight, Qt.NoModifier, "]"))
+    QApplication.sendEvent(canvas, QKeyEvent(QEvent.KeyPress, Qt.Key_BracketLeft, Qt.NoModifier, "["))
+    assert steps == [1, -1]

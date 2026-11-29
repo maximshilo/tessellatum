@@ -49,6 +49,7 @@ class Command:
 FILE, EDIT, VIEW, GENERATE, HELP = "&File", "&Edit", "&View", "&Generate", "&Help"
 MENUS = (FILE, EDIT, VIEW, GENERATE, HELP)
 COMPARE_MENU = "Co&mpare"
+BRUSH_MENU = QT_TRANSLATE_NOOP("actions", "Detail &Brush")
 VISION_MENU = QT_TRANSLATE_NOOP("actions", "Color &Vision")
 # The views a comparison can be with, by the key of their command.
 COMPARE_WITH = {**{v.name.lower(): v for v in Version}, "original": ORIGINAL, "previous": PREVIOUS}
@@ -72,6 +73,20 @@ COMMANDS = (
             "settings", (QKeySequence.Preferences, "Ctrl+,"), role=QAction.PreferencesRole),
     Command("reset", "&Reset All Settings", EDIT, "Put every setting back to its default, and the difficulty to Medium",
             "reset"),
+    # The detail brush: painted on the canvas, over a photograph or painting, to give the page more detail there or
+    # less (see ``core.strokes``).
+    Command("brush_more", "&More Detail", EDIT, "Paint where the page should have more detail, as in the faces and "
+            "subject; Space or the middle button still pans", "brush", ("Ctrl+Shift+M",), checkable=True,
+            submenu=BRUSH_MENU),
+    Command("brush_simpler", "&Simpler", EDIT, "Paint where the page should be simpler, with fewer, larger regions; "
+            "Space or the middle button still pans", "brush", ("Ctrl+Shift+L",), checkable=True, submenu=BRUSH_MENU),
+    # [ and ] on the canvas, while the brush is on: keys that type, so no command's (see ``PreviewWidget``).
+    Command("brush_smaller", "S&maller Brush", EDIT, "Make the detail brush smaller ([ on the canvas)",
+            submenu=BRUSH_MENU),
+    Command("brush_larger", "&Larger Brush", EDIT, "Make the detail brush larger (] on the canvas)",
+            submenu=BRUSH_MENU),
+    Command("clear_strokes", "&Clear Detail Strokes", EDIT, "Take away every stroke of the detail brush",
+            submenu=BRUSH_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
     Command("cancel", "&Cancel", GENERATE, "Stop making the page", "cancel", ("Esc",)),
@@ -90,6 +105,9 @@ COMMANDS = (
     Command("grid", "&Grid", VIEW, "A grid over the page, every centimeter (or inch) on paper", None, ("Ctrl+'",),
             checkable=True),
     Command("page_bounds", "Page &Bounds", VIEW, "The sheet the page prints on, and its margins", checkable=True),
+    Command("detail_areas", "&Detail Areas", VIEW, "Where the page has more detail (the faces and subject found, and "
+            "the detail brush's strokes) and where it is simpler, tinted over the page", None, ("Ctrl+Shift+A",),
+            checkable=True),
     Command("compare_off", "&No Comparison", VIEW, "One view of the page", checkable=True, submenu=COMPARE_MENU),
     Command("compare_side", "&Side by Side", VIEW, "Two views of the page side by side, moving together",
             checkable=True, submenu=COMPARE_MENU),
@@ -132,6 +150,7 @@ COMPARE_ACTIONS = {COMPARE_OFF: "compare_off", SIDE_BY_SIDE: "compare_side", SPL
                    SPLIT_HORIZONTAL: "compare_split_h"}
 COMPARE_WITH_ACTIONS = {view: f"compare_with_{key}" for key, view in COMPARE_WITH.items()}
 VISION_ACTIONS = {mode: f"vision_{mode}" for mode in vision.MODES}
+BRUSH_ACTIONS = {"more": "brush_more", "simpler": "brush_simpler"}  # by ``core.strokes`` kind
 THEME_ACTIONS = {mode: f"theme_{mode.lower()}" for mode in theme.MODES}
 ZOOM_ACTIONS = ("zoom_in", "zoom_out", "fit", "actual_pixels", "print_size")
 ANALYSIS = QT_TRANSLATE_NOOP(
@@ -192,6 +211,10 @@ class Actions(QObject):
         for action_id in COMPARE_WITH_ACTIONS.values():
             self.compare_withs.addAction(self._by_id[action_id])
         self._by_id[COMPARE_WITH_ACTIONS[ORIGINAL]].setChecked(True)
+        self.brushes = QActionGroup(parent)
+        self.brushes.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
+        for action_id in BRUSH_ACTIONS.values():
+            self.brushes.addAction(self._by_id[action_id])
         self.visions = QActionGroup(parent)
         for action_id in VISION_ACTIONS.values():
             self.visions.addAction(self._by_id[action_id])
@@ -238,7 +261,7 @@ class Actions(QObject):
                     if command.id == COMPARE_WITH_ACTIONS[Version.PAGE]:
                         submenu.addSeparator()
                     submenu.addAction(action)
-                    if command.id == VISION_ACTIONS[vision.NORMAL]:
+                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_simpler", "brush_larger"):
                         submenu.addSeparator()
                     continue
                 if command.id.startswith("theme_"):

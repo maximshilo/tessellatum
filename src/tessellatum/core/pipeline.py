@@ -310,6 +310,14 @@ class PageModel:
     # Each palette color's recipe as the legend writes it ("1 Ivory black" a line) if it is mixed from the paints, None
     # if not; empty with no mixing. Legend colors first, as the palette.
     mixes: list[list[str] | None] = field(default_factory=list)
+    # Where the page has more detail and where less, as it was made (HxW uint8: DETAIL_MORE in the faces, the subject
+    # and the "more" strokes, DETAIL_LESS under the "simpler" strokes, 0 elsewhere), or None if it has neither: what
+    # the app shows the painter as the detail areas.
+    detail_areas: np.ndarray | None = None
+
+
+# The values of ``PageModel.detail_areas``.
+DETAIL_MORE, DETAIL_LESS = 1, 2
 
 
 @dataclass
@@ -981,6 +989,20 @@ def _with_strokes(
     return detail, simpler
 
 
+def _detail_areas(detail: np.ndarray | None, simpler: np.ndarray | None, size: tuple[int, int]) -> np.ndarray | None:
+    """``PageModel.detail_areas`` from where a page has more detail and where its strokes ask for less."""
+    if detail is None and simpler is None:
+        return None
+    w, h = size
+    areas = np.zeros((h, w), dtype=np.uint8)
+    if detail is not None:
+        areas[detail] = DETAIL_MORE
+    if simpler is not None:
+        areas[simpler] = DETAIL_LESS
+    areas.flags.writeable = False
+    return areas
+
+
 def _page_regions(
     resized: np.ndarray,
     labels: np.ndarray,
@@ -1299,6 +1321,7 @@ def _make_page(
         printed_ink=printing["ink"], clearable=clearable, ink_gray=ink_gray, strokes=rendered.strokes,
         labels=rendered.labels, line_art=line_art, ink_lines=ink_lines, drawn_from_colors=ink_mask is None,
         mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
+        detail_areas=_detail_areas(detail, simpler, (w, h)),
     )
     stages.end()
     return GeneratedPage(
