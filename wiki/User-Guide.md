@@ -83,7 +83,7 @@ the zoom and the scroll:
 ### The detail brush
 
 On a photograph or a painting, you decide where the page spends its detail. **Edit > Detail Brush > More Detail**
-(Ctrl+Shift+M), or the *More Detail* button above the canvas, turns the brush on: drag over the page where you want
+(Ctrl+Shift+M), also in the *Brush* menu above the canvas, turns the brush on: drag over the page where you want
 smaller regions and the colors kept apart, as the faces and subject found get; a click is a dab. **Simpler**
 (Ctrl+Shift+L) paints where the page should have fewer, larger regions, at least four times the smallest: a busy
 wall, foliage, a crowd. Each stroke is one step to undo, and the page is made again a moment after the last one.

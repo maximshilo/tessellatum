@@ -81,10 +81,10 @@ COMMANDS = (
     Command("brush_simpler", "&Simpler", EDIT, "Paint where the page should be simpler, with fewer, larger regions; "
             "Space or the middle button still pans", "brush", ("Ctrl+Shift+L",), checkable=True, submenu=BRUSH_MENU),
     # [ and ] on the canvas, while the brush is on: keys that type, so no command's (see ``PreviewWidget``).
-    Command("brush_smaller", "S&maller Brush", EDIT, "Make the detail brush smaller ([ on the canvas)",
-            submenu=BRUSH_MENU),
-    Command("brush_larger", "&Larger Brush", EDIT, "Make the detail brush larger (] on the canvas)",
-            submenu=BRUSH_MENU),
+    Command("brush_smaller", "S&maller Brush", EDIT,
+            "Make the detail brush smaller (the left bracket key on the canvas)", submenu=BRUSH_MENU),
+    Command("brush_larger", "&Larger Brush", EDIT,
+            "Make the detail brush larger (the right bracket key on the canvas)", submenu=BRUSH_MENU),
     Command("clear_strokes", "&Clear Detail Strokes", EDIT, "Take away every stroke of the detail brush",
             submenu=BRUSH_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",

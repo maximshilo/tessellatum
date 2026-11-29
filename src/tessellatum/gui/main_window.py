@@ -61,7 +61,7 @@ from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
 from tessellatum.core import settings as registry
 from tessellatum.gui.actions import (
-    ACTIVITY_ACTIONS, ANALYSIS, BRUSH_ACTIONS, COMPARE_ACTIONS, COMPARE_MENU, COMPARE_WITH_ACTIONS, GUIDE_ACTIONS,
+    ACTIVITY_ACTIONS, ANALYSIS, BRUSH_ACTIONS, BRUSH_MENU, COMPARE_ACTIONS, COMPARE_MENU, COMPARE_WITH_ACTIONS, GUIDE_ACTIONS,
     THEME_ACTIONS, VERSION_ACTIONS, VISION_ACTIONS, ZOOM_ACTIONS, Actions,
 )
 from tessellatum.gui.actions import FILE as FILE_MENU
@@ -563,16 +563,20 @@ class MainWindow(QMainWindow):
         for view, command_id in COMPARE_WITH_ACTIONS.items():
             commands[command_id].triggered.connect(lambda _checked=False, v=view: self.set_compare_with(v))
         self.compare_button.setMenu(commands.submenus[COMPARE_MENU])
-        # The detail brush (see ``core.strokes``): its two kinds on the canvas's bar, before the page's freshness.
+        # The detail brush (see ``core.strokes``): its menu on the canvas's bar, as Compare's, before the page's
+        # freshness; one button, so the view buttons keep their room. It shows pressed while a brush is on.
         self._brush_radius = BRUSH_RADIUS
-        self.brush_buttons: dict[str, QToolButton] = {}
-        for kind, command_id in BRUSH_ACTIONS.items():
-            button = QToolButton()
-            button.setObjectName(f"{kind}BrushButton")
-            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            button.setDefaultAction(commands[command_id])
-            self.canvas_bar.insertWidget(self._freshness_action, button)
-            self.brush_buttons[kind] = button
+        self.brush_button = QToolButton()
+        self.brush_button.setObjectName("brushButton")
+        self.brush_button.setText(translate("main_window", "Brush"))
+        self.brush_button.setAccessibleName(translate("main_window", "Detail brush"))
+        self.brush_button.setToolTip(translate("main_window", "Paint where the page should have more detail, or be "
+                                                              "simpler"))
+        self.brush_button.setPopupMode(QToolButton.InstantPopup)
+        self.brush_button.setCheckable(True)
+        self.brush_button.setMenu(commands.submenus[BRUSH_MENU])
+        self.canvas_bar.insertWidget(self._freshness_action, self.brush_button)
+        for command_id in BRUSH_ACTIONS.values():
             commands[command_id].toggled.connect(lambda _on: self._show_brush())
         self._brush_tips = {command_id: commands[command_id].toolTip()
                             for command_id in (*BRUSH_ACTIONS.values(), "brush_smaller", "brush_larger")}
@@ -2084,6 +2088,7 @@ class MainWindow(QMainWindow):
 
     def _show_brush(self) -> None:
         kind = self.brush_kind()
+        self.brush_button.setChecked(kind is not None)
         for view in (self.preview, self.compare_view):
             view.set_brush(kind, self._brush_radius)
         self._show_detail_areas()

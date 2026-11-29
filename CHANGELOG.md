@@ -7,10 +7,11 @@ Each release's notes on GitHub are its section below.
 ## [2.0.14] - 2026-11-29
 
 ### Added
-- The detail brush. Edit > Detail Brush > More Detail (Ctrl+Shift+M) or Simpler (Ctrl+Shift+L), also on the canvas's
-  bar: drag over a photograph or painting where the page should have more detail, as the faces and subject get, or
-  fewer, larger regions. Each stroke is one undo step, and the page is made again a moment after the last. [ and ]
-  size the brush, Space and the middle button still pan, and Clear Detail Strokes takes them away. Off on line art.
+- The detail brush. Edit > Detail Brush > More Detail (Ctrl+Shift+M) or Simpler (Ctrl+Shift+L), also in the Brush
+  menu above the canvas: drag over a photograph or painting where the page should have more detail, as the faces and
+  subject get, or fewer, larger regions. Each stroke is one undo step, and the page is made again a moment after the
+  last. [ and ] size the brush, Space and the middle button still pan, and Clear Detail Strokes takes them away. Off
+  on line art.
 - View > Detail Areas (Ctrl+Shift+A) tints where the page has more detail, the faces and subject found as well as the
   strokes, so you can see what the app took for the subject.
 
