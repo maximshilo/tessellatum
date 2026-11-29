@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.13] - 2026-11-29
+
+### Added
+- Detail strokes, in the pipeline and in projects: "more" strokes give the part of the picture they cover the
+  detail the faces and subject get, and "simpler" strokes the background's Simplest, whatever was found there. They
+  are kept in the picture's own frame, so a preview and an export cover the same part of it, and in the document's
+  undo history and in projects. The brush that paints them comes next.
+
 ## [2.0.12] - 2026-11-29
 
 ### Added

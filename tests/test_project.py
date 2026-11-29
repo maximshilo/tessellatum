@@ -23,6 +23,7 @@ from tessellatum.app.project import ProjectError  # noqa: E402
 from tessellatum.app.snapshot import MY_PAINTS, DocumentSettings, ExportOptions  # noqa: E402
 from tessellatum.core import pipeline, settings  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
+from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke  # noqa: E402
 from tessellatum.gui import main_window  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 
@@ -132,6 +133,16 @@ def test_the_background_is_kept_and_a_version_2_project_opens_as_it_is(tmp_path)
     assert projects.read_project(path).settings.background == "As is"
 
 
+def test_the_detail_strokes_are_kept_in_their_order(tmp_path):
+    strokes = (
+        DetailStroke(MORE, 0.04, ((0.1, 0.2), (0.3, 0.6))),
+        DetailStroke(SIMPLER, 0.1, ((0.8, 0.8),)),
+    )
+    path = tmp_path / "strokes.tessellatum"
+    _save(path, DocumentSettings(strokes=strokes))
+    assert projects.read_project(path).settings.strokes == strokes
+
+
 def test_a_setting_it_lacks_takes_its_default_and_one_it_doesn_t_know_is_ignored(tmp_path):
     path = tmp_path / "older.tessellatum"
     _save(path, DocumentSettings())
@@ -213,6 +224,12 @@ def test_a_truncated_project_is_refused(tmp_path):
     (lambda i: i["settings"]["values"].update(num_colors="many"), "isn't a number"),
     (lambda i: i["settings"]["choices"].update(paper="A0"), "paper"),
     (lambda i: i["settings"]["switches"].update(text="yes"), "isn't on or off"),
+    (lambda i: i["settings"].update(strokes={}), "detail strokes aren't a list"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "blur", "radius": 0.1, "points": [[0.5, 0.5]]}]), "no kind"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0, "points": [[0.5, 0.5]]}]), "brush size"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": []}]), "no points"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[2, 0.5]]}]), "off the picture"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[0.5, True]]}]), "off the picture"),
     (lambda i: i["settings"].update(paints=[{"name": "Red", "rgb": [300, 0, 0]}]), "has no color"),
     (lambda i: i["settings"]["export"].update(format="TIFF"), "export's format"),
     (lambda i: i["source"].update(sha256="0" * 64), "doesn't match its checksum"),

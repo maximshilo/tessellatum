@@ -54,6 +54,7 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `core/mixing.py`, `spectral_data.py` | Mixing recipes and a palette's two-paint mixes by Kubelka-Munk theory over reflectance curves; spectral.js's data (MIT) |
 | `core/ink.py`, `faces.py`, `subject.py`, `text.py` | Line-art decision and ink; the three detectors; lettering |
 | `core/regions.py`, `texture.py`, `tones.py`, `marks.py` | Regions, brush rule, line-art regions; edge vote; face tones and marks |
+| `core/strokes.py` | The painter's detail strokes ("more" or "simpler"), kept in the picture's frame (points as shares of its width and height, the brush as a share of its long edge) and drawn to a mask at any page size, later strokes over earlier |
 | `core/boundaries.py`, `labels.py`, `render.py` | One line per boundary; number placement; page rendering |
 | `core/painting.py`, `legend.py`, `color_names.py`, `redraw.py`, `export.py`, `swatches.py` | Painted versions; legend and its color names; print-size redraw; PNG and PDF; palette files |
 | `core/kernels.py`, `parallel.py` | Numba-compiled pixel loops; the shared thread pool |
