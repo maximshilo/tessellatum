@@ -35,6 +35,7 @@ from tessellatum.core.regions import (
     merge_cramped,
     paint_over_thin_ink,
     settle_enclosed,
+    WEIGHT_UNIT,
     split_areas,
     weight_map,
 )
@@ -43,6 +44,13 @@ from tessellatum.core.text import MAX_BOX_HEIGHT_MM as MAX_TEXT_HEIGHT_MM
 from tessellatum.core.texture import smooth_regions
 
 PREVIEW_LONG_EDGE = 1100
+
+# How much of the page's detail the background gets: everywhere but the faces and subject found, on a picture drawn
+# from its colors. Each choice is how many quarters a pixel there counts toward its region's area (see
+# ``regions.weight_map``): once as it is, half for simpler, so its regions are at least twice the smallest, a quarter
+# for simplest, four times.
+AS_IS, SIMPLER, SIMPLEST = "As is", "Simpler", "Simplest"
+BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_UNIT // 4}
 
 # A page is made with this many pixels across its brush, by default (see ``working_long_edge``): enough for the brush to
 # tell a region as wide as itself from a sliver, and for the regions' edges to follow the picture's finer than the
@@ -235,6 +243,10 @@ class Handling:
     ``face_tone_step_de00`` further from the picture (see ``tones``). A line of text taller than
     ``text_max_height_mm`` is lettering big enough to paint, and is not printed (see ``text.find_text``).
 
+    ``background``, one of ``BACKGROUNDS``: how much detail the rest of a picture drawn from its colors gets beside its
+    faces and subject. Simpler and Simplest make its regions at least twice and four times the smallest. Where neither
+    a face nor a subject is found, there is no background to tell apart, and it changes nothing.
+
     And how finely: a page is made with ``brush_px`` pixels across its brush on paper (see ``working_long_edge``).
 
     And with what: ``paints``, the painter's own, or none; and with ``mix_paints``, colors mixed from two of them as
@@ -251,6 +263,7 @@ class Handling:
     mark_length_mm: float = marks.MIN_LENGTH_MM
     face_tone_step_de00: float = tones.MIN_STEP_DE00
     text_max_height_mm: float = MAX_TEXT_HEIGHT_MM
+    background: str = AS_IS
     brush_px: float = BRUSH_PX
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
@@ -986,8 +999,10 @@ def _page_regions(
     if params.sharpest_corner_deg < 180:
         corner_rule = CornerRule(params.sharpest_corner_deg, params.corner_contrast_de00, resized, palette_bgr)
     # How many times each pixel counts toward its region's area: more in the faces and subject, so their regions may
-    # be smaller (see ``regions.weight_map``).
-    weights = weight_map((h, w), detail, params.detail_weight)
+    # be smaller, and less in the background if it is to be simpler (see ``regions.weight_map``). With no face or
+    # subject found, the whole picture is the background, and is left as it is.
+    elsewhere = BACKGROUNDS[handling.background] if detail is not None else WEIGHT_UNIT
+    weights = weight_map((h, w), detail, params.detail_weight, elsewhere)
     region_id_map, region_color = build_regions(
         region_labels, len(palette_bgr), min_area_px, min_width_px, corners=corner_rule, weights=weights
     )

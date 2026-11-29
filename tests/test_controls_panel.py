@@ -258,6 +258,20 @@ def test_every_step_of_the_picture_handling_starts_on_and_each_box_turns_its_own
         box.setChecked(True)
 
 
+def test_the_background_choice_sets_the_handling_and_stands_aside_without_more_detail(panel):
+    assert panel.background_combo.currentText() == "As is" and panel.background_combo.isEnabled()
+    panel.background_combo.setCurrentText("Simpler")
+    assert panel.get_handling() == Handling(background="Simpler")
+    assert panel.snapshot().background == "Simpler"
+    panel.detail_check.setChecked(False)
+    assert not panel.background_combo.isEnabled()
+    assert panel.background_combo.toolTip().startswith(settings.ONLY_WITH_DETAIL)
+    panel.detail_check.setChecked(True)
+    assert panel.background_combo.isEnabled()
+    panel.reset_button.click()
+    assert panel.background_combo.currentText() == "As is" and panel.get_handling() == Handling()
+
+
 def test_reset_puts_every_setting_back(panel):
     panel.preset_combo.setCurrentText("Hard")
     _move(panel, "min_width_mm", 1.0)
@@ -283,6 +297,7 @@ def test_the_settings_are_kept_between_runs(tmp_path):
     _move(first, "face_tone_step_de00", 2.0)
     first.tone_combo.setCurrentText("Light")
     first.detail_check.setChecked(False)
+    first.background_combo.setCurrentText("Simplest")
     asked = (first.get_difficulty_params(), first.get_page_style(), first.get_handling())
     first.deleteLater()
     _app.processEvents()

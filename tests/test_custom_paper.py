@@ -153,7 +153,7 @@ def test_a_project_keeps_a_custom_size_and_an_older_one_opens_as_it_was(tmp_path
     _rewrite(path, older)
     read = projects.read_project(path)
     assert read.settings.paper == "A3" and read.settings.page_style().custom_width_mm == 400.0
-    assert projects.FORMAT_VERSION == 2
+    assert projects.FORMAT_VERSION >= 2  # format 2 brought the custom size
 
 
 def test_a_custom_size_put_back_by_undo_shows_again(tmp_path):

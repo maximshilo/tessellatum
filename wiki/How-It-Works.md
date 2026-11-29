@@ -169,7 +169,8 @@ wherever that changes its color by less than 1 ΔE00.
 A page should also spend its detail on what the picture is of rather than the wall, sky or grass behind it. A third
 network, **U²-Net-p**, looks at the whole picture and says where its salient object is; regions inside that subject may
 be a quarter of the smallest area too. A picture with no one thing to look at, such as a crowded street, has little or
-no subject.
+no subject. The *Background* choice works the other way round: everywhere but the faces and subject, a pixel can
+count a half or a quarter toward its region's area, so the regions there must be twice or four times the smallest.
 
 ## Text
 

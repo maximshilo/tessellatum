@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.12] - 2026-11-29
+
+### Added
+- A Background choice under Picture handling: As is, Simpler or Simplest. On a photograph or painting, the regions
+  outside the faces and subject found are then at least twice or four times the smallest size, so a busy background
+  takes a few broad areas to paint and the detail goes to the subject. Where no face or subject is found it changes
+  nothing. Projects keep it; they are now format 3, which older versions decline to open rather than make another
+  page.
+- The benchmark's `--background` option makes every page with a Background choice.
+
 ## [2.0.11] - 2026-11-29
 
 ### Changed

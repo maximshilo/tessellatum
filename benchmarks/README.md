@@ -118,6 +118,10 @@ size; `--threads N` caps worker threads to test scaling; `--category face text` 
 only the images in those categories (see the image manifest below); `--paper A3` or
 `A2` makes every page for that sheet and measures its millimeters and points there
 (from 1.0.9; the preview size follows the sheet, `2400` stays 2400 px).
+`--background Simpler` or `Simplest` makes every page with that Background choice
+(from 2.0.12): the regions outside the faces and subject found at least twice or
+four times the smallest. Compare such a run with an "As is" run of the same
+version for what the choice does; a version without it fails each case, saying so.
 
 A preset named with `-PaintsN` (from 1.0.19), say `Medium-Paints24`, is that
 preset with its colors chosen from N synthetic paints, as the app's Colors from:

@@ -58,7 +58,7 @@ from tessellatum.core import difficulty, export, settings, swatches
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.paints import distinct, paints_text, parse_paints
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import Handling
+from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, Handling
 from tessellatum.core.print_size import CUSTOM as CUSTOM_PAPER
 from tessellatum.core.print_size import MM_PER_INCH, PAPERS, PaperFormat, custom_paper, print_scale
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -85,6 +85,8 @@ from tessellatum.core.settings import (  # noqa: F401 - the registry's strings, 
     LEGEND_TOOLTIPS,
     MEDIUM_TOOLTIP,
     MEDIUM_TOOLTIPS,
+    BACKGROUND_TOOLTIP,
+    BACKGROUND_TOOLTIPS,
     MIX_TOOLTIP,
     PAPER_TOOLTIP,
     TONE_TOOLTIPS,
@@ -376,6 +378,12 @@ class ControlsPanel(QWidget):
         self.line_art_check, self.detail_check, self.text_check = (self._switches[n] for n in settings.SWITCHES)
         for check in self._switches.values():
             check.setChecked(True)
+        self.background_combo = SegmentedControl()
+        self.background_combo.addItems(list(BACKGROUNDS))
+        for index, name in enumerate(BACKGROUNDS):
+            self.background_combo.setItemData(index, term(BACKGROUND_TOOLTIPS[name]), Qt.ToolTipRole)
+        self.background_combo.setCurrentText(AS_IS)
+        self.background_combo.setToolTip(term(BACKGROUND_TOOLTIP))
 
         self.version_combo = ChoiceCombo()
         for index, version in enumerate(Version):
@@ -491,6 +499,7 @@ class ControlsPanel(QWidget):
             "preset": self.preset_combo, "paper": self.paper_combo, "medium": self.medium_combo,
             "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
             "tone": self.tone_combo, "legend_detail": self.legend_combo, **self._switches,
+            "background": self.background_combo,
         }
         self._lay_out(preset_row, colors_from_row)
 
@@ -519,6 +528,7 @@ class ControlsPanel(QWidget):
         self.palette_combo.currentIndexChanged.connect(lambda _index: self._save())
         for check in self._switches.values():
             check.toggled.connect(lambda _checked: self._on_switch_changed())
+        self.background_combo.currentTextChanged.connect(lambda _name: self._save())
 
         self._show_preset(difficulty.DEFAULT_PRESET)
         self._show_resolution()
@@ -1060,6 +1070,7 @@ class ControlsPanel(QWidget):
             self._show_paints()
             for check in self._switches.values():
                 check.setChecked(True)
+            self.background_combo.setCurrentText(AS_IS)
             self._dpi, self._pixels = DEFAULT_DPI, None
             self.resolution_unit.setCurrentIndex(self.resolution_unit.findData(DPI))
             self._show_resolution()
@@ -1100,6 +1111,7 @@ class ControlsPanel(QWidget):
             self._store.setValue(control.setting.key, control.value())
         for name, check in self._switches.items():
             self._store.setValue(settings.choice(name).key, check.isChecked())
+        self._store.setValue(settings.choice("background").key, self.background_combo.currentText())
         self._store.setValue(_UNIT_KEY, self._unit())
         self._store.setValue(_DPI_KEY, self._dpi)
         if self._pixels is not None:
@@ -1162,6 +1174,9 @@ class ControlsPanel(QWidget):
                 kept = self._store.value(settings.choice(name).key)
                 if kept is not None:
                     check.setChecked(kept in (True, "true", "True", 1, "1"))
+            background = self._store.value(settings.choice("background").key)
+            if background in BACKGROUNDS:
+                self.background_combo.setCurrentText(background)
             for key, attr in ((_DPI_KEY, "_dpi"), (_PIXELS_KEY, "_pixels")):
                 try:
                     setattr(self, attr, int(self._store.value(key)))
@@ -1201,6 +1216,7 @@ class ControlsPanel(QWidget):
             paints=self._paints,
             mix=self.mix_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
+            background=self.background_combo.currentText(),
             export=ExportOptions(
                 version=self.version_combo.currentData(),
                 format=PALETTE if self.palette_radio.isChecked() else PDF if self.pdf_radio.isChecked() else PNG,
@@ -1242,6 +1258,7 @@ class ControlsPanel(QWidget):
             self._show_paints()
             for name, check in self._switches.items():
                 check.setChecked(getattr(snapshot, name))
+            self.background_combo.setCurrentText(snapshot.background)
             options = snapshot.export
             self.version_combo.setCurrentIndex(self.version_combo.findData(options.version))
             radio = {PNG: self.png_radio, PDF: self.pdf_radio, PALETTE: self.palette_radio}[options.format]
@@ -1357,6 +1374,12 @@ class ControlsPanel(QWidget):
         reason = mix.disabled_reason(chosen)
         self.mix_check.setEnabled(reason is None)
         self.mix_check.setToolTip(term(mix.tooltip) if reason is None else f"{term(reason)} {term(mix.tooltip)}")
+        background = settings.choice("background")
+        reason = background.disabled_reason(chosen)
+        self.background_combo.setEnabled(reason is None)
+        self.background_combo.setToolTip(
+            term(background.tooltip) if reason is None else f"{term(reason)} {term(background.tooltip)}"
+        )
 
     def _show_paints(self) -> None:
         # Mixing, and its two thresholds, only mean something when the colors come from the paints.
