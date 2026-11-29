@@ -36,6 +36,7 @@ from tessellatum.core.regions import (
     paint_over_thin_ink,
     settle_enclosed,
     split_areas,
+    weight_map,
 )
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, ink_coverage, render_page
 from tessellatum.core.text import MAX_BOX_HEIGHT_MM as MAX_TEXT_HEIGHT_MM
@@ -984,15 +985,18 @@ def _page_regions(
     corner_rule = None
     if params.sharpest_corner_deg < 180:
         corner_rule = CornerRule(params.sharpest_corner_deg, params.corner_contrast_de00, resized, palette_bgr)
+    # How many times each pixel counts toward its region's area: more in the faces and subject, so their regions may
+    # be smaller (see ``regions.weight_map``).
+    weights = weight_map((h, w), detail, params.detail_weight)
     region_id_map, region_color = build_regions(
-        region_labels, len(palette_bgr), min_area_px, min_width_px, detail, params.detail_weight, corner_rule
+        region_labels, len(palette_bgr), min_area_px, min_width_px, corners=corner_rule, weights=weights
     )
     if ink_mask is None:
         # Fur, foliage and stone leave the regions ragged edges no brush can follow: they are settled by a vote of
         # the page around each pixel, held to the picture's own edges. Line art's edges are its ink.
         region_id_map, region_color = smooth_regions(
             resized, region_id_map, region_color, palette_bgr, min_area_px, min_width_px, detail,
-            params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule,
+            params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights,
         )
     if in_faces is not None:
         # A face's skin or fur is painted in a few large tones: each region there in the color nearest it, and the ones

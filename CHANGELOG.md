@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.11] - 2026-11-29
+
+### Changed
+- The region stage weighs every pixel of the page: how many times it counts toward its region's area, in quarters,
+  rather than "in the faces and subject or not". A pixel can now count less than once, which the coming Background
+  setting and detail brush use to make parts of a page simpler. No page changes.
+
 ## [2.0.10] - 2026-11-29
 
 ### Changed

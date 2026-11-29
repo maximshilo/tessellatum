@@ -82,7 +82,10 @@ flowchart TD
    promising paints, and the nearest mix by CIEDE2000 is the recipe.
 2. **Regionize.** Same-color pixels are grouped into connected regions; regions smaller than the difficulty's
    threshold merge into the neighbor they share the most boundary with, and neighbors left sharing a color by that
-   merge become one region, so the page never draws a line between two areas the painter fills alike.
+   merge become one region, so the page never draws a line between two areas the painter fills alike. A region's
+   size is weighed pixel by pixel: a pixel in a face or the subject counts several times (*Face and subject detail*),
+   so regions there may be smaller, and the weights are kept in quarters of a count, in whole numbers, so a part of
+   the page can also count less than once and its regions must be larger.
 3. **Widen (the brush rule).** Anything a brush cannot paint is given away. Every part of a region narrower than the
    brush (1 mm at Beginner to 0.5 mm at Realistic, on paper) goes to the region whose paint reaches it first, and a
    region thinner than that everywhere disappears into its neighbors, so the page asks for no stroke too fine to make.
