@@ -1059,6 +1059,81 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     drive.wait()
 
 
+def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush(drive, tmp_path):
+    from tessellatum.core.strokes import ERASE, MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    island, button = window.brush_island, window.brush_button
+    assert not button.isEnabled() and island.isHidden()  # no page to paint over yet
+    window.generate_preview()
+    drive.wait()
+    assert button.isEnabled() and button.menu() is None
+    button.click()  # More Detail, at first
+    assert window.brush_kind() == MORE and button.isChecked() and not island.isHidden()
+    # Over the canvas, inside it; on a canvas too narrow for the brushes' names, their icons alone.
+    for size in ((1440, 900), (900, 700)):
+        window.resize(*size)
+        _app.processEvents()
+        canvas = window.canvas_stack.geometry()
+        assert island.geometry().left() >= canvas.left() and island.geometry().top() > canvas.top()
+        # Named only where the names fit.
+        assert not island.named() or island.width() <= canvas.width() - 16
+    island.brush_buttons["brush_erase"].click()
+    assert window.brush_kind() == ERASE and island.brush_buttons["brush_erase"].isChecked()
+    island.brush_buttons["brush_simpler"].click()
+    assert window.brush_kind() == SIMPLER and not island.brush_buttons["brush_erase"].isChecked()
+    # The slider sizes the brush, and [ and ] move the slider.
+    island.size_slider.setValue(island.size_slider.maximum())
+    assert window.preview.brush()[1] == main_window.MAX_BRUSH_RADIUS
+    window.commands["brush_smaller"].trigger()
+    assert island.size_slider.value() < island.size_slider.maximum()
+    # Done turns the brush off; the button turns the last brush on again.
+    island.done_button.click()
+    assert window.brush_kind() is None and island.isHidden() and not button.isChecked()
+    button.click()
+    assert window.brush_kind() == SIMPLER and not island.isHidden()
+    button.click()
+    assert window.brush_kind() is None and island.isHidden()
+    # Clear follows the command: off with no strokes, and takes them all away.
+    assert not island.clear_button.isEnabled()
+    window.controls.add_stroke(DetailStroke(MORE, 0.1, ((0.5, 0.5),)))
+    _app.processEvents()
+    window._sync_brush_commands()
+    assert island.clear_button.isEnabled()
+    island.clear_button.click()
+    _app.processEvents()
+    assert window.controls.strokes() == ()
+    drive.wait()
+
+
+def test_the_canvas_says_the_detail_under_the_resting_pointer(drive, tmp_path):
+    from tessellatum.core.strokes import MORE, MOST_STEPS, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    window.brush_on()
+    base = window.current_page.model.detail_base
+    h, w = window.current_page.model.region_id_map.shape
+    corner = (0.02, 0.02)
+    chosen = 0 if base is None else int(base[round(0.02 * h), round(0.02 * w)])
+    assert window.preview.level_text is not None
+    if chosen == 0:
+        assert window.detail_level_text(*corner) == "Detail here: the page's own"
+    for _ in range(6):
+        window.controls.add_stroke(DetailStroke(MORE, 0.05, (corner,)))
+    _app.processEvents()
+    text = window.detail_level_text(*corner)
+    assert text.startswith(f"Detail here: {MOST_STEPS} steps more, the limit") and "Eraser" in text
+    drive.wait()
+
+
 def test_a_new_picture_takes_the_last_one_s_strokes_away(drive, tmp_path):
     from tessellatum.core.strokes import MORE, DetailStroke
 

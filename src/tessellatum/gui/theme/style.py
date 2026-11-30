@@ -104,6 +104,8 @@ QFrame#notification[level="success"] {{ border-left-color: {c.success}; }}
 QFrame#notification[level="warning"] {{ border-left-color: {c.warning}; }}
 QFrame#notification[level="error"] {{ border-left-color: {c.error}; }}
 QLabel#notificationText {{ color: {c.text}; }}
+QFrame#brushIsland {{ background: {c.raised}; border: 1px solid {c.border_strong}; border-radius: {r}px; }}
+QFrame#brushDivider {{ color: {c.border}; }}
 QLineEdit#fieldEntry[invalid="true"] {{ border: 2px solid {c.error}; padding: 1px 5px; }}
 QLabel#fieldMessage[role="error"] {{ color: {c.error}; }}
 QLabel#fieldMessage[role="reason"], QLabel#fieldMessage[role="reason"]:disabled {{ color: {c.text_hint}; }}

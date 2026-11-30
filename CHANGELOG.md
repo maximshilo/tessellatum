@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.17] - 2026-11-30
+
+### Changed
+- The Brush button above the canvas turns the detail brush on and off, the one used last, rather than opening a
+  menu. While it is on, its tools float over the top of the canvas: More Detail, Simpler, Eraser, the brush's size as
+  a slider with a dot as large as the brush, Clear and Done. On a narrow canvas the brushes show by their icons.
+  More Detail and Simpler have icons of their own, a plus and a minus.
+
+### Added
+- With the brush on, resting the pointer on the page says how much detail is under it, whether that is the limit,
+  and what the app chose there if strokes moved it.
+
 ## [2.0.16] - 2026-11-30
 
 ### Changed

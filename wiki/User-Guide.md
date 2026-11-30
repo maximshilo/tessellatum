@@ -82,9 +82,11 @@ the zoom and the scroll:
 
 ### The detail brush
 
-On a photograph or a painting, you decide where the page spends its detail. **Edit > Detail Brush > More Detail**
-(Ctrl+Shift+M), also in the *Brush* menu above the canvas, turns the brush on: drag over the page where you want
-smaller regions and the colors kept apart; a click is a dab. **Simpler** (Ctrl+Shift+L) paints where the page should
+On a photograph or a painting, you decide where the page spends its detail. The **Brush** button above the canvas
+turns the brush on, and its tools float over the top of the canvas while it is: **More Detail**, **Simpler** and
+**Eraser**, the brush's size (a slider, with a dot as large as the brush), **Clear** and **Done**. The same brushes
+are in **Edit > Detail Brush**. With **More Detail** (Ctrl+Shift+M), drag over the page where you want smaller regions
+and the colors kept apart; a click is a dab. **Simpler** (Ctrl+Shift+L) paints where the page should
 have fewer, larger regions: a busy wall, foliage, a crowd. Strokes add up: each one over a place moves it a step from
 what it had, halving or doubling the smallest region there, from what the app chose (the faces and subject it found
 already have two steps more, a Simpler or Simplest background one or two less). It stops at the limits, regions 16
@@ -95,7 +97,9 @@ to what the app chose. Each stroke is one step to undo, the page is made again a
 **Clear Detail Strokes** takes them all away.
 
 With the brush on, the left button paints instead of moving the page; Space+drag and the middle button still move it.
-[ and ] make the brush smaller and larger (the status bar says its size), and it shows as a ring under the pointer.
+[ and ] make the brush smaller and larger, as the slider does (the status bar says its size), and it shows as a ring
+under the pointer. Rest the pointer a moment and the canvas says how much detail is under it: "Detail here: 3 steps
+more", whether that is the limit, and what the app chose there if your strokes moved it.
 While the brush is on, and with **View > Detail Areas** (Ctrl+Shift+A), the page is tinted with how much detail each
 part has: green where more than the page's own, blue where less, deeper with each step. That shows the faces and
 subject the app found as well as your strokes, so you can see what it took for the subject.
