@@ -1009,7 +1009,7 @@ def _photo(size: tuple[int, int]) -> np.ndarray:
 
 
 def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_makes_the_page_again(drive, tmp_path):
-    from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke
+    from tessellatum.core.strokes import ERASE, MORE, SIMPLER, DetailStroke
 
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
@@ -1024,6 +1024,9 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     assert window.brush_kind() == MORE and window.preview.brush()[0] == MORE
     commands["brush_simpler"].trigger()  # one brush at a time
     assert window.brush_kind() == SIMPLER and not commands["brush_more"].isChecked()
+    commands["brush_erase"].trigger()
+    assert window.brush_kind() == ERASE and window.preview.brush()[0] == ERASE
+    commands["brush_simpler"].trigger()
     radius = window.preview.brush()[1]
     commands["brush_larger"].trigger()
     assert window.preview.brush()[1] > radius
@@ -1031,7 +1034,10 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     calls = len(drive.calls)
     window.preview.stroke_painted.emit(SIMPLER, 0.05, [(0.2, 0.2), (0.4, 0.3)])
     assert window.controls.strokes() == (DetailStroke(SIMPLER, 0.05, ((0.2, 0.2), (0.4, 0.3))),)
-    assert window.preview.overlay(ANNOTATION, "detail strokes") is not None
+    # While the brush is on, the detail areas show, the stroke not yet made into the page among them.
+    assert window.preview.overlay(ANNOTATION, "detail areas") is not None
+    levels = window.detail_levels()
+    assert levels[round(0.25 * levels.shape[0]), round(0.3 * levels.shape[1])] < 0  # on the stroke's line
     _until(lambda: len(drive.calls) > calls)  # made again, a moment after the stroke
     drive.wait()
     assert window.current_page.model.detail_areas is not None

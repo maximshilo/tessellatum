@@ -54,9 +54,8 @@ from tessellatum.core import difficulty, export, measures, mixing, pipeline, swa
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import DETAIL_LESS, DETAIL_MORE, GeneratedPage
-from tessellatum.core.strokes import KINDS as STROKE_KINDS
-from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke, stroke_kinds
+from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.strokes import MORE, MOST_STEPS, SIMPLER, DetailStroke, levels_with_strokes
 from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
 from tessellatum.core import settings as registry
@@ -130,8 +129,7 @@ BRUSH_RADIUS = 0.03
 MIN_BRUSH_RADIUS, MAX_BRUSH_RADIUS = 0.005, 0.25
 BRUSH_STEP = 1.25
 STROKE_DELAY_MS = 400
-DETAIL_AREAS_ALPHA = 80
-STROKES_ALPHA = 110
+DETAIL_AREAS_ALPHA = (60, 95, 125, 150)  # one step from the page's own, two, three and four
 
 log = logging.getLogger(__name__)
 
@@ -2127,24 +2125,31 @@ class MainWindow(QMainWindow):
         self._stroke_timer.start()
 
     def _show_detail_areas(self) -> None:
-        """Over each view of the page: with View > Detail Areas, where the page shown has more detail and where less;
-        and while the brush is on, the strokes painted, made into the page or not yet."""
-        page = self.current_page
-        areas = page.model.detail_areas if page is not None and page.model is not None else None
-        show_areas = self.commands["detail_areas"].isChecked() and areas is not None
-        strokes = self.controls.strokes() if self.brush_kind() is not None else ()
+        """Over each view of the page, with View > Detail Areas and while the brush is on: how much detail each part of
+        the page has, green where more than the page's own and blue where less, stronger with each step; with the
+        strokes painted since the page was made, too."""
+        levels = self.detail_levels()
+        image = None if levels is None else _tinted_levels(levels)
         for view in (self.preview, self.compare_view):
-            size = view.page_size()
-            areas_image = strokes_image = None
-            if size is not None and show_areas:
-                areas_image = _tinted(areas, {DETAIL_MORE: BRUSH_COLORS[MORE], DETAIL_LESS: BRUSH_COLORS[SIMPLER]},
-                                      DETAIL_AREAS_ALPHA)
-            if size is not None and strokes:
-                kinds = stroke_kinds(strokes, size)
-                strokes_image = _tinted(kinds, {1 + i: BRUSH_COLORS[kind] for i, kind in enumerate(STROKE_KINDS)},
-                                        STROKES_ALPHA)
-            view.set_overlay(ANNOTATION, "detail areas", areas_image)
-            view.set_overlay(ANNOTATION, "detail strokes", strokes_image)
+            view.set_overlay(ANNOTATION, "detail areas", image if view.page_size() is not None else None)
+
+    def detail_levels(self):
+        """The detail areas shown, at the page's size (see ``PageModel.detail_areas``): each part's level in steps
+        from the page's own, the strokes not yet made into the page included; None while they aren't shown, or where
+        every part is at the page's own."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or not model.drawn_from_colors:
+            return None
+        if not (self.commands["detail_areas"].isChecked() or self.brush_kind() is not None):
+            return None
+        strokes = tuple(self.controls.strokes())
+        if strokes == tuple(model.handling.strokes):
+            return model.detail_areas
+        h, w = model.region_id_map.shape
+        base = model.detail_base if model.detail_base is not None else np.zeros((h, w), dtype=np.int8)
+        levels = levels_with_strokes(strokes, base)
+        return levels if levels.any() else None
 
     # -- Inspecting the page: its colors ---------------------------------------------------------------
     def _inspect_page(self) -> None:
@@ -2989,12 +2994,15 @@ def about_text() -> str:
     )
 
 
-def _tinted(values: np.ndarray, colors: dict, alpha: int) -> QImage:
-    """An image of ``values`` (HxW): each value of ``colors`` in its (r, g, b) at ``alpha``, the rest clear."""
-    h, w = values.shape
+def _tinted_levels(levels: np.ndarray) -> QImage:
+    """An image of detail ``levels`` (HxW int8, see ``PageModel.detail_areas``): more detail green, less blue, each
+    step more opaque (``DETAIL_AREAS_ALPHA``), the page's own clear."""
+    h, w = levels.shape
     rgba = np.zeros((h, w, 4), dtype=np.uint8)
-    for value, rgb in colors.items():
-        rgba[values == value] = (*rgb, alpha)
+    for level in range(-MOST_STEPS, MOST_STEPS + 1):
+        if level:
+            alpha = DETAIL_AREAS_ALPHA[min(abs(level), len(DETAIL_AREAS_ALPHA)) - 1]
+            rgba[levels == level] = (*BRUSH_COLORS[MORE if level > 0 else SIMPLER], alpha)
     return QImage(rgba.data, w, h, 4 * w, QImage.Format_RGBA8888).copy()
 
 

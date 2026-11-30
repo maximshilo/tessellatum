@@ -56,11 +56,11 @@ _TIP_SLACK = 1.2
 _TIP_APART_RADII = 2.0
 
 
-# How many times a pixel counts toward its region's area is kept in quarters (see ``weight_map``): a weight map holds
-# WEIGHT_UNIT for a pixel that counts once, 2 for one that counts half, 1 for a quarter, and 4 x ``detail_weight`` in
-# the faces and subject. Quarters keep the merges in whole numbers, and a map whose every weight is a whole count
-# compares exactly as counts did.
-WEIGHT_UNIT = 4
+# How many times a pixel counts toward its region's area is kept in eighths (see ``weight_map``): a weight map holds
+# WEIGHT_UNIT for a pixel that counts once, 4 for one that counts half, 2 for a quarter, 1 for an eighth, and
+# 8 x ``detail_weight`` in the faces and subject. Eighths keep the merges in whole numbers, and a map whose every
+# weight is a whole count compares exactly as counts did.
+WEIGHT_UNIT = 8
 
 
 def weight_map(
@@ -69,18 +69,18 @@ def weight_map(
     detail_weight: int = 2,
     elsewhere: int = WEIGHT_UNIT,
 ) -> np.ndarray | None:
-    """How many quarters each pixel counts toward its region's area (HxW uint8), or None where every pixel counts once.
+    """How many eighths each pixel counts toward its region's area (HxW uint8), or None where every pixel counts once.
 
     A pixel in ``detail`` (HxW bool: the faces and subject) counts ``detail_weight`` times, so a region there may be
-    that many times smaller; every other pixel counts ``elsewhere`` quarters -- ``WEIGHT_UNIT``, once, by default, 2
+    that many times smaller; every other pixel counts ``elsewhere`` eighths -- ``WEIGHT_UNIT``, once, by default, 4
     for half, so a region there must be twice as large. See ``build_regions``.
 
-    Raises ValueError if ``detail_weight`` is below 1 or ``elsewhere`` not from 1 to 255 quarters.
+    Raises ValueError if ``detail_weight`` is below 1 or ``elsewhere`` not from 1 to 255 eighths.
     """
     if detail_weight < 1:
         raise ValueError(f"a pixel in the detail counts at least once, not {detail_weight} times")
     if not 1 <= elsewhere <= 255:
-        raise ValueError(f"a pixel counts from 1 to 255 quarters, not {elsewhere}")
+        raise ValueError(f"a pixel counts from 1 to 255 eighths, not {elsewhere}")
     if detail is not None and (not detail.any() or detail_weight * WEIGHT_UNIT == elsewhere):
         detail = None
     if detail is None and elsewhere == WEIGHT_UNIT:
@@ -288,7 +288,7 @@ def build_regions(
     region is smallest, too.
 
     ``weights`` (HxW uint8, see ``weight_map``) says the same per pixel, in
-    quarters of a count, and replaces ``detail`` and ``detail_weight`` when
+    eighths of a count, and replaces ``detail`` and ``detail_weight`` when
     given: a pixel counting a half or a quarter makes a region there need
     twice or four times the pixels. Weights change only which regions are
     too small; the brush rule below is the same everywhere.
@@ -319,16 +319,16 @@ def build_regions(
 
 
 def _weighed(weights: np.ndarray | None, min_area_px: int) -> tuple[np.ndarray | None, int, int]:
-    """``weights`` and ``min_area_px`` in the largest unit both are whole numbers of, with that unit's size in quarters.
+    """``weights`` and ``min_area_px`` in the largest unit both are whole numbers of, with that unit's size in eighths.
 
     A map of whole counts is weighed in counts, as regions always were: its areas and its smallest region are those
-    the counts give, and no larger. Only a map with halves or quarters is weighed in them.
+    the counts give, and no larger. Only a map with halves, quarters or eighths is weighed in them.
     """
     if weights is None:
         return None, int(min_area_px), WEIGHT_UNIT
     present = np.flatnonzero(np.bincount(weights.reshape(-1), minlength=256))
     if present.size and present[0] == 0:
-        raise ValueError("a pixel counts at least a quarter toward its region's area, not 0")
+        raise ValueError("a pixel counts at least an eighth toward its region's area, not 0")
     unit = int(np.gcd.reduce(np.append(present, WEIGHT_UNIT)))
     return weights, int(min_area_px) * (WEIGHT_UNIT // unit), unit
 

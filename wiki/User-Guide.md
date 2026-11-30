@@ -84,17 +84,21 @@ the zoom and the scroll:
 
 On a photograph or a painting, you decide where the page spends its detail. **Edit > Detail Brush > More Detail**
 (Ctrl+Shift+M), also in the *Brush* menu above the canvas, turns the brush on: drag over the page where you want
-smaller regions and the colors kept apart, as the faces and subject found get; a click is a dab. **Simpler**
-(Ctrl+Shift+L) paints where the page should have fewer, larger regions, at least four times the smallest: a busy
-wall, foliage, a crowd. Each stroke is one step to undo, and the page is made again a moment after the last one.
-A later stroke paints over an earlier one, a Simpler stroke over a face takes its extra detail, and **Clear Detail
-Strokes** takes them all away.
+smaller regions and the colors kept apart; a click is a dab. **Simpler** (Ctrl+Shift+L) paints where the page should
+have fewer, larger regions: a busy wall, foliage, a crowd. Strokes add up: each one over a place moves it a step from
+what it had, halving or doubling the smallest region there, from what the app chose (the faces and subject it found
+already have two steps more, a Simpler or Simplest background one or two less). It stops at the limits, regions 16
+times smaller than the page's smallest or 8 times larger, and a stroke the other way moves back a step at once.
+With more detail painted, the regions' edges are also smoothed less, so they follow the picture's own; no region is
+ever thinner than the brush you paint with. **Eraser** (Ctrl+Shift+E) takes the strokes away where it paints, back
+to what the app chose. Each stroke is one step to undo, the page is made again a moment after the last one, and
+**Clear Detail Strokes** takes them all away.
 
 With the brush on, the left button paints instead of moving the page; Space+drag and the middle button still move it.
 [ and ] make the brush smaller and larger (the status bar says its size), and it shows as a ring under the pointer.
-The strokes are tinted over the page while the brush is on, green for more detail and blue for simpler, and
-**View > Detail Areas** (Ctrl+Shift+A) tints where the page shown has more detail, the faces and subject the app
-found as well as your strokes, so you can see what it took for the subject.
+While the brush is on, and with **View > Detail Areas** (Ctrl+Shift+A), the page is tinted with how much detail each
+part has: green where more than the page's own, blue where less, deeper with each step. That shows the faces and
+subject the app found as well as your strokes, so you can see what it took for the subject.
 
 The strokes are kept in the picture's own frame: an export covers the same parts of the picture as the preview, and a
 project keeps them. They belong to their picture, so opening another takes them away (undo brings them back). On line
@@ -189,7 +193,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Undo, Redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
 | Edit > Paste Picture | Ctrl+V |
 | Edit > Find Setting | Ctrl+F |
-| Edit > Detail Brush > More Detail, Simpler | Ctrl+Shift+M, Ctrl+Shift+L ([ and ] on the canvas size the brush) |
+| Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |

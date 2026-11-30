@@ -32,7 +32,7 @@ NAMES = {
     "info": "info", "warning": "triangle-alert", "error": "circle-x", "success": "circle-check", "done": "check",
     "close": "x", "add": "plus", "remove": "minus", "busy": "loader-circle", "window": "app-window", "quit": "log-out",
     "shortcuts": "keyboard", "expand": "chevron-down", "collapse": "chevron-right", "up": "chevron-up",
-    "down": "chevron-down", "brush": "brush",
+    "down": "chevron-down", "brush": "brush", "eraser": "eraser",
 }
 
 

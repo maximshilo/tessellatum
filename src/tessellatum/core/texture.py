@@ -69,6 +69,7 @@ def smooth_regions(
     detail_weight: int = 2,
     corners: CornerRule | None = None,
     weights: np.ndarray | None = None,
+    easing: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The page's regions with their edges settled by the vote, rebuilt (see the module's docstring).
 
@@ -79,7 +80,9 @@ def smooth_regions(
     ``settling``; 0 settles nothing. ``color_step`` is the vote's
     ``COLOR_STEP``. ``min_width_px``, ``min_area_px``, ``detail``,
     ``detail_weight``, ``corners`` and ``weights`` are what the regions were
-    built with, and are rebuilt with.
+    built with, and are rebuilt with. ``easing`` (HxW uint8, the map's size), if given, shortens the vote's reach at
+    each pixel to that many quarters of it: 4 the whole way, 0 none, where the painter asked for every edge the
+    picture has (see ``pipeline._detail_levels``).
 
     Returns (region_id_map, region_color) as ``build_regions`` does: the
     arrays passed in if the vote changes nothing, else new ones. Pixels in no
@@ -108,7 +111,19 @@ def smooth_regions(
 
     inside = ids >= 0
     labels = np.where(inside, colors[np.where(inside, ids, 0)], -1).astype(np.int32)
-    voted = settle_edges(image, labels, palette_bgr, REACH * min_width_px * settling, color_step)
+    sigma = REACH * min_width_px * settling
+    if easing is not None and easing.shape != ids.shape:
+        raise ValueError(f"the easing {easing.shape} must be the region map's size, {ids.shape}")
+    if easing is None:
+        voted = settle_edges(image, labels, palette_bgr, sigma, color_step)
+    else:
+        voted = settle_edges(image, labels, palette_bgr, sigma, color_step, where=easing >= 4)
+        for quarters in range(1, 4):
+            # Each pixel votes as far as its own easing reaches, the page around it as it was.
+            where = easing == quarters
+            if where.any():
+                shorter = settle_edges(image, labels, palette_bgr, sigma * quarters / 4, color_step, where=where)
+                voted[where] = shorter[where]
     if np.array_equal(voted, labels):
         return region_id_map, region_color
     # Off the palette is how the region stage is told a pixel is in no region.
@@ -119,7 +134,12 @@ def smooth_regions(
 
 
 def settle_edges(
-    image_bgr: np.ndarray, labels: np.ndarray, palette_bgr: np.ndarray, sigma_px: float, color_step: float = COLOR_STEP
+    image_bgr: np.ndarray,
+    labels: np.ndarray,
+    palette_bgr: np.ndarray,
+    sigma_px: float,
+    color_step: float = COLOR_STEP,
+    where: np.ndarray | None = None,
 ) -> np.ndarray:
     """``labels`` (HxW int32: each pixel's palette color, -1 for none) after one vote with weights ``sigma_px`` wide.
 
@@ -130,7 +150,8 @@ def settle_edges(
     off the page and pixels without a color count for nobody. On a tie a
     pixel keeps its color if it is among the best, else takes the lowest.
     Every pixel votes on the page as it was, so the result does not depend on
-    the order they are taken in. Returns a new array.
+    the order they are taken in. With ``where`` (HxW bool), only its pixels vote; the rest keep their colors. Returns
+    a new array.
 
     Raises ValueError if the picture is not the map's size, if a label is
     past the palette, or if ``sigma_px`` or ``color_step`` is not positive.
@@ -166,6 +187,8 @@ def settle_edges(
         return flat.reshape(height, width).copy()
     window = cv2.getStructuringElement(cv2.MORPH_RECT, (2 * radius + 1, 2 * radius + 1))
     near = np.ascontiguousarray(cv2.dilate(changes, window)).view(bool).reshape(-1)
+    if where is not None:
+        near = near & np.asarray(where, dtype=bool).reshape(-1)
 
     ends = np.empty(height * width, dtype=np.int32)
     kernels.run_ends(flat, height, width, ends)

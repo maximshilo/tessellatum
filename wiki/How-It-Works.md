@@ -171,8 +171,11 @@ network, **U²-Net-p**, looks at the whole picture and says where its salient ob
 be a quarter of the smallest area too. A picture with no one thing to look at, such as a crowded street, has little or
 no subject. The *Background* choice works the other way round: everywhere but the faces and subject, a pixel can
 count a half or a quarter toward its region's area, so the regions there must be twice or four times the smallest.
-The painter can also say it by hand with the *detail brush*: a "more" stroke joins the faces and subject, and a
-"simpler" one counts a quarter, whatever was found under it. Strokes are kept as shares of the picture's width and
+The painter can also say it by hand with the *detail brush*. Each pixel's weight starts where the app put it, and
+each stroke over it doubles it ("more") or halves it ("simpler"), clamped at every stroke to 16 times and an eighth
+of a count; the eraser puts back the app's own. Where strokes raise the detail above both the app's and the page's
+own, the vote that settles the edges (below) reaches a quarter less far with each step, and not at all at the top,
+so the regions keep every edge the picture has there; the brush rule holds at every level. Strokes are kept as shares of the picture's width and
 height, with the brush a share of its long edge, and drawn to a mask at the page's size, so a preview and an export
 read the same parts of the picture.
 
