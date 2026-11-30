@@ -4,6 +4,23 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.16] - 2026-11-30
+
+### Changed
+- Detail strokes add up. Each More Detail stroke over a place halves the smallest region there, each Simpler stroke
+  doubles it, from what the app chose: so More over the subject it found gives it more still, and Simpler over a
+  Simplest background simpler still. They stop at regions 16 times smaller than the page's smallest and 8 times
+  larger, and a stroke the other way moves back a step at once. Before, a second stroke changed nothing, More did
+  little over the subject found, and one Simpler stroke went straight to the Simplest background.
+- Where strokes give more detail, the regions' edges are smoothed less with each step, and not at all at the top, so
+  they follow the picture's own. No region is thinner than the brush at any level.
+- View > Detail Areas, and the canvas while the brush is on, tint each part by how much detail it has: green for
+  more, blue for less, deeper with each step.
+
+### Added
+- The Eraser (Edit > Detail Brush > Eraser, Ctrl+Shift+E): it takes the strokes away where it paints, back to the
+  detail the app chose, so one mistake needs no Clear.
+
 ## [2.0.15] - 2026-11-29
 
 ### Fixed

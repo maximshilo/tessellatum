@@ -1158,11 +1158,12 @@ def _speckled(seed: int, shape: tuple[int, int] = (60, 80), colors: int = 4) -> 
 
 
 def test_a_pixel_counting_half_makes_a_region_there_need_twice_the_pixels():
-    # Weighing every pixel at a half is the same as asking for twice the smallest region; at a quarter, four times.
+    # Weighing every pixel at a half is the same as asking for twice the smallest region; at a quarter, four times;
+    # at an eighth, eight.
     for seed in range(4):
         labels = _speckled(seed)
-        for quarters, times in ((2, 2), (1, 4)):
-            weights = np.full(labels.shape, quarters, dtype=np.uint8)
+        for times in (2, 4, 8):
+            weights = np.full(labels.shape, WEIGHT_UNIT // times, dtype=np.uint8)
             ids, color = build_regions(labels, 4, 24, weights=weights)
             expected_ids, expected_color = build_regions(labels, 4, 24 * times)
             np.testing.assert_array_equal(ids, expected_ids)
@@ -1173,7 +1174,7 @@ def test_a_half_weight_over_part_of_the_page_merges_its_regions_to_twice_the_siz
     labels = _speckled(7, (80, 80))
     simpler = np.zeros(labels.shape, dtype=bool)
     simpler[:, :40] = True
-    weights = np.where(simpler, 2, WEIGHT_UNIT).astype(np.uint8)
+    weights = np.where(simpler, WEIGHT_UNIT // 2, WEIGHT_UNIT).astype(np.uint8)
     ids, _color = build_regions(labels, 4, 30, weights=weights)
     sizes = np.bincount(ids.reshape(-1))
     for region in np.unique(ids):
@@ -1205,8 +1206,8 @@ def test_a_light_weight_never_makes_a_region_thinner_than_the_brush():
     # A strip 3 px wide is too thin for a 7 px brush wherever it lies, at any weight: it goes into its neighbors.
     labels = np.zeros((60, 60), dtype=np.int32)
     labels[:, 30:33] = 1
-    for quarters in (1, 2, WEIGHT_UNIT, 4 * WEIGHT_UNIT):
-        weights = np.full(labels.shape, quarters, dtype=np.uint8)
+    for eighths in (1, 2, WEIGHT_UNIT, 16 * WEIGHT_UNIT):
+        weights = np.full(labels.shape, eighths, dtype=np.uint8)
         ids, color = build_regions(labels, 2, 4, 7.0, weights=weights)
         assert (color[ids] == 0).all()
 

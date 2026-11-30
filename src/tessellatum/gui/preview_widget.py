@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 
 from tessellatum.core.painting import Version
 from tessellatum.core.print_size import A4, MM_PER_INCH, PaperFormat, print_scale
-from tessellatum.core.strokes import MORE, SIMPLER
+from tessellatum.core.strokes import ERASE, MORE, SIMPLER
 from tessellatum.gui import vision
 from tessellatum.gui.i18n import number, term, translate
 
@@ -84,8 +84,9 @@ COMPARE_MODES = (COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL)
 DIVIDER_GRAB_PX = 6
 
 
-# The detail brush's colors on the canvas, translucent: green where it asks for more detail, blue where for less.
-BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230)}
+# The detail brush's colors on the canvas, translucent: green where it asks for more detail, blue where for less, gray
+# where the eraser takes strokes away.
+BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128)}
 BRUSH_ALPHA = 110
 
 
@@ -303,7 +304,7 @@ class PreviewWidget(QGraphicsView):
 
     # -- The detail brush ---------------------------------------------------------------------------------
     def set_brush(self, kind: str | None, radius: float | None = None) -> None:
-        """Paint detail strokes of ``kind`` (``core.strokes.MORE`` or ``SIMPLER``) with the left button, or, with None,
+        """Paint detail strokes of ``kind`` (``core.strokes.MORE``, ``SIMPLER`` or ``ERASE``) with the left button, or, with None,
         pan with it again; ``radius``, the brush's, as a share of the page's long edge, if given."""
         if radius is not None:
             self._brush_radius = radius
