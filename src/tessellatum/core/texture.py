@@ -80,9 +80,9 @@ def smooth_regions(
     ``settling``; 0 settles nothing. ``color_step`` is the vote's
     ``COLOR_STEP``. ``min_width_px``, ``min_area_px``, ``detail``,
     ``detail_weight``, ``corners`` and ``weights`` are what the regions were
-    built with, and are rebuilt with. ``easing`` (HxW uint8, the map's size), if given, shortens the vote's reach at
-    each pixel to that many quarters of it: 4 the whole way, 0 none, where the painter asked for every edge the
-    picture has (see ``pipeline._detail_levels``).
+    built with, and are rebuilt with. ``easing`` (HxW uint8, the map's size), if given, sets the vote's reach at each
+    pixel to that many quarters of it: 4 the whole way, 0 none, 8 twice as far, as the painter's strokes ask (see
+    ``strokes.reach_quarters``). Past the whole way, ``color_step`` doubles with each half of the reach more.
 
     Returns (region_id_map, region_color) as ``build_regions`` does: the
     arrays passed in if the vote changes nothing, else new ones. Pixels in no
@@ -117,13 +117,17 @@ def smooth_regions(
     if easing is None:
         voted = settle_edges(image, labels, palette_bgr, sigma, color_step)
     else:
-        voted = settle_edges(image, labels, palette_bgr, sigma, color_step, where=easing >= 4)
-        for quarters in range(1, 4):
-            # Each pixel votes as far as its own easing reaches, the page around it as it was.
+        voted = settle_edges(image, labels, palette_bgr, sigma, color_step, where=easing == 4)
+        for quarters in np.unique(easing):
+            # Each pixel votes as far as its own easing reaches, the page around it as it was; at 0, not at all.
+            if quarters in (0, 4):
+                continue
             where = easing == quarters
-            if where.any():
-                shorter = settle_edges(image, labels, palette_bgr, sigma * quarters / 4, color_step, where=where)
-                voted[where] = shorter[where]
+            # Past the whole reach, the vote holds less to the picture's own edges too: twice as loosely for each half
+            # of the reach more, or the edges it settles would hardly move.
+            hold = 2.0 ** max(0, (int(quarters) - 4) // 2)
+            reached = settle_edges(image, labels, palette_bgr, sigma * int(quarters) / 4, color_step * hold, where=where)
+            voted[where] = reached[where]
     if np.array_equal(voted, labels):
         return region_id_map, region_color
     # Off the palette is how the region stage is told a pixel is in no region.

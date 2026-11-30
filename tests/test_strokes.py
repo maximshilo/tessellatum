@@ -9,14 +9,19 @@ from tessellatum.core.pipeline import Handling, generate
 from tessellatum.core.regions import WEIGHT_UNIT
 from tessellatum.core.strokes import (
     ERASE,
+    LEAST_SMOOTHING,
     LEAST_STEPS,
+    MAX_STRENGTH,
     MORE,
+    MOST_SMOOTHING,
     MOST_DETAIL,
     MOST_STEPS,
     SIMPLER,
     DetailStroke,
     footprint,
     levels_with_strokes,
+    reach_quarters,
+    smoothing_with_strokes,
     stroke_mask,
     weights_with_strokes,
 )
@@ -122,26 +127,55 @@ def test_the_weights_double_and_halve_within_the_range():
     assert weights_with_strokes(_dabs(SIMPLER, 9), odd, unit)[20, 20] == 1
 
 
-def test_the_vote_reaches_less_far_with_each_step_of_more_detail_painted():
-    params = params_for_preset("Medium")  # face and subject detail 4
+def test_a_stroke_s_strengths_say_how_many_steps_it_moves_the_detail_and_the_smoothing():
+    with pytest.raises(ValueError):
+        DetailStroke(MORE, 0.1, ((0.5, 0.5),), regions=MAX_STRENGTH + 1)
+    with pytest.raises(ValueError):
+        DetailStroke(MORE, 0.1, ((0.5, 0.5),), smoothing=-1)
+    with pytest.raises(ValueError):
+        DetailStroke(MORE, 0.1, ((0.5, 0.5),), regions=1.0)
+    base = np.zeros((40, 40), dtype=np.int8)
+
+    def dab(kind, regions, smoothing):
+        return DetailStroke(kind, 0.5, ((0.5, 0.5),), regions, smoothing)
+
+    middle = (20, 20)
+    assert levels_with_strokes([dab(MORE, 3, 0)], base)[middle] == 3
+    assert levels_with_strokes([dab(SIMPLER, 2, 3)], base)[middle] == -2
+    assert levels_with_strokes([dab(MORE, 0, 3)], base)[middle] == 0  # the smoothing alone
+    assert smoothing_with_strokes([dab(MORE, 3, 0)], (40, 40)) is None  # the regions alone
+    assert smoothing_with_strokes([dab(MORE, 1, 3)], (40, 40))[middle] == -3
+    assert smoothing_with_strokes([dab(SIMPLER, 0, 1)], (40, 40))[middle] == 1
+    # Each within its range, and the eraser back to the page's own.
+    assert smoothing_with_strokes([dab(MORE, 1, 3)] * 2, (40, 40))[middle] == LEAST_SMOOTHING
+    assert smoothing_with_strokes([dab(SIMPLER, 1, 3)], (40, 40))[middle] == MOST_SMOOTHING
+    assert smoothing_with_strokes([dab(SIMPLER, 1, 3), dab(ERASE, 1, 1)], (40, 40)) is None
+    assert levels_with_strokes([dab(MORE, 3, 1)] * 2, base)[middle] == MOST_STEPS
+    weights = weights_with_strokes([dab(MORE, 2, 0)], np.full((40, 40), WEIGHT_UNIT, dtype=np.uint8), WEIGHT_UNIT)
+    assert weights[middle] == 4 * WEIGHT_UNIT
+
+
+def test_the_vote_reaches_less_far_or_further_with_each_step_of_smoothing():
+    levels = np.arange(LEAST_SMOOTHING, MOST_SMOOTHING + 1, dtype=np.int8).reshape(1, -1)
+    np.testing.assert_array_equal(reach_quarters(levels), [[0, 1, 2, 3, 4, 6, 8]])
+    params = params_for_preset("Medium")
     found = np.zeros((40, 80), dtype=bool)
     found[:, 40:] = True
-    left, right = (20, 20), (20, 60)
 
     def eased(*strokes):
-        levels = pipeline._detail_levels(found, Handling(strokes=strokes), params, (80, 40))
-        return levels.easing
+        return pipeline._detail_levels(found, Handling(strokes=strokes), params, (80, 40)).easing
 
-    def dab(kind, x):
-        return DetailStroke(kind, 0.05, ((x, 0.5),))
+    def dab(kind, x, regions=1, smoothing=1):
+        return DetailStroke(kind, 0.05, ((x, 0.5),), regions, smoothing)
 
-    assert eased() is None and eased(dab(SIMPLER, 0.25)) is None
-    # On the page's own level, four steps to the top: a quarter less reach with each.
-    for times, quarters in ((1, 3), (2, 2), (3, 1), (4, 0), (6, 0)):
+    left, right = (20, 20), (20, 60)
+    assert eased() is None and eased(dab(MORE, 0.25, smoothing=0)) is None
+    for times, quarters in ((1, 3), (2, 2), (4, 0), (6, 0)):
         assert eased(*[dab(MORE, 0.25)] * times)[left] == quarters
-    # On the subject, already two steps up, two to go: half the reach, then none.
-    assert eased(dab(MORE, 0.75))[right] == 2 and eased(*[dab(MORE, 0.75)] * 2)[right] == 0
-    assert eased(dab(MORE, 0.25))[right] == 4  # where no stroke is, the whole way
+    # The same over the subject the app found: the smoothing doesn't follow the detail.
+    assert eased(dab(MORE, 0.75))[right] == 3 and eased(dab(MORE, 0.25))[right] == 4
+    assert eased(dab(SIMPLER, 0.25, regions=0))[left] == 6
+    assert eased(dab(SIMPLER, 0.25, regions=0, smoothing=3))[left] == 8
 
 
 def _patchwork() -> np.ndarray:

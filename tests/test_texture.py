@@ -375,6 +375,26 @@ def test_a_wider_brush_flattens_a_bump_further():
     assert shapes == [(6, 19), (3, 33)]
 
 
+def test_the_easing_shortens_or_lengthens_the_vote_where_it_lies():
+    # Twice the reach everywhere is twice the settling, held four times as loosely; half as far, half the settling;
+    # none is no vote.
+    labels = halves()
+    labels[26:35, 22:30] = 1
+    ids, colors = build_regions(labels, 2, 20, 0.0)
+    paints = gray_bgr(*EVEN_PAINTS)
+    full = np.full(ids.shape, 4, dtype=np.uint8)
+    step = texture.COLOR_STEP
+    for quarters, settling, hold in ((8, 2.0, 4), (6, 1.5, 2), (2, 0.5, 1)):
+        eased = texture.smooth_regions(flat(EVEN), ids, colors, paints, 20, 12.0, easing=full * quarters // 4)
+        plain = texture.smooth_regions(flat(EVEN), ids, colors, paints, 20, 12.0, settling=settling,
+                                       color_step=step * hold)
+        np.testing.assert_array_equal(eased[1][eased[0]], plain[1][plain[0]])
+    none = texture.smooth_regions(flat(EVEN), ids, colors, paints, 20, 12.0, easing=np.zeros(ids.shape, np.uint8))
+    np.testing.assert_array_equal(none[1][none[0]], colors[ids])
+    with pytest.raises(ValueError):
+        texture.smooth_regions(flat(EVEN), ids, colors, paints, 20, 12.0, easing=full[:, :-1])
+
+
 def test_pixels_in_no_region_stay_in_none():
     labels = halves()
     labels[18:23, 26:30] = 1

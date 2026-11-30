@@ -136,11 +136,18 @@ def test_the_background_is_kept_and_a_version_2_project_opens_as_it_is(tmp_path)
 def test_the_detail_strokes_are_kept_in_their_order(tmp_path):
     strokes = (
         DetailStroke(MORE, 0.04, ((0.1, 0.2), (0.3, 0.6))),
-        DetailStroke(SIMPLER, 0.1, ((0.8, 0.8),)),
+        DetailStroke(SIMPLER, 0.1, ((0.8, 0.8),), regions=0, smoothing=3),
     )
     path = tmp_path / "strokes.tessellatum"
     _save(path, DocumentSettings(strokes=strokes))
     assert projects.read_project(path).settings.strokes == strokes
+
+
+def test_a_stroke_kept_without_strengths_moves_a_step_each(tmp_path):
+    path = tmp_path / "older.tessellatum"
+    _save(path)
+    _manifest_change(path, lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[0.5, 0.5]]}]))
+    assert projects.read_project(path).settings.strokes == (DetailStroke(MORE, 0.1, ((0.5, 0.5),), 1, 1),)
 
 
 def test_a_setting_it_lacks_takes_its_default_and_one_it_doesn_t_know_is_ignored(tmp_path):
@@ -230,6 +237,10 @@ def test_a_truncated_project_is_refused(tmp_path):
     (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": []}]), "no points"),
     (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[2, 0.5]]}]), "off the picture"),
     (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[0.5, True]]}]), "off the picture"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[0.5, 0.5]], "regions": 4}]),
+     "strength"),
+    (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[0.5, 0.5]], "smoothing": True}]),
+     "strength"),
     (lambda i: i["settings"].update(paints=[{"name": "Red", "rgb": [300, 0, 0]}]), "has no color"),
     (lambda i: i["settings"]["export"].update(format="TIFF"), "export's format"),
     (lambda i: i["source"].update(sha256="0" * 64), "doesn't match its checksum"),
