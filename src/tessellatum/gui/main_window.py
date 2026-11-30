@@ -17,10 +17,11 @@ import threading
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -55,7 +56,18 @@ from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, render_legend
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import GeneratedPage
-from tessellatum.core.strokes import LEAST_STEPS, MORE, MOST_STEPS, SIMPLER, DetailStroke, levels_with_strokes
+from tessellatum.core.strokes import (
+    ERASE,
+    LEAST_SMOOTHING,
+    LEAST_STEPS,
+    MORE,
+    MOST_SMOOTHING,
+    MOST_STEPS,
+    SIMPLER,
+    DetailStroke,
+    levels_with_strokes,
+    smoothing_with_strokes,
+)
 from tessellatum.gui.brush_island import BrushIsland
 from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
@@ -131,6 +143,9 @@ MIN_BRUSH_RADIUS, MAX_BRUSH_RADIUS = 0.005, 0.25
 BRUSH_STEP = 1.25
 STROKE_DELAY_MS = 400
 DETAIL_AREAS_ALPHA = (60, 95, 125, 150)  # one step from the page's own, two, three and four
+# The marks of the parts at the most detail and at the least: darker than the tints, to stand out over them.
+LIMIT_COLORS = {MORE: (20, 105, 40), SIMPLER: (25, 70, 170)}
+LIMIT_HATCH_ALPHA = 140  # the numbers under it still read
 
 log = logging.getLogger(__name__)
 
@@ -585,6 +600,8 @@ class MainWindow(QMainWindow):
         self.brush_island.set_radius(self._brush_radius)
         self.brush_island.radius_changed.connect(self.set_brush_radius)
         self.brush_island.done.connect(self.brush_off)
+        self._strengths = self.brush_island.strengths()  # the regions' and the smoothing's, for More and Simpler
+        self.brush_island.strengths_changed.connect(self.set_brush_strengths)
         self.brush_button.clicked.connect(lambda on: self.brush_on() if on else self.brush_off())
         for command_id in BRUSH_ACTIONS.values():
             commands[command_id].toggled.connect(lambda _on: self._show_brush())
@@ -2119,6 +2136,7 @@ class MainWindow(QMainWindow):
             self._last_brush = kind
         self.brush_button.setChecked(kind is not None)
         self.brush_island.setVisible(kind is not None)
+        self.brush_island.set_kind(kind)
         self.brush_island.set_radius(self._brush_radius)
         for view in (self.preview, self.compare_view):
             view.set_brush(kind, self._brush_radius)
@@ -2148,6 +2166,12 @@ class MainWindow(QMainWindow):
         if level != base:
             text += "\n" + translate("main_window", "The app chose {level}; the Eraser puts it back").format(
                 level=_level_name(base))
+        smoothing = self.smoothing_levels()
+        smoothed = int(smoothing[row, col]) if smoothing is not None else 0
+        if smoothed:
+            text += "\n" + translate("main_window", "Smoothing here: {level}").format(level=_level_name(smoothed))
+            if smoothed in (LEAST_SMOOTHING, MOST_SMOOTHING):
+                text += translate("main_window", ", the limit")
         return text
 
     def resize_brush(self, factor: float) -> None:
@@ -2158,9 +2182,21 @@ class MainWindow(QMainWindow):
             size=200 * self._brush_radius)
         self._say(size)
 
+    def set_brush_strengths(self, regions: int, smoothing: int) -> None:
+        """How many steps a More Detail or Simpler stroke moves the regions and the smoothing (see ``core.strokes``)."""
+        self._strengths = (regions, smoothing)
+        self.brush_island.set_strengths(regions, smoothing)
+
+    def brush_strengths(self) -> tuple[int, int]:
+        return self._strengths
+
     def _on_stroke_painted(self, kind: str, radius: float, points) -> None:
+        regions, smoothing = self._strengths
+        if kind != ERASE and regions == smoothing == 0:
+            self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
+            return
         try:
-            stroke = DetailStroke(kind, radius, tuple(points))
+            stroke = DetailStroke(kind, radius, tuple(points), regions, smoothing)
         except ValueError:
             return  # nothing a brush could paint: no stroke
         self.controls.add_stroke(stroke)
@@ -2187,8 +2223,23 @@ class MainWindow(QMainWindow):
         strokes painted since the page was made, too."""
         levels = self.detail_levels()
         image = None if levels is None else _tinted_levels(levels)
+        marks = [] if levels is None else _limit_marks(levels)
         for view in (self.preview, self.compare_view):
             view.set_overlay(ANNOTATION, "detail areas", image if view.page_size() is not None else None)
+            view.set_marks("detail limits", marks, (levels.shape[1], levels.shape[0]) if levels is not None else (1, 1))
+
+    def smoothing_levels(self):
+        """Each part of the page's smoothing level, at the page's size (see ``PageModel.smoothing_areas``), the
+        strokes not yet made into the page included; None where every part is at the page's own."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or not model.drawn_from_colors:
+            return None
+        strokes = tuple(self.controls.strokes())
+        if strokes == tuple(model.handling.strokes):
+            return model.smoothing_areas
+        h, w = model.region_id_map.shape
+        return smoothing_with_strokes(strokes, (w, h))
 
     def detail_levels(self):
         """The detail areas shown, at the page's size (see ``PageModel.detail_areas``): each part's level in steps
@@ -3062,6 +3113,32 @@ def _level_name(level: int) -> str:
     if level > 0:
         return translate("main_window", "{count} steps more").format(count=level)
     return translate("main_window", "{count} steps less").format(count=-level)
+
+
+def _limit_marks(levels: np.ndarray) -> list:
+    """The marks of the parts of detail ``levels`` at the ends of the range (see ``PageModel.detail_areas``): at the
+    most, a solid outline and hatching one way; at the least, a dashed outline and hatching the other way. Told apart
+    by their form as well as their color, so that they read under every color vision."""
+    marks = []
+    for level, color, dashes, hatch in ((MOST_STEPS, LIMIT_COLORS[MORE], Qt.SolidLine, Qt.BDiagPattern),
+                                        (LEAST_STEPS, LIMIT_COLORS[SIMPLER], Qt.DashLine, Qt.FDiagPattern)):
+        mask = (levels == level).astype(np.uint8)
+        if not mask.any():
+            continue
+        contours, _hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        path = QPainterPath()
+        path.setFillRule(Qt.OddEvenFill)
+        for contour in contours:
+            points = contour.reshape(-1, 2)
+            path.moveTo(float(points[0][0]) + 0.5, float(points[0][1]) + 0.5)
+            for x, y in points[1:]:
+                path.lineTo(float(x) + 0.5, float(y) + 0.5)
+            path.closeSubpath()
+        pen = QPen(QColor(*color), 2, dashes)
+        pen.setCosmetic(True)
+        brush = QBrush(QColor(*color, LIMIT_HATCH_ALPHA), hatch)
+        marks.append((path, pen, brush))
+    return marks
 
 
 def _tinted_levels(levels: np.ndarray) -> QImage:

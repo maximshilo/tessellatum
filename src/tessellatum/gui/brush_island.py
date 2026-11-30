@@ -5,6 +5,10 @@ shortcut always agree on which brush is on. The size is a slider, from the small
 scale so that a step is the same share of the brush at either end, with a dot beside it as large as the brush is
 (within the island's height); [ and ] on the canvas move it too. Clear takes every stroke away, and Done turns the
 brush off, as the Brush button above the canvas does.
+
+A second row sets the brush's two strengths, 0 to ``MAX_STRENGTH`` steps each (see ``core.strokes``): how much a
+stroke changes the regions and how much the smoothing of their edges, named for the brush on -- More Detail gives more
+regions and less smoothing, Simpler fewer and more. The Eraser has no strength: it puts back what the app chose.
 """
 
 from __future__ import annotations
@@ -13,8 +17,20 @@ import math
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QPainter, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QSlider, QToolButton, QWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QSlider,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
+from tessellatum.core.strokes import DEFAULT_STRENGTH, ERASE, MAX_STRENGTH, MORE
 from tessellatum.gui.i18n import translate
 
 # The slider's steps from the smallest brush to the largest.
@@ -64,6 +80,7 @@ class BrushIsland(QFrame):
 
     radius_changed = Signal(float)
     done = Signal()
+    strengths_changed = Signal(int, int)  # the regions' and the smoothing's, as the painter picks them
 
     def __init__(self, commands, min_radius: float, max_radius: float, parent: QWidget | None = None):
         super().__init__(parent)
@@ -71,9 +88,12 @@ class BrushIsland(QFrame):
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setAccessibleName(translate("brush_island", "Detail brush tools"))
         self._min, self._max = min_radius, max_radius
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 4, 6, 4)
+        rows = QVBoxLayout(self)
+        rows.setContentsMargins(6, 4, 6, 4)
+        rows.setSpacing(4)
+        layout = QHBoxLayout()
         layout.setSpacing(2)
+        rows.addLayout(layout)
         self.brush_buttons: dict[str, QToolButton] = {}
         for command_id in BRUSH_COMMANDS:
             button = QToolButton()
@@ -113,6 +133,37 @@ class BrushIsland(QFrame):
         self.done_button.setFocusPolicy(Qt.TabFocus)
         self.done_button.clicked.connect(self.done.emit)
         layout.addWidget(self.done_button)
+        # The strengths: a label named for the brush on, and its steps.
+        strengths = QHBoxLayout()
+        strengths.setSpacing(6)
+        rows.addLayout(strengths)
+        self.strength_labels: list[QLabel] = []
+        self.strength_groups: list[QButtonGroup] = []
+        for which in range(2):
+            label = QLabel()
+            label.setObjectName("brushStrengthLabel")
+            group = QButtonGroup(self)
+            group.setExclusive(True)
+            strengths.addWidget(label)
+            steps = QHBoxLayout()
+            steps.setSpacing(0)
+            for value in range(MAX_STRENGTH + 1):
+                button = QPushButton(str(value))
+                button.setObjectName("segment")
+                button.setCheckable(True)
+                button.setFocusPolicy(Qt.TabFocus)
+                button.setProperty("position", "first" if value == 0 else "last" if value == MAX_STRENGTH else "middle")
+                group.addButton(button, value)
+                steps.addWidget(button)
+            group.button(DEFAULT_STRENGTH).setChecked(True)
+            group.idClicked.connect(lambda _value: self.strengths_changed.emit(*self.strengths()))
+            strengths.addLayout(steps)
+            if which == 0:
+                strengths.addSpacing(10)
+            self.strength_labels.append(label)
+            self.strength_groups.append(group)
+        strengths.addStretch(1)
+        self.set_kind(MORE)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self._anchor: QWidget | None = None
         self._sync_clear()
@@ -155,6 +206,35 @@ class BrushIsland(QFrame):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self.place()
+
+    def strengths(self) -> tuple[int, int]:
+        """The brush's strengths picked: the regions' steps and the smoothing's."""
+        regions, smoothing = (group.checkedId() for group in self.strength_groups)
+        return regions, smoothing
+
+    def set_strengths(self, regions: int, smoothing: int) -> None:
+        """Show the strengths picked, without ``strengths_changed``."""
+        for group, value in zip(self.strength_groups, (regions, smoothing)):
+            group.button(value).setChecked(True)
+
+    def set_kind(self, kind: str | None) -> None:
+        """Name the strengths for the brush ``kind`` that is on: what more steps of each do with it. The Eraser has
+        none."""
+        if kind == MORE:
+            names = (translate("brush_island", "More regions"), translate("brush_island", "Less smoothing"))
+        else:
+            names = (translate("brush_island", "Fewer regions"), translate("brush_island", "More smoothing"))
+        for label, group, name in zip(self.strength_labels, self.strength_groups, names):
+            label.setText(name)
+            label.setEnabled(kind != ERASE)
+            for value, button in enumerate(group.buttons()):
+                button.setEnabled(kind != ERASE)
+                if value == 1:
+                    steps = translate("brush_island", "{name}: 1 step a stroke").format(name=name)
+                else:
+                    steps = translate("brush_island", "{name}: {count} steps a stroke").format(name=name, count=value)
+                button.setAccessibleName(steps)
+                button.setToolTip(steps)
 
     def _sync_clear(self) -> None:
         self.clear_button.setEnabled(self._clear_command.isEnabled())

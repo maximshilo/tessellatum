@@ -1109,6 +1109,67 @@ def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush
     drive.wait()
 
 
+def test_the_island_s_strengths_go_into_the_strokes_and_are_named_for_the_brush(drive, tmp_path):
+    from tessellatum.core.strokes import ERASE, MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    island = window.brush_island
+    window.brush_on()
+    assert [label.text() for label in island.strength_labels] == ["More regions", "Less smoothing"]
+    assert island.strengths() == window.brush_strengths() == (1, 1)
+    island.strength_groups[0].button(3).click()
+    island.strength_groups[1].button(0).click()
+    assert window.brush_strengths() == (3, 0)
+    window.preview.stroke_painted.emit(MORE, 0.05, [(0.5, 0.5)])
+    assert window.controls.strokes()[-1] == DetailStroke(MORE, 0.05, ((0.5, 0.5),), 3, 0)
+    window.commands["brush_simpler"].trigger()
+    assert [label.text() for label in island.strength_labels] == ["Fewer regions", "More smoothing"]
+    window.commands["brush_erase"].trigger()
+    assert not island.strength_groups[0].button(1).isEnabled()
+    window.preview.stroke_painted.emit(ERASE, 0.05, [(0.5, 0.5)])
+    assert window.controls.strokes()[-1].kind == ERASE
+    # Both at 0, a stroke would change nothing: none is made.
+    window.commands["brush_simpler"].trigger()
+    island.strength_groups[0].button(0).click()
+    count = len(window.controls.strokes())
+    window.preview.stroke_painted.emit(SIMPLER, 0.05, [(0.5, 0.5)])
+    assert len(window.controls.strokes()) == count
+    drive.wait()
+
+
+def test_the_parts_at_the_most_and_the_least_detail_are_marked(drive, tmp_path):
+    from PySide6.QtCore import Qt
+
+    from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    window.brush_on()
+    assert window.preview.marks("detail limits") == []
+    window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.1, 0.1),), 3, 0))
+    window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.1, 0.1),), 3, 0))
+    window.controls.add_stroke(DetailStroke(SIMPLER, 0.05, ((0.9, 0.9),), 3, 2))
+    window._show_detail_areas()
+    marks = window.preview.marks("detail limits")
+    styles = {(item.pen().style(), item.brush().style()) for item in marks}
+    assert styles == {(Qt.SolidLine, Qt.BDiagPattern), (Qt.DashLine, Qt.FDiagPattern)} and len(marks) == 2
+    assert all(item.pen().isCosmetic() for item in marks)
+    text = window.detail_level_text(0.9, 0.9)
+    assert "the limit" in text and "Smoothing here: 2 steps more, the limit" in text
+    window.brush_off()
+    assert window.preview.marks("detail limits") == []
+    drive.wait()
+
+
 def test_the_canvas_says_the_detail_under_the_resting_pointer(drive, tmp_path):
     from tessellatum.core.strokes import MORE, MOST_STEPS, DetailStroke
 

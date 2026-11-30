@@ -91,18 +91,28 @@ have fewer, larger regions: a busy wall, foliage, a crowd. Strokes add up: each 
 what it had, halving or doubling the smallest region there, from what the app chose (the faces and subject it found
 already have two steps more, a Simpler or Simplest background one or two less). It stops at the limits, regions 16
 times smaller than the page's smallest or 8 times larger, and a stroke the other way moves back a step at once.
-With more detail painted, the regions' edges are also smoothed less, so they follow the picture's own; no region is
-ever thinner than the brush you paint with. **Eraser** (Ctrl+Shift+E) takes the strokes away where it paints, back
+With more detail painted, the regions' edges are also smoothed less, so they follow the picture's own, and with
+Simpler more; no region is ever thinner than the brush you paint with.
+
+The second row of the brush's tools sets how strong a stroke is, 0 to 3 steps for each of two things, named for the
+brush: with More Detail, **More regions** and **Less smoothing**; with Simpler, **Fewer regions** and **More
+smoothing**. Both start at 1. For more regions with the edges left as they are, set the smoothing to 0; for smoother
+edges with about as many regions, set the regions to 0 (on fur and hair, smoother edges merge some small regions all
+the same). With both at 0 a stroke would change nothing, so none is made. Smoothing has its own range, four steps
+less (no smoothing at all) to two steps more. **Eraser** (Ctrl+Shift+E) takes the strokes away where it paints, back
 to what the app chose. Each stroke is one step to undo, the page is made again a moment after the last one, and
 **Clear Detail Strokes** takes them all away.
 
 With the brush on, the left button paints instead of moving the page; Space+drag and the middle button still move it.
 [ and ] make the brush smaller and larger, as the slider does (the status bar says its size), and it shows as a ring
 under the pointer. Rest the pointer a moment and the canvas says how much detail is under it: "Detail here: 3 steps
-more", whether that is the limit, and what the app chose there if your strokes moved it.
+more", whether that is the limit, what the app chose there if your strokes moved it, and the smoothing if your strokes
+changed it.
 While the brush is on, and with **View > Detail Areas** (Ctrl+Shift+A), the page is tinted with how much detail each
-part has: green where more than the page's own, blue where less, deeper with each step. That shows the faces and
-subject the app found as well as your strokes, so you can see what it took for the subject.
+part has: green where more than the page's own, blue where less, deeper with each step. Parts at the limit are marked too:
+at the most detail, a solid outline and hatching like /; at the least, a dashed outline and hatching like \, so they
+tell apart without their colors. That shows the faces and subject the app found as well as your strokes, so you can
+see what it took for the subject.
 
 The strokes are kept in the picture's own frame: an export covers the same parts of the picture as the preview, and a
 project keeps them. They belong to their picture, so opening another takes them away (undo brings them back). On line
