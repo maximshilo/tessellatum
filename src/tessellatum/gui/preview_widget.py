@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QToolTip,
     QWidget,
 )
 
@@ -88,6 +89,8 @@ DIVIDER_GRAB_PX = 6
 # where the eraser takes strokes away.
 BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128)}
 BRUSH_ALPHA = 110
+# How long the pointer rests, with the brush on, before the canvas says what the detail is under it.
+LEVEL_TIP_DELAY_MS = 700
 
 
 def view_name(view: Hashable) -> str:
@@ -272,6 +275,14 @@ class PreviewWidget(QGraphicsView):
         ring.setCosmetic(True)
         self._brush_ring.setPen(ring)
         self._brush_ring.hide()
+        # With the brush on, the pointer resting a moment shows what the detail is under it: ``level_text`` says it,
+        # given the point as shares of the page's width and height (the window sets it; None says nothing).
+        self.level_text = None
+        self._resting = QPointF()
+        self._rest_timer = QTimer(self)
+        self._rest_timer.setSingleShot(True)
+        self._rest_timer.setInterval(LEVEL_TIP_DELAY_MS)
+        self._rest_timer.timeout.connect(self._show_level_tip)
         # Panning: Space held, and the drag under way (where it was last, and whether it is a pan yet).
         self._space = False
         self._press: QPointF | None = None
@@ -336,6 +347,18 @@ class PreviewWidget(QGraphicsView):
         center = self._brush_ring.rect().center() if viewport_point is None else self.page_point(viewport_point)
         self._brush_ring.setRect(QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r))
         self._brush_ring.setVisible(viewport_point is not None or self._brush_ring.isVisible())
+
+    def _show_level_tip(self) -> None:
+        """The detail under the resting pointer, as a tooltip, while the brush is on and no stroke is painted."""
+        if self._brush is None or self._stroke is not None or self.level_text is None or not self._page_size:
+            return
+        point = self.page_point(self._resting)
+        w, h = self._page_size
+        if not (0 <= point.x() < w and 0 <= point.y() < h):
+            return
+        text = self.level_text(point.x() / w, point.y() / h)
+        if text:
+            QToolTip.showText(self.viewport().mapToGlobal(self._resting.toPoint()), text, self.viewport())
 
     def _show_stroke(self) -> None:
         """The stroke being painted, as the brush sweeps it, translucent."""
@@ -774,6 +797,7 @@ class PreviewWidget(QGraphicsView):
 
     def leaveEvent(self, event) -> None:
         self._brush_ring.hide()  # the brush is where the cursor is, on the canvas
+        self._rest_timer.stop()
         super().leaveEvent(event)
 
     def focusOutEvent(self, event) -> None:
@@ -798,6 +822,8 @@ class PreviewWidget(QGraphicsView):
             event.accept()
             return
         if event.button() == Qt.LeftButton and self._brush is not None and self._page_size is not None:
+            self._rest_timer.stop()
+            QToolTip.hideText()
             self._stroke = [self.page_point(event.position())]
             self._show_stroke()
             event.accept()
@@ -815,6 +841,10 @@ class PreviewWidget(QGraphicsView):
             return
         if self._brush is not None:
             self._show_ring(event.position())
+            QToolTip.hideText()
+            self._resting = event.position()
+            if self._stroke is None:
+                self._rest_timer.start()
         if self._stroke is not None:
             point = self.page_point(event.position())
             if QLineF(point, self._stroke[-1]).length() >= max(1.0, self._brush_px() / 8):

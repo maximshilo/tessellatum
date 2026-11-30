@@ -1,0 +1,184 @@
+"""The detail brush's island: its tools in a small bar floating over the canvas while a brush is on.
+
+The three brushes (More Detail, Simpler, the Eraser) are the Edit menu's own commands, so a button, the menu and the
+shortcut always agree on which brush is on. The size is a slider, from the smallest brush to the largest on a log
+scale so that a step is the same share of the brush at either end, with a dot beside it as large as the brush is
+(within the island's height); [ and ] on the canvas move it too. Clear takes every stroke away, and Done turns the
+brush off, as the Brush button above the canvas does.
+"""
+
+from __future__ import annotations
+
+import math
+
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QPainter, QPen
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QSlider, QToolButton, QWidget
+
+from tessellatum.gui.i18n import translate
+
+# The slider's steps from the smallest brush to the largest.
+SIZE_STEPS = 100
+
+# The dot's diameter for the smallest brush and the largest, in pixels: as large as the island lets it be.
+DOT_MIN, DOT_MAX = 3.0, 20.0
+
+# The brushes' commands, in the island's order.
+BRUSH_COMMANDS = ("brush_more", "brush_simpler", "brush_erase")
+
+
+class SizeDot(QWidget):
+    """A dot as large as the brush is, between ``DOT_MIN`` and ``DOT_MAX``: what the slider beside it sets."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._share = 0.0  # where the brush lies from the smallest (0) to the largest (1)
+        self.setFixedSize(QSize(round(DOT_MAX) + 4, round(DOT_MAX) + 4))
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def set_share(self, share: float) -> None:
+        self._share = min(max(share, 0.0), 1.0)
+        self.update()
+
+    def diameter(self) -> float:
+        return DOT_MIN + (DOT_MAX - DOT_MIN) * self._share
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        color = QColor(self.palette().color(self.foregroundRole()))
+        painter.setPen(QPen(color, 1))
+        painter.setBrush(color)
+        d = self.diameter()
+        painter.drawEllipse(QRectF((self.width() - d) / 2, (self.height() - d) / 2, d, d))
+        painter.end()
+
+
+class BrushIsland(QFrame):
+    """The brush's tools: a button for each brush (its command, ``commands[...]``), a size slider between
+    ``min_radius`` and ``max_radius`` (brush radii as shares of the picture's long edge), Clear and Done.
+
+    ``radius_changed`` says the radius the slider was moved to; ``set_radius`` moves it without saying so. ``done`` is
+    asked for by the Done button."""
+
+    radius_changed = Signal(float)
+    done = Signal()
+
+    def __init__(self, commands, min_radius: float, max_radius: float, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("brushIsland")
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setAccessibleName(translate("brush_island", "Detail brush tools"))
+        self._min, self._max = min_radius, max_radius
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 4, 6, 4)
+        layout.setSpacing(2)
+        self.brush_buttons: dict[str, QToolButton] = {}
+        for command_id in BRUSH_COMMANDS:
+            button = QToolButton()
+            button.setObjectName("brushTool")
+            button.setDefaultAction(commands[command_id])
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            button.setFocusPolicy(Qt.TabFocus)
+            layout.addWidget(button)
+            self.brush_buttons[command_id] = button
+        layout.addWidget(_divider())
+        self.dot = SizeDot()
+        layout.addWidget(self.dot)
+        self.size_slider = QSlider(Qt.Horizontal)
+        self.size_slider.setObjectName("brushSize")
+        self.size_slider.setRange(0, SIZE_STEPS)
+        self.size_slider.setFixedWidth(110)
+        self.size_slider.setAccessibleName(translate("brush_island", "Brush size"))
+        self.size_slider.setToolTip(translate("brush_island", "How large the brush is; [ and ] on the canvas too"))
+        self.size_slider.valueChanged.connect(self._on_slider)
+        layout.addWidget(self.size_slider)
+        layout.addWidget(_divider())
+        self._clear_command: QAction = commands["clear_strokes"]
+        self.clear_button = QToolButton()
+        self.clear_button.setObjectName("brushClear")
+        self.clear_button.setText(translate("brush_island", "Clear"))
+        self.clear_button.setAccessibleName(translate("brush_island", "Clear every detail stroke"))
+        self.clear_button.setToolTip(self._clear_command.toolTip())
+        self.clear_button.setFocusPolicy(Qt.TabFocus)
+        self.clear_button.clicked.connect(self._clear_command.trigger)
+        self._clear_command.changed.connect(self._sync_clear)
+        layout.addWidget(self.clear_button)
+        self.done_button = QToolButton()
+        self.done_button.setObjectName("brushDone")
+        self.done_button.setText(translate("brush_island", "Done"))
+        self.done_button.setAccessibleName(translate("brush_island", "Turn the detail brush off"))
+        self.done_button.setToolTip(translate("brush_island", "Turn the brush off: the left button moves the page again"))
+        self.done_button.setFocusPolicy(Qt.TabFocus)
+        self.done_button.clicked.connect(self.done.emit)
+        layout.addWidget(self.done_button)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self._anchor: QWidget | None = None
+        self._sync_clear()
+
+    def follow(self, anchor: QWidget) -> None:
+        """Float over the top of ``anchor`` (a widget beside it, in its parent), in the middle, a little below its
+        edge, wherever the parent's layout moves it."""
+        self._anchor = anchor
+        anchor.installEventFilter(self)
+        self.place()
+
+    def place(self) -> None:
+        """Over the anchor's top, in the middle; the brushes by their icons alone if their names don't fit."""
+        if self._anchor is None:
+            return
+        box = self._anchor.geometry()
+        self._set_named(True)
+        if self.sizeHint().width() > box.width() - 16:
+            self._set_named(False)
+        self.adjustSize()
+        x = box.x() + max(0, (box.width() - self.width()) // 2)
+        self.move(x, box.y() + 8)
+        self.raise_()
+
+    def _set_named(self, named: bool) -> None:
+        style = Qt.ToolButtonTextBesideIcon if named else Qt.ToolButtonIconOnly
+        for button in self.brush_buttons.values():
+            if button.toolButtonStyle() != style:
+                button.setToolButtonStyle(style)
+
+    def named(self) -> bool:
+        """Whether the brushes' buttons say their names, rather than show their icons alone."""
+        return all(b.toolButtonStyle() == Qt.ToolButtonTextBesideIcon for b in self.brush_buttons.values())
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self._anchor and event.type() in (QEvent.Resize, QEvent.Move, QEvent.Show):
+            self.place()
+        return False
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.place()
+
+    def _sync_clear(self) -> None:
+        self.clear_button.setEnabled(self._clear_command.isEnabled())
+
+    def _share(self, radius: float) -> float:
+        return math.log(radius / self._min) / math.log(self._max / self._min)
+
+    def set_radius(self, radius: float) -> None:
+        """Show the brush ``radius`` on the slider and the dot, without ``radius_changed``."""
+        share = min(max(self._share(radius), 0.0), 1.0)
+        self.size_slider.blockSignals(True)
+        self.size_slider.setValue(round(share * SIZE_STEPS))
+        self.size_slider.blockSignals(False)
+        self.dot.set_share(share)
+
+    def _on_slider(self, value: int) -> None:
+        share = value / SIZE_STEPS
+        self.dot.set_share(share)
+        self.radius_changed.emit(self._min * (self._max / self._min) ** share)
+
+
+def _divider() -> QFrame:
+    line = QFrame()
+    line.setObjectName("brushDivider")
+    line.setFrameShape(QFrame.VLine)
+    line.setFixedWidth(9)
+    return line

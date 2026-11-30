@@ -33,6 +33,7 @@ NAMES = {
     "close": "x", "add": "plus", "remove": "minus", "busy": "loader-circle", "window": "app-window", "quit": "log-out",
     "shortcuts": "keyboard", "expand": "chevron-down", "collapse": "chevron-right", "up": "chevron-up",
     "down": "chevron-down", "brush": "brush", "eraser": "eraser",
+    "detail_more": "circle-plus", "detail_simpler": "circle-minus",
 }
 
 
