@@ -40,14 +40,15 @@ from tessellatum.core.regions import (
     weight_map,
 )
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, ink_coverage, render_page
-from tessellatum.core.strokes import DetailStroke, stroke_masks
+from tessellatum.core import strokes as brush
+from tessellatum.core.strokes import DetailStroke
 from tessellatum.core.text import MAX_BOX_HEIGHT_MM as MAX_TEXT_HEIGHT_MM
 from tessellatum.core.texture import smooth_regions
 
 PREVIEW_LONG_EDGE = 1100
 
 # How much of the page's detail the background gets: everywhere but the faces and subject found, on a picture drawn
-# from its colors. Each choice is how many quarters a pixel there counts toward its region's area (see
+# from its colors. Each choice is how many eighths a pixel there counts toward its region's area (see
 # ``regions.weight_map``): once as it is, half for simpler, so its regions are at least twice the smallest, a quarter
 # for simplest, four times.
 AS_IS, SIMPLER, SIMPLEST = "As is", "Simpler", "Simplest"
@@ -248,9 +249,10 @@ class Handling:
     faces and subject. Simpler and Simplest make its regions at least twice and four times the smallest. Where neither
     a face nor a subject is found, there is no background to tell apart, and it changes nothing.
 
-    ``strokes``, the painter's own (see ``strokes``), on a picture drawn from its colors: where a "more" stroke lies,
-    the page has the detail of the faces and subject; where a "simpler" one lies, the background's Simplest, whatever
-    was found there. A later stroke paints over an earlier one.
+    ``strokes``, the painter's own (see ``strokes``), on a picture drawn from its colors: each moves the detail where it
+    lies a step from what it was, from what the faces, subject and background give, in the order painted; an eraser
+    stroke puts back what they give. Where strokes give more detail than those and than the rest, the regions' edges
+    are smoothed less with each step (see ``_detail_levels``).
 
     And how finely: a page is made with ``brush_px`` pixels across its brush on paper (see ``working_long_edge``).
 
@@ -310,14 +312,16 @@ class PageModel:
     # Each palette color's recipe as the legend writes it ("1 Ivory black" a line) if it is mixed from the paints, None
     # if not; empty with no mixing. Legend colors first, as the palette.
     mixes: list[list[str] | None] = field(default_factory=list)
-    # Where the page has more detail and where less, as it was made (HxW uint8: DETAIL_MORE in the faces, the subject
-    # and the "more" strokes, DETAIL_LESS under the "simpler" strokes, 0 elsewhere), or None if it has neither: what
-    # the app shows the painter as the detail areas.
+    # Where the page has more detail and where less, as it was made: each pixel's detail level in steps of 2 from the
+    # page's own (HxW int8, from ``strokes.LEAST_STEPS`` to ``strokes.MOST_STEPS``: +2 in the faces and subject on the
+    # presets, -1 and -2 in a simpler and simplest background, and the strokes' steps), or None where every pixel is at
+    # the page's own: what the app shows the painter as the detail areas. ``detail_base`` is the same without the
+    # strokes, what the eraser puts back.
     detail_areas: np.ndarray | None = None
-
-
-# The values of ``PageModel.detail_areas``.
-DETAIL_MORE, DETAIL_LESS = 1, 2
+    detail_base: np.ndarray | None = None
+    # How far the vote that settles the edges reaches at each pixel, in steps from the page's own, as the strokes moved
+    # it (HxW int8, from ``strokes.LEAST_SMOOTHING`` to ``strokes.MOST_SMOOTHING``), or None where it is the page's own.
+    smoothing_areas: np.ndarray | None = None
 
 
 @dataclass
@@ -825,7 +829,7 @@ def draw_page(
             in_subject = detect_subject(image_bgr, resized)
             detail = in_subject | faces.mask(found, (w, h)) if found else in_subject
         if model.drawn_from_colors:
-            stroked, _simpler = _with_strokes(detail if detail.any() else None, handling, (w, h))
+            stroked = _detail_levels(detail if detail.any() else None, handling, model.params, (w, h)).detail
             detail = stroked if stroked is not None else np.zeros((h, w), dtype=bool)
         analysis = PageAnalysis(
             region_id_map=region_id_map,
@@ -973,34 +977,59 @@ def _read_only(*arrays) -> None:
             array.flags.writeable = False
 
 
-def _with_strokes(
-    detail: np.ndarray | None, handling: Handling, size: tuple[int, int]
-) -> tuple[np.ndarray | None, np.ndarray | None]:
-    """Where a picture drawn from its colors has more detail, ``detail`` (the faces and subject found, or None) with the
-    painter's strokes: the "more" strokes added, the "simpler" ones taken out; and where those ask for less, or None.
-    Either is None where it is empty."""
-    more, simpler = stroke_masks(handling.strokes, size)
-    if more is not None:
-        detail = more if detail is None else detail | more
-    if simpler is not None and detail is not None:
-        detail = detail & ~simpler
-        if not detail.any():
-            detail = None
-    return detail, simpler
+@dataclass(frozen=True)
+class _Detail:
+    """How much detail each part of a picture drawn from its colors gets (see ``_detail_levels``).
+
+    ``detail``: where it has more, the faces and subject found, less where strokes took some away, and where strokes
+    gave more than the app chose (HxW bool), or None where nowhere: what the palette keeps the colors of
+    (``quantize``'s ``keep``) and the analysis reports. ``weights``: the eighths each pixel counts toward its region's
+    area (see ``regions.weight_map``), or None where every pixel counts once. ``easing``: in quarters, how far the vote
+    that settles the regions' edges reaches at each pixel (HxW uint8: 4 the whole way, 0 not at all, 8 twice as far),
+    or None where it reaches the whole way everywhere. ``areas`` and ``base``: ``PageModel.detail_areas`` and
+    ``detail_base``; ``smoothing``: ``PageModel.smoothing_areas``."""
+
+    detail: np.ndarray | None
+    weights: np.ndarray | None
+    easing: np.ndarray | None
+    areas: np.ndarray | None
+    base: np.ndarray | None
+    smoothing: np.ndarray | None
 
 
-def _detail_areas(detail: np.ndarray | None, simpler: np.ndarray | None, size: tuple[int, int]) -> np.ndarray | None:
-    """``PageModel.detail_areas`` from where a page has more detail and where its strokes ask for less."""
-    if detail is None and simpler is None:
-        return None
+def _detail_levels(
+    found: np.ndarray | None, handling: Handling, params: DifficultyParams, size: tuple[int, int]
+) -> _Detail:
+    """How much detail a picture drawn from its colors gets, on a page ``size`` (width, height): ``found`` (the faces
+    and subject, HxW bool, or None) at the difficulty's ``detail_weight``, the rest as ``handling.background`` says,
+    and ``handling.strokes`` moving that, and the smoothing, by their strengths (see ``strokes``)."""
     w, h = size
-    areas = np.zeros((h, w), dtype=np.uint8)
-    if detail is not None:
-        areas[detail] = DETAIL_MORE
-    if simpler is not None:
-        areas[simpler] = DETAIL_LESS
-    areas.flags.writeable = False
-    return areas
+    # With no face or subject found, the whole picture is the background, and is left as it is.
+    elsewhere = BACKGROUNDS[handling.background] if found is not None else WEIGHT_UNIT
+    base = weight_map((h, w), found, params.detail_weight, elsewhere)
+    base_areas = None if base is None else _levels(base)
+    if not handling.strokes:
+        return _Detail(found, base, None, base_areas, base_areas, None)
+    chosen = base if base is not None else np.full((h, w), WEIGHT_UNIT, dtype=np.uint8)
+    weights = brush.weights_with_strokes(handling.strokes, chosen, WEIGHT_UNIT)
+    finer = weights > chosen
+    detail = finer | (found & ~(weights < chosen)) if found is not None else finer
+    smoothing = brush.smoothing_with_strokes(handling.strokes, size)
+    easing = None
+    if smoothing is not None:
+        easing = brush.reach_quarters(smoothing)
+        _read_only(easing, smoothing)
+    _read_only(weights)
+    return _Detail(detail if detail.any() else None, weights, easing, _levels(weights), base_areas, smoothing)
+
+
+def _levels(weights: np.ndarray) -> np.ndarray | None:
+    """``PageModel.detail_areas`` from the eighths each pixel counts: None where all are at the page's own."""
+    levels = brush.levels_of(weights, WEIGHT_UNIT)
+    if not levels.any():
+        return None
+    levels.flags.writeable = False
+    return levels
 
 
 def _page_regions(
@@ -1009,8 +1038,7 @@ def _page_regions(
     palette_bgr: np.ndarray,
     ink_mask: np.ndarray | None,
     halo_px: float,
-    detail: np.ndarray | None,
-    simpler: np.ndarray | None,
+    levels: _Detail,
     in_faces: np.ndarray | None,
     found_text: list,
     params: DifficultyParams,
@@ -1023,8 +1051,7 @@ def _page_regions(
 ) -> _PageRegions:
     """The region stage of ``_make_page``: the regions of ``resized``, its page, from ``labels``, its quantized colors,
     as the difficulty and the handling ask, and the ink printed with them. ``found_text`` is the lines of text found in
-    it, whose letters are printed. ``detail`` is where it has more detail, ``simpler`` where the painter's strokes ask
-    for less (see ``_with_strokes``)."""
+    it, whose letters are printed. ``levels`` is how much detail each part of it gets (see ``_detail_levels``)."""
     h, w = resized.shape[:2]
     ink_gray = 0
     region_labels = labels
@@ -1048,23 +1075,19 @@ def _page_regions(
     if params.sharpest_corner_deg < 180:
         corner_rule = CornerRule(params.sharpest_corner_deg, params.corner_contrast_de00, resized, palette_bgr)
     # How many times each pixel counts toward its region's area: more in the faces and subject, so their regions may
-    # be smaller, and less in the background if it is to be simpler (see ``regions.weight_map``). With no face or
-    # subject found, the whole picture is the background, and is left as it is.
-    elsewhere = BACKGROUNDS[handling.background] if detail is not None else WEIGHT_UNIT
-    weights = weight_map((h, w), detail, params.detail_weight, elsewhere)
-    if simpler is not None:
-        # Where the painter asked for less, the background's simplest, whatever else is there.
-        weights = np.full((h, w), WEIGHT_UNIT, dtype=np.uint8) if weights is None else weights
-        weights[simpler] = BACKGROUNDS[SIMPLEST]
+    # be smaller, less in the background if it is to be simpler, and as the strokes move it (see ``_detail_levels``).
+    weights = levels.weights
     region_id_map, region_color = build_regions(
         region_labels, len(palette_bgr), min_area_px, min_width_px, corners=corner_rule, weights=weights
     )
     if ink_mask is None:
         # Fur, foliage and stone leave the regions ragged edges no brush can follow: they are settled by a vote of
         # the page around each pixel, held to the picture's own edges. Line art's edges are its ink.
+        # Where the strokes asked for more detail than the app chose, the vote reaches less far.
+        eased = {} if levels.easing is None else {"easing": levels.easing}
         region_id_map, region_color = smooth_regions(
-            resized, region_id_map, region_color, palette_bgr, min_area_px, min_width_px, detail,
-            params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights,
+            resized, region_id_map, region_color, palette_bgr, min_area_px, min_width_px, levels.detail,
+            params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights, **eased,
         )
     if in_faces is not None:
         # A face's skin or fur is painted in a few large tones: each region there in the color nearest it, and the ones
@@ -1167,9 +1190,10 @@ def _make_page(
         detail = in_subject | in_faces if in_faces is not None else in_subject
         if not detail.any():
             detail = None
-    simpler = None
+    levels = _Detail(None, None, None, None, None, None)  # line art's detail is drawn by its own ink
     if ink_mask is None:
-        detail, simpler = _with_strokes(detail, handling, (w, h))
+        levels = _detail_levels(detail, handling, params, (w, h))
+        detail = levels.detail
 
     check_cancelled()
     stages.start("quantize")
@@ -1206,7 +1230,7 @@ def _make_page(
     made = _cache.get_or_compute(
         image_bgr, ("regions", long_edge, params, handling, style.paper_format),
         lambda: _page_regions(
-            resized, labels, palette_bgr, ink_mask, halo_px, detail, simpler, in_faces, found_text, params, handling,
+            resized, labels, palette_bgr, ink_mask, halo_px, levels, in_faces, found_text, params, handling,
             paper,
             min_area_px, min_width_px, thin_px, check_cancelled,
         ),
@@ -1321,7 +1345,7 @@ def _make_page(
         printed_ink=printing["ink"], clearable=clearable, ink_gray=ink_gray, strokes=rendered.strokes,
         labels=rendered.labels, line_art=line_art, ink_lines=ink_lines, drawn_from_colors=ink_mask is None,
         mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
-        detail_areas=_detail_areas(detail, simpler, (w, h)),
+        detail_areas=levels.areas, detail_base=levels.base, smoothing_areas=levels.smoothing,
     )
     stages.end()
     return GeneratedPage(

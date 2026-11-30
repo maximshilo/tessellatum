@@ -171,8 +171,14 @@ network, **U²-Net-p**, looks at the whole picture and says where its salient ob
 be a quarter of the smallest area too. A picture with no one thing to look at, such as a crowded street, has little or
 no subject. The *Background* choice works the other way round: everywhere but the faces and subject, a pixel can
 count a half or a quarter toward its region's area, so the regions there must be twice or four times the smallest.
-The painter can also say it by hand with the *detail brush*: a "more" stroke joins the faces and subject, and a
-"simpler" one counts a quarter, whatever was found under it. Strokes are kept as shares of the picture's width and
+The painter can also say it by hand with the *detail brush*. A stroke moves two levels, each by its own strength (0
+to 3 steps). The *detail*: each pixel's weight starts where the app put it, and each step doubles it ("more") or
+halves it ("simpler"), clamped at every stroke to 16 times and an eighth of a count. The *smoothing*: how far the vote
+that settles the edges (below) reaches there, a quarter less for each step of "more" (none after four), and for each
+step of "simpler" half again as far, held twice as loosely to the picture's own edges (twice the reach and a quarter
+of the hold after two); a longer reach alone hardly moves an edge the hold keeps on the picture's. The eraser puts
+back the app's own on both, and the brush rule holds at every level. Smoother edges merge some small regions too: a
+stroke of smoothing alone keeps the count on foliage and lowers it on fur. Strokes are kept as shares of the picture's width and
 height, with the brush a share of its long edge, and drawn to a mask at the page's size, so a preview and an export
 read the same parts of the picture.
 

@@ -56,7 +56,7 @@ from tessellatum.app.snapshot import (
 from tessellatum.core import settings, swatches
 from tessellatum.core.painting import Version
 from tessellatum.core.strokes import KINDS as STROKE_KINDS
-from tessellatum.core.strokes import MAX_RADIUS, DetailStroke
+from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH, DetailStroke
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
@@ -150,7 +150,9 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
         "values": {s.name: snapshot.values[s.name] for s in settings.SETTINGS},
         "paints": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.paints],
         "strokes": [
-            {"kind": s.kind, "radius": s.radius, "points": [list(point) for point in s.points]} for s in snapshot.strokes
+            {"kind": s.kind, "radius": s.radius, "points": [list(point) for point in s.points], "regions": s.regions,
+             "smoothing": s.smoothing}
+            for s in snapshot.strokes
         ],
         "export": {
             "version": options.version.value, "format": options.format, "palette_format": options.palette_format,
@@ -250,7 +252,11 @@ def _strokes_from_json(strokes) -> tuple:
         _expect(points_in_all <= MAX_STROKE_POINTS, "its detail strokes have too many points")
         _expect(all(isinstance(p, list) and len(p) == 2 and all(_number(v) and 0 <= v <= 1 for v in p) for p in points),
                 "a detail stroke in it has a point off the picture")
-        kept.append(DetailStroke(kind, radius, tuple((p[0], p[1]) for p in points)))
+        # Strokes kept before they had strengths (2.0.13 to 2.0.17, never released) move each a step.
+        strengths = [stroke.get(name, DEFAULT_STRENGTH) for name in ("regions", "smoothing")]
+        _expect(all(type(s) is int and 0 <= s <= MAX_STRENGTH for s in strengths),
+                "a detail stroke in it has a strength there isn't")
+        kept.append(DetailStroke(kind, radius, tuple((p[0], p[1]) for p in points), *strengths))
     return tuple(kept)
 
 

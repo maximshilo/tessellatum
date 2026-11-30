@@ -75,11 +75,15 @@ COMMANDS = (
             "reset"),
     # The detail brush: painted on the canvas, over a photograph or painting, to give the page more detail there or
     # less (see ``core.strokes``).
-    Command("brush_more", "&More Detail", EDIT, "Paint where the page should have more detail, as in the faces and "
-            "subject; Space or the middle button still pans", "brush", ("Ctrl+Shift+M",), checkable=True,
+    Command("brush_more", "&More Detail", EDIT, "Paint where the page should have more detail: each stroke over a "
+            "place gives it more, up to a limit; Space or the middle button still pans", "detail_more",
+            ("Ctrl+Shift+M",), checkable=True, submenu=BRUSH_MENU),
+    Command("brush_simpler", "&Simpler", EDIT, "Paint where the page should be simpler, with fewer, larger regions: "
+            "each stroke over a place makes it simpler, up to a limit; Space or the middle button still pans",
+            "detail_simpler", ("Ctrl+Shift+L",), checkable=True, submenu=BRUSH_MENU),
+    Command("brush_erase", "&Eraser", EDIT, "Paint over strokes to take them away there, back to the detail the app "
+            "chose; Space or the middle button still pans", "eraser", ("Ctrl+Shift+E",), checkable=True,
             submenu=BRUSH_MENU),
-    Command("brush_simpler", "&Simpler", EDIT, "Paint where the page should be simpler, with fewer, larger regions; "
-            "Space or the middle button still pans", "brush", ("Ctrl+Shift+L",), checkable=True, submenu=BRUSH_MENU),
     # [ and ] on the canvas, while the brush is on: keys that type, so no command's (see ``PreviewWidget``).
     Command("brush_smaller", "S&maller Brush", EDIT,
             "Make the detail brush smaller (the left bracket key on the canvas)", submenu=BRUSH_MENU),
@@ -150,7 +154,7 @@ COMPARE_ACTIONS = {COMPARE_OFF: "compare_off", SIDE_BY_SIDE: "compare_side", SPL
                    SPLIT_HORIZONTAL: "compare_split_h"}
 COMPARE_WITH_ACTIONS = {view: f"compare_with_{key}" for key, view in COMPARE_WITH.items()}
 VISION_ACTIONS = {mode: f"vision_{mode}" for mode in vision.MODES}
-BRUSH_ACTIONS = {"more": "brush_more", "simpler": "brush_simpler"}  # by ``core.strokes`` kind
+BRUSH_ACTIONS = {"more": "brush_more", "simpler": "brush_simpler", "erase": "brush_erase"}  # by ``core.strokes`` kind
 THEME_ACTIONS = {mode: f"theme_{mode.lower()}" for mode in theme.MODES}
 ZOOM_ACTIONS = ("zoom_in", "zoom_out", "fit", "actual_pixels", "print_size")
 ANALYSIS = QT_TRANSLATE_NOOP(
@@ -261,7 +265,7 @@ class Actions(QObject):
                     if command.id == COMPARE_WITH_ACTIONS[Version.PAGE]:
                         submenu.addSeparator()
                     submenu.addAction(action)
-                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_simpler", "brush_larger"):
+                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger"):
                         submenu.addSeparator()
                     continue
                 if command.id.startswith("theme_"):

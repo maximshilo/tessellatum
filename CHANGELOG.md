@@ -4,6 +4,54 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.19] - 2026-11-30
+
+### Added
+- The detail brush's tools have a second row for its two strengths, 0 to 3 steps each, named for the brush: More
+  regions and Less smoothing with More Detail, Fewer regions and More smoothing with Simpler. A stroke with both at 0
+  isn't made.
+- With the brush on or View > Detail Areas, parts at the most detail have a solid outline and / hatching, parts at the
+  least a dashed outline and \ hatching, drawn as wide at every zoom.
+- Resting the pointer on the canvas says the smoothing there too, when strokes changed it.
+
+## [2.0.18] - 2026-11-30
+
+### Changed
+- A detail stroke has two strengths, 0 to 3 steps each: how much it changes the regions, and how much the smoothing
+  of their edges. More Detail gives more regions and less smoothing, Simpler fewer regions and more smoothing, so a
+  stroke can give more regions and leave the edges alone, or smooth the edges and leave the regions (on fur, smoother
+  edges merge some regions all the same). Smoothing is a level of its own: from none, four steps down, to twice the
+  vote's reach and a quarter of its hold on the picture's edges, two steps up. Strokes saved before move a step each.
+
+## [2.0.17] - 2026-11-30
+
+### Changed
+- The Brush button above the canvas turns the detail brush on and off, the one used last, rather than opening a
+  menu. While it is on, its tools float over the top of the canvas: More Detail, Simpler, Eraser, the brush's size as
+  a slider with a dot as large as the brush, Clear and Done. On a narrow canvas the brushes show by their icons.
+  More Detail and Simpler have icons of their own, a plus and a minus.
+
+### Added
+- With the brush on, resting the pointer on the page says how much detail is under it, whether that is the limit,
+  and what the app chose there if strokes moved it.
+
+## [2.0.16] - 2026-11-30
+
+### Changed
+- Detail strokes add up. Each More Detail stroke over a place halves the smallest region there, each Simpler stroke
+  doubles it, from what the app chose: so More over the subject it found gives it more still, and Simpler over a
+  Simplest background simpler still. They stop at regions 16 times smaller than the page's smallest and 8 times
+  larger, and a stroke the other way moves back a step at once. Before, a second stroke changed nothing, More did
+  little over the subject found, and one Simpler stroke went straight to the Simplest background.
+- Where strokes give more detail, the regions' edges are smoothed less with each step, and not at all at the top, so
+  they follow the picture's own. No region is thinner than the brush at any level.
+- View > Detail Areas, and the canvas while the brush is on, tint each part by how much detail it has: green for
+  more, blue for less, deeper with each step.
+
+### Added
+- The Eraser (Edit > Detail Brush > Eraser, Ctrl+Shift+E): it takes the strokes away where it paints, back to the
+  detail the app chose, so one mistake needs no Clear.
+
 ## [2.0.15] - 2026-11-29
 
 ### Fixed

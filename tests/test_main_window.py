@@ -1009,7 +1009,7 @@ def _photo(size: tuple[int, int]) -> np.ndarray:
 
 
 def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_makes_the_page_again(drive, tmp_path):
-    from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke
+    from tessellatum.core.strokes import ERASE, MORE, SIMPLER, DetailStroke
 
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
@@ -1024,6 +1024,9 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     assert window.brush_kind() == MORE and window.preview.brush()[0] == MORE
     commands["brush_simpler"].trigger()  # one brush at a time
     assert window.brush_kind() == SIMPLER and not commands["brush_more"].isChecked()
+    commands["brush_erase"].trigger()
+    assert window.brush_kind() == ERASE and window.preview.brush()[0] == ERASE
+    commands["brush_simpler"].trigger()
     radius = window.preview.brush()[1]
     commands["brush_larger"].trigger()
     assert window.preview.brush()[1] > radius
@@ -1031,7 +1034,10 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     calls = len(drive.calls)
     window.preview.stroke_painted.emit(SIMPLER, 0.05, [(0.2, 0.2), (0.4, 0.3)])
     assert window.controls.strokes() == (DetailStroke(SIMPLER, 0.05, ((0.2, 0.2), (0.4, 0.3))),)
-    assert window.preview.overlay(ANNOTATION, "detail strokes") is not None
+    # While the brush is on, the detail areas show, the stroke not yet made into the page among them.
+    assert window.preview.overlay(ANNOTATION, "detail areas") is not None
+    levels = window.detail_levels()
+    assert levels[round(0.25 * levels.shape[0]), round(0.3 * levels.shape[1])] < 0  # on the stroke's line
     _until(lambda: len(drive.calls) > calls)  # made again, a moment after the stroke
     drive.wait()
     assert window.current_page.model.detail_areas is not None
@@ -1050,6 +1056,142 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     commands["clear_strokes"].trigger()
     _app.processEvents()
     assert window.controls.strokes() == () and window.history.undo_text() == "Clear Detail Strokes"
+    drive.wait()
+
+
+def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush(drive, tmp_path):
+    from tessellatum.core.strokes import ERASE, MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    island, button = window.brush_island, window.brush_button
+    assert not button.isEnabled() and island.isHidden()  # no page to paint over yet
+    window.generate_preview()
+    drive.wait()
+    assert button.isEnabled() and button.menu() is None
+    button.click()  # More Detail, at first
+    assert window.brush_kind() == MORE and button.isChecked() and not island.isHidden()
+    # Over the canvas, inside it; on a canvas too narrow for the brushes' names, their icons alone.
+    for size in ((1440, 900), (900, 700)):
+        window.resize(*size)
+        _app.processEvents()
+        canvas = window.canvas_stack.geometry()
+        assert island.geometry().left() >= canvas.left() and island.geometry().top() > canvas.top()
+        # Named only where the names fit.
+        assert not island.named() or island.width() <= canvas.width() - 16
+    island.brush_buttons["brush_erase"].click()
+    assert window.brush_kind() == ERASE and island.brush_buttons["brush_erase"].isChecked()
+    island.brush_buttons["brush_simpler"].click()
+    assert window.brush_kind() == SIMPLER and not island.brush_buttons["brush_erase"].isChecked()
+    # The slider sizes the brush, and [ and ] move the slider.
+    island.size_slider.setValue(island.size_slider.maximum())
+    assert window.preview.brush()[1] == main_window.MAX_BRUSH_RADIUS
+    window.commands["brush_smaller"].trigger()
+    assert island.size_slider.value() < island.size_slider.maximum()
+    # Done turns the brush off; the button turns the last brush on again.
+    island.done_button.click()
+    assert window.brush_kind() is None and island.isHidden() and not button.isChecked()
+    button.click()
+    assert window.brush_kind() == SIMPLER and not island.isHidden()
+    button.click()
+    assert window.brush_kind() is None and island.isHidden()
+    # Clear follows the command: off with no strokes, and takes them all away.
+    assert not island.clear_button.isEnabled()
+    window.controls.add_stroke(DetailStroke(MORE, 0.1, ((0.5, 0.5),)))
+    _app.processEvents()
+    window._sync_brush_commands()
+    assert island.clear_button.isEnabled()
+    island.clear_button.click()
+    _app.processEvents()
+    assert window.controls.strokes() == ()
+    drive.wait()
+
+
+def test_the_island_s_strengths_go_into_the_strokes_and_are_named_for_the_brush(drive, tmp_path):
+    from tessellatum.core.strokes import ERASE, MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    island = window.brush_island
+    window.brush_on()
+    assert [label.text() for label in island.strength_labels] == ["More regions", "Less smoothing"]
+    assert island.strengths() == window.brush_strengths() == (1, 1)
+    island.strength_groups[0].button(3).click()
+    island.strength_groups[1].button(0).click()
+    assert window.brush_strengths() == (3, 0)
+    window.preview.stroke_painted.emit(MORE, 0.05, [(0.5, 0.5)])
+    assert window.controls.strokes()[-1] == DetailStroke(MORE, 0.05, ((0.5, 0.5),), 3, 0)
+    window.commands["brush_simpler"].trigger()
+    assert [label.text() for label in island.strength_labels] == ["Fewer regions", "More smoothing"]
+    window.commands["brush_erase"].trigger()
+    assert not island.strength_groups[0].button(1).isEnabled()
+    window.preview.stroke_painted.emit(ERASE, 0.05, [(0.5, 0.5)])
+    assert window.controls.strokes()[-1].kind == ERASE
+    # Both at 0, a stroke would change nothing: none is made.
+    window.commands["brush_simpler"].trigger()
+    island.strength_groups[0].button(0).click()
+    count = len(window.controls.strokes())
+    window.preview.stroke_painted.emit(SIMPLER, 0.05, [(0.5, 0.5)])
+    assert len(window.controls.strokes()) == count
+    drive.wait()
+
+
+def test_the_parts_at_the_most_and_the_least_detail_are_marked(drive, tmp_path):
+    from PySide6.QtCore import Qt
+
+    from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    window.brush_on()
+    assert window.preview.marks("detail limits") == []
+    window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.1, 0.1),), 3, 0))
+    window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.1, 0.1),), 3, 0))
+    window.controls.add_stroke(DetailStroke(SIMPLER, 0.05, ((0.9, 0.9),), 3, 2))
+    window._show_detail_areas()
+    marks = window.preview.marks("detail limits")
+    styles = {(item.pen().style(), item.brush().style()) for item in marks}
+    assert styles == {(Qt.SolidLine, Qt.BDiagPattern), (Qt.DashLine, Qt.FDiagPattern)} and len(marks) == 2
+    assert all(item.pen().isCosmetic() for item in marks)
+    text = window.detail_level_text(0.9, 0.9)
+    assert "the limit" in text and "Smoothing here: 2 steps more, the limit" in text
+    window.brush_off()
+    assert window.preview.marks("detail limits") == []
+    drive.wait()
+
+
+def test_the_canvas_says_the_detail_under_the_resting_pointer(drive, tmp_path):
+    from tessellatum.core.strokes import MORE, MOST_STEPS, DetailStroke
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    window.brush_on()
+    base = window.current_page.model.detail_base
+    h, w = window.current_page.model.region_id_map.shape
+    corner = (0.02, 0.02)
+    chosen = 0 if base is None else int(base[round(0.02 * h), round(0.02 * w)])
+    assert window.preview.level_text is not None
+    if chosen == 0:
+        assert window.detail_level_text(*corner) == "Detail here: the page's own"
+    for _ in range(6):
+        window.controls.add_stroke(DetailStroke(MORE, 0.05, (corner,)))
+    _app.processEvents()
+    text = window.detail_level_text(*corner)
+    assert text.startswith(f"Detail here: {MOST_STEPS} steps more, the limit") and "Eraser" in text
     drive.wait()
 
 

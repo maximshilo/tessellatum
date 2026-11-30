@@ -17,10 +17,11 @@ import threading
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -54,14 +55,25 @@ from tessellatum.core import difficulty, export, measures, mixing, pipeline, swa
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import DETAIL_LESS, DETAIL_MORE, GeneratedPage
-from tessellatum.core.strokes import KINDS as STROKE_KINDS
-from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke, stroke_kinds
+from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.strokes import (
+    ERASE,
+    LEAST_SMOOTHING,
+    LEAST_STEPS,
+    MORE,
+    MOST_SMOOTHING,
+    MOST_STEPS,
+    SIMPLER,
+    DetailStroke,
+    levels_with_strokes,
+    smoothing_with_strokes,
+)
+from tessellatum.gui.brush_island import BrushIsland
 from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
 from tessellatum.core import settings as registry
 from tessellatum.gui.actions import (
-    ACTIVITY_ACTIONS, ANALYSIS, BRUSH_ACTIONS, BRUSH_MENU, COMPARE_ACTIONS, COMPARE_MENU, COMPARE_WITH_ACTIONS, GUIDE_ACTIONS,
+    ACTIVITY_ACTIONS, ANALYSIS, BRUSH_ACTIONS, COMPARE_ACTIONS, COMPARE_MENU, COMPARE_WITH_ACTIONS, GUIDE_ACTIONS,
     THEME_ACTIONS, VERSION_ACTIONS, VISION_ACTIONS, ZOOM_ACTIONS, Actions,
 )
 from tessellatum.gui.actions import FILE as FILE_MENU
@@ -130,8 +142,10 @@ BRUSH_RADIUS = 0.03
 MIN_BRUSH_RADIUS, MAX_BRUSH_RADIUS = 0.005, 0.25
 BRUSH_STEP = 1.25
 STROKE_DELAY_MS = 400
-DETAIL_AREAS_ALPHA = 80
-STROKES_ALPHA = 110
+DETAIL_AREAS_ALPHA = (60, 95, 125, 150)  # one step from the page's own, two, three and four
+# The marks of the parts at the most detail and at the least: darker than the tints, to stand out over them.
+LIMIT_COLORS = {MORE: (20, 105, 40), SIMPLER: (25, 70, 170)}
+LIMIT_HATCH_ALPHA = 140  # the numbers under it still read
 
 log = logging.getLogger(__name__)
 
@@ -264,16 +278,16 @@ class MainWindow(QMainWindow):
         self.canvas_bar.setMovable(False)
         self.canvas_bar.addWidget(self.version_bar)
         self.canvas_bar.addWidget(self.compare_button)
-        # The detail brush (see ``core.strokes``): its menu, as Compare's (given it with the commands); one button, so
-        # the view buttons keep their room. It shows pressed while a brush is on. Made here, beside Compare, to come
-        # after it on the Tab path.
+        # The detail brush (see ``core.strokes``): one button, so the view buttons keep their room, that turns the brush
+        # on and off; pressed while it is on. Its tools float over the canvas while it is (see ``gui.brush_island``).
+        # Made here, beside Compare, to come after it on the Tab path.
         self.brush_button = QToolButton()
         self.brush_button.setObjectName("brushButton")
         self.brush_button.setText(translate("main_window", "Brush"))
         self.brush_button.setAccessibleName(translate("main_window", "Detail brush"))
-        self.brush_button.setToolTip(translate("main_window", "Paint where the page should have more detail, or be "
-                                                              "simpler"))
-        self.brush_button.setPopupMode(QToolButton.InstantPopup)
+        self._brush_button_tip = translate("main_window", "Paint where the page should have more detail, or be "
+                                                          "simpler: the brush's tools show over the canvas")
+        self.brush_button.setToolTip(self._brush_button_tip)
         self.brush_button.setCheckable(True)
         self.canvas_bar.addWidget(self.brush_button)
         # Whether the page shown is what the settings make (see ``gui.freshness``).
@@ -308,6 +322,8 @@ class MainWindow(QMainWindow):
         canvas_layout.setContentsMargins(0, 0, 0, 0)
         canvas_layout.setSpacing(0)
         canvas_layout.addWidget(self.canvas_bar)
+        # The brush's island, made with the commands, floats over the canvas, after the bar on the Tab path.
+        self._canvas_pane = canvas_pane
         # What just happened, over the page: never a dialog in the way (see ``gui.notifications``).
         self.notification = NotificationBar()
         canvas_layout.addWidget(self.notification)
@@ -577,7 +593,16 @@ class MainWindow(QMainWindow):
         self.compare_button.setMenu(commands.submenus[COMPARE_MENU])
         # The detail brush (see ``core.strokes``).
         self._brush_radius = BRUSH_RADIUS
-        self.brush_button.setMenu(commands.submenus[BRUSH_MENU])
+        self._last_brush = MORE  # the brush the Brush button turns on: the last one used
+        self.brush_island = BrushIsland(commands, MIN_BRUSH_RADIUS, MAX_BRUSH_RADIUS, self._canvas_pane)
+        self.brush_island.hide()
+        self.brush_island.follow(self.canvas_stack)
+        self.brush_island.set_radius(self._brush_radius)
+        self.brush_island.radius_changed.connect(self.set_brush_radius)
+        self.brush_island.done.connect(self.brush_off)
+        self._strengths = self.brush_island.strengths()  # the regions' and the smoothing's, for More and Simpler
+        self.brush_island.strengths_changed.connect(self.set_brush_strengths)
+        self.brush_button.clicked.connect(lambda on: self.brush_on() if on else self.brush_off())
         for command_id in BRUSH_ACTIONS.values():
             commands[command_id].toggled.connect(lambda _on: self._show_brush())
         self._brush_tips = {command_id: commands[command_id].toolTip()
@@ -587,6 +612,7 @@ class MainWindow(QMainWindow):
         commands["clear_strokes"].triggered.connect(self.clear_strokes)
         commands["detail_areas"].toggled.connect(lambda _shown: self._show_detail_areas())
         for view in (self.preview, self.compare_view):
+            view.level_text = self.detail_level_text
             view.stroke_painted.connect(self._on_stroke_painted)
             view.brush_step.connect(lambda step: self.resize_brush(BRUSH_STEP ** step))
         # A page made again a moment after the last stroke, so that strokes painted in a row make one page.
@@ -2081,6 +2107,8 @@ class MainWindow(QMainWindow):
             for command_id in BRUSH_ACTIONS.values():
                 if commands[command_id].isChecked():
                     commands[command_id].setChecked(False)
+        self.brush_button.setEnabled(reason is None)
+        self.brush_button.setToolTip(self._brush_button_tip if reason is None else f"{reason} {self._brush_button_tip}")
         commands["clear_strokes"].setEnabled(bool(self.controls.strokes()))
         commands["detail_areas"].setEnabled(self.current_page is not None)
 
@@ -2088,12 +2116,63 @@ class MainWindow(QMainWindow):
         """The detail brush's kind, or None while it is off."""
         return next((kind for kind, command_id in BRUSH_ACTIONS.items() if self.commands[command_id].isChecked()), None)
 
+    def brush_on(self) -> None:
+        """Turn the detail brush on, the one used last (More Detail at first), if it can be."""
+        command = self.commands[BRUSH_ACTIONS[self._last_brush]]
+        if command.isEnabled():
+            command.setChecked(True)
+        self._show_brush()
+
+    def brush_off(self) -> None:
+        """Turn the detail brush off: the left button moves the page again."""
+        for command_id in BRUSH_ACTIONS.values():
+            if self.commands[command_id].isChecked():
+                self.commands[command_id].setChecked(False)
+        self._show_brush()
+
     def _show_brush(self) -> None:
         kind = self.brush_kind()
+        if kind is not None:
+            self._last_brush = kind
         self.brush_button.setChecked(kind is not None)
+        self.brush_island.setVisible(kind is not None)
+        self.brush_island.set_kind(kind)
+        self.brush_island.set_radius(self._brush_radius)
         for view in (self.preview, self.compare_view):
             view.set_brush(kind, self._brush_radius)
         self._show_detail_areas()
+
+    def set_brush_radius(self, radius: float) -> None:
+        """The detail brush's radius, as a share of the picture's long edge, within its limits."""
+        self._brush_radius = min(max(radius, MIN_BRUSH_RADIUS), MAX_BRUSH_RADIUS)
+        self._show_brush()
+
+    def detail_level_text(self, x: float, y: float) -> str | None:
+        """What the canvas says of the detail at (``x``, ``y``), shares of the page's width and height, while the brush
+        is on: its level, whether that is a limit, and the app's own choice there if the strokes moved it."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or not model.drawn_from_colors:
+            return None
+        levels = self.detail_levels()
+        h, w = model.region_id_map.shape
+        row, col = min(max(int(y * h), 0), h - 1), min(max(int(x * w), 0), w - 1)
+        level = int(levels[row, col]) if levels is not None else 0
+        base = int(model.detail_base[row, col]) if model.detail_base is not None else 0
+        if level in (MOST_STEPS, LEAST_STEPS):
+            text = translate("main_window", "Detail here: {level}, the limit").format(level=_level_name(level))
+        else:
+            text = translate("main_window", "Detail here: {level}").format(level=_level_name(level))
+        if level != base:
+            text += "\n" + translate("main_window", "The app chose {level}; the Eraser puts it back").format(
+                level=_level_name(base))
+        smoothing = self.smoothing_levels()
+        smoothed = int(smoothing[row, col]) if smoothing is not None else 0
+        if smoothed:
+            text += "\n" + translate("main_window", "Smoothing here: {level}").format(level=_level_name(smoothed))
+            if smoothed in (LEAST_SMOOTHING, MOST_SMOOTHING):
+                text += translate("main_window", ", the limit")
+        return text
 
     def resize_brush(self, factor: float) -> None:
         """The detail brush ``factor`` times as large, within its limits."""
@@ -2103,9 +2182,21 @@ class MainWindow(QMainWindow):
             size=200 * self._brush_radius)
         self._say(size)
 
+    def set_brush_strengths(self, regions: int, smoothing: int) -> None:
+        """How many steps a More Detail or Simpler stroke moves the regions and the smoothing (see ``core.strokes``)."""
+        self._strengths = (regions, smoothing)
+        self.brush_island.set_strengths(regions, smoothing)
+
+    def brush_strengths(self) -> tuple[int, int]:
+        return self._strengths
+
     def _on_stroke_painted(self, kind: str, radius: float, points) -> None:
+        regions, smoothing = self._strengths
+        if kind != ERASE and regions == smoothing == 0:
+            self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
+            return
         try:
-            stroke = DetailStroke(kind, radius, tuple(points))
+            stroke = DetailStroke(kind, radius, tuple(points), regions, smoothing)
         except ValueError:
             return  # nothing a brush could paint: no stroke
         self.controls.add_stroke(stroke)
@@ -2127,24 +2218,46 @@ class MainWindow(QMainWindow):
         self._stroke_timer.start()
 
     def _show_detail_areas(self) -> None:
-        """Over each view of the page: with View > Detail Areas, where the page shown has more detail and where less;
-        and while the brush is on, the strokes painted, made into the page or not yet."""
-        page = self.current_page
-        areas = page.model.detail_areas if page is not None and page.model is not None else None
-        show_areas = self.commands["detail_areas"].isChecked() and areas is not None
-        strokes = self.controls.strokes() if self.brush_kind() is not None else ()
+        """Over each view of the page, with View > Detail Areas and while the brush is on: how much detail each part of
+        the page has, green where more than the page's own and blue where less, stronger with each step; with the
+        strokes painted since the page was made, too."""
+        levels = self.detail_levels()
+        image = None if levels is None else _tinted_levels(levels)
+        marks = [] if levels is None else _limit_marks(levels)
         for view in (self.preview, self.compare_view):
-            size = view.page_size()
-            areas_image = strokes_image = None
-            if size is not None and show_areas:
-                areas_image = _tinted(areas, {DETAIL_MORE: BRUSH_COLORS[MORE], DETAIL_LESS: BRUSH_COLORS[SIMPLER]},
-                                      DETAIL_AREAS_ALPHA)
-            if size is not None and strokes:
-                kinds = stroke_kinds(strokes, size)
-                strokes_image = _tinted(kinds, {1 + i: BRUSH_COLORS[kind] for i, kind in enumerate(STROKE_KINDS)},
-                                        STROKES_ALPHA)
-            view.set_overlay(ANNOTATION, "detail areas", areas_image)
-            view.set_overlay(ANNOTATION, "detail strokes", strokes_image)
+            view.set_overlay(ANNOTATION, "detail areas", image if view.page_size() is not None else None)
+            view.set_marks("detail limits", marks, (levels.shape[1], levels.shape[0]) if levels is not None else (1, 1))
+
+    def smoothing_levels(self):
+        """Each part of the page's smoothing level, at the page's size (see ``PageModel.smoothing_areas``), the
+        strokes not yet made into the page included; None where every part is at the page's own."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or not model.drawn_from_colors:
+            return None
+        strokes = tuple(self.controls.strokes())
+        if strokes == tuple(model.handling.strokes):
+            return model.smoothing_areas
+        h, w = model.region_id_map.shape
+        return smoothing_with_strokes(strokes, (w, h))
+
+    def detail_levels(self):
+        """The detail areas shown, at the page's size (see ``PageModel.detail_areas``): each part's level in steps
+        from the page's own, the strokes not yet made into the page included; None while they aren't shown, or where
+        every part is at the page's own."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or not model.drawn_from_colors:
+            return None
+        if not (self.commands["detail_areas"].isChecked() or self.brush_kind() is not None):
+            return None
+        strokes = tuple(self.controls.strokes())
+        if strokes == tuple(model.handling.strokes):
+            return model.detail_areas
+        h, w = model.region_id_map.shape
+        base = model.detail_base if model.detail_base is not None else np.zeros((h, w), dtype=np.int8)
+        levels = levels_with_strokes(strokes, base)
+        return levels if levels.any() else None
 
     # -- Inspecting the page: its colors ---------------------------------------------------------------
     def _inspect_page(self) -> None:
@@ -2989,12 +3102,54 @@ def about_text() -> str:
     )
 
 
-def _tinted(values: np.ndarray, colors: dict, alpha: int) -> QImage:
-    """An image of ``values`` (HxW): each value of ``colors`` in its (r, g, b) at ``alpha``, the rest clear."""
-    h, w = values.shape
+def _level_name(level: int) -> str:
+    """A detail level as the canvas says it: the page's own, or how many steps more or less."""
+    if level == 0:
+        return translate("main_window", "the page's own")
+    if level == 1:
+        return translate("main_window", "1 step more")
+    if level == -1:
+        return translate("main_window", "1 step less")
+    if level > 0:
+        return translate("main_window", "{count} steps more").format(count=level)
+    return translate("main_window", "{count} steps less").format(count=-level)
+
+
+def _limit_marks(levels: np.ndarray) -> list:
+    """The marks of the parts of detail ``levels`` at the ends of the range (see ``PageModel.detail_areas``): at the
+    most, a solid outline and hatching one way; at the least, a dashed outline and hatching the other way. Told apart
+    by their form as well as their color, so that they read under every color vision."""
+    marks = []
+    for level, color, dashes, hatch in ((MOST_STEPS, LIMIT_COLORS[MORE], Qt.SolidLine, Qt.BDiagPattern),
+                                        (LEAST_STEPS, LIMIT_COLORS[SIMPLER], Qt.DashLine, Qt.FDiagPattern)):
+        mask = (levels == level).astype(np.uint8)
+        if not mask.any():
+            continue
+        contours, _hierarchy = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        path = QPainterPath()
+        path.setFillRule(Qt.OddEvenFill)
+        for contour in contours:
+            points = contour.reshape(-1, 2)
+            path.moveTo(float(points[0][0]) + 0.5, float(points[0][1]) + 0.5)
+            for x, y in points[1:]:
+                path.lineTo(float(x) + 0.5, float(y) + 0.5)
+            path.closeSubpath()
+        pen = QPen(QColor(*color), 2, dashes)
+        pen.setCosmetic(True)
+        brush = QBrush(QColor(*color, LIMIT_HATCH_ALPHA), hatch)
+        marks.append((path, pen, brush))
+    return marks
+
+
+def _tinted_levels(levels: np.ndarray) -> QImage:
+    """An image of detail ``levels`` (HxW int8, see ``PageModel.detail_areas``): more detail green, less blue, each
+    step more opaque (``DETAIL_AREAS_ALPHA``), the page's own clear."""
+    h, w = levels.shape
     rgba = np.zeros((h, w, 4), dtype=np.uint8)
-    for value, rgb in colors.items():
-        rgba[values == value] = (*rgb, alpha)
+    for level in range(-MOST_STEPS, MOST_STEPS + 1):
+        if level:
+            alpha = DETAIL_AREAS_ALPHA[min(abs(level), len(DETAIL_AREAS_ALPHA)) - 1]
+            rgba[levels == level] = (*BRUSH_COLORS[MORE if level > 0 else SIMPLER], alpha)
     return QImage(rgba.data, w, h, 4 * w, QImage.Format_RGBA8888).copy()
 
 

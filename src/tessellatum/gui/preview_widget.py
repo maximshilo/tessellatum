@@ -16,6 +16,7 @@ from typing import Hashable, Mapping
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QLineF, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
+    QBrush,
     QColor,
     QCursor,
     QFont,
@@ -47,12 +48,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QToolTip,
     QWidget,
 )
 
 from tessellatum.core.painting import Version
 from tessellatum.core.print_size import A4, MM_PER_INCH, PaperFormat, print_scale
-from tessellatum.core.strokes import MORE, SIMPLER
+from tessellatum.core.strokes import ERASE, MORE, SIMPLER
 from tessellatum.gui import vision
 from tessellatum.gui.i18n import number, term, translate
 
@@ -84,9 +86,12 @@ COMPARE_MODES = (COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL)
 DIVIDER_GRAB_PX = 6
 
 
-# The detail brush's colors on the canvas, translucent: green where it asks for more detail, blue where for less.
-BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230)}
+# The detail brush's colors on the canvas, translucent: green where it asks for more detail, blue where for less, gray
+# where the eraser takes strokes away.
+BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128)}
 BRUSH_ALPHA = 110
+# How long the pointer rests, with the brush on, before the canvas says what the detail is under it.
+LEVEL_TIP_DELAY_MS = 700
 
 
 def view_name(view: Hashable) -> str:
@@ -254,6 +259,7 @@ class PreviewWidget(QGraphicsView):
         # anchor of the same view holds the same point, so that steps of a zoom don't add up their rounding.
         self._held: tuple[QPointF, QPointF, QTransform] | None = None
         self._shown: dict[str, tuple] = {}  # what each item shows: its image and the size it is drawn at
+        self._marks: dict[str, list] = {}  # paths drawn over the page, by key (see ``set_marks``)
         self._vision = vision.NORMAL  # the color vision the canvas is shown as seen with (see ``gui.vision``)
         self._sharpen_timer = QTimer(self)
         self._sharpen_timer.setSingleShot(True)
@@ -271,6 +277,14 @@ class PreviewWidget(QGraphicsView):
         ring.setCosmetic(True)
         self._brush_ring.setPen(ring)
         self._brush_ring.hide()
+        # With the brush on, the pointer resting a moment shows what the detail is under it: ``level_text`` says it,
+        # given the point as shares of the page's width and height (the window sets it; None says nothing).
+        self.level_text = None
+        self._resting = QPointF()
+        self._rest_timer = QTimer(self)
+        self._rest_timer.setSingleShot(True)
+        self._rest_timer.setInterval(LEVEL_TIP_DELAY_MS)
+        self._rest_timer.timeout.connect(self._show_level_tip)
         # Panning: Space held, and the drag under way (where it was last, and whether it is a pan yet).
         self._space = False
         self._press: QPointF | None = None
@@ -303,7 +317,7 @@ class PreviewWidget(QGraphicsView):
 
     # -- The detail brush ---------------------------------------------------------------------------------
     def set_brush(self, kind: str | None, radius: float | None = None) -> None:
-        """Paint detail strokes of ``kind`` (``core.strokes.MORE`` or ``SIMPLER``) with the left button, or, with None,
+        """Paint detail strokes of ``kind`` (``core.strokes.MORE``, ``SIMPLER`` or ``ERASE``) with the left button, or, with None,
         pan with it again; ``radius``, the brush's, as a share of the page's long edge, if given."""
         if radius is not None:
             self._brush_radius = radius
@@ -335,6 +349,18 @@ class PreviewWidget(QGraphicsView):
         center = self._brush_ring.rect().center() if viewport_point is None else self.page_point(viewport_point)
         self._brush_ring.setRect(QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r))
         self._brush_ring.setVisible(viewport_point is not None or self._brush_ring.isVisible())
+
+    def _show_level_tip(self) -> None:
+        """The detail under the resting pointer, as a tooltip, while the brush is on and no stroke is painted."""
+        if self._brush is None or self._stroke is not None or self.level_text is None or not self._page_size:
+            return
+        point = self.page_point(self._resting)
+        w, h = self._page_size
+        if not (0 <= point.x() < w and 0 <= point.y() < h):
+            return
+        text = self.level_text(point.x() / w, point.y() / h)
+        if text:
+            QToolTip.showText(self.viewport().mapToGlobal(self._resting.toPoint()), text, self.viewport())
 
     def _show_stroke(self) -> None:
         """The stroke being painted, as the brush sweeps it, translucent."""
@@ -773,6 +799,7 @@ class PreviewWidget(QGraphicsView):
 
     def leaveEvent(self, event) -> None:
         self._brush_ring.hide()  # the brush is where the cursor is, on the canvas
+        self._rest_timer.stop()
         super().leaveEvent(event)
 
     def focusOutEvent(self, event) -> None:
@@ -797,6 +824,8 @@ class PreviewWidget(QGraphicsView):
             event.accept()
             return
         if event.button() == Qt.LeftButton and self._brush is not None and self._page_size is not None:
+            self._rest_timer.stop()
+            QToolTip.hideText()
             self._stroke = [self.page_point(event.position())]
             self._show_stroke()
             event.accept()
@@ -814,6 +843,10 @@ class PreviewWidget(QGraphicsView):
             return
         if self._brush is not None:
             self._show_ring(event.position())
+            QToolTip.hideText()
+            self._resting = event.position()
+            if self._stroke is None:
+                self._rest_timer.start()
         if self._stroke is not None:
             point = self.page_point(event.position())
             if QLineF(point, self._stroke[-1]).length() >= max(1.0, self._brush_px() / 8):
@@ -963,6 +996,27 @@ class PreviewWidget(QGraphicsView):
 
     def overlay(self, layer: str, key: str) -> QGraphicsPixmapItem | None:
         return self._overlays.get((layer, key))
+
+    def set_marks(self, key: str, marks: list[tuple[QPainterPath, QPen, QBrush]], size: tuple[int, int]) -> None:
+        """Draw ``marks`` over the page in the annotation layer, as ``key``: each a path in the pixels of a page
+        ``size`` (width, height), stretched over this one's, with its pen (cosmetic, so as wide on the screen at any
+        zoom) and its brush; none takes them away."""
+        for item in self._marks.pop(key, []):
+            self._scene.removeItem(item)
+        if not marks or self._page_size is None:
+            return
+        scale = QTransform.fromScale(self._page_size[0] / size[0], self._page_size[1] / size[1])
+        items = []
+        for path, pen, brush in marks:
+            item = QGraphicsPathItem(self.layers[ANNOTATION])
+            item.setPath(scale.map(path))
+            item.setPen(pen)
+            item.setBrush(brush)
+            items.append(item)
+        self._marks[key] = items
+
+    def marks(self, key: str) -> list:
+        return self._marks.get(key, [])
 
     def page_pixmap_key(self) -> int:
         """Which pixmap the page's item shows, to tell that it wasn't drawn again."""
