@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.19] - 2026-11-30
+
+### Added
+- The detail brush's tools have a second row for its two strengths, 0 to 3 steps each, named for the brush: More
+  regions and Less smoothing with More Detail, Fewer regions and More smoothing with Simpler. A stroke with both at 0
+  isn't made.
+- With the brush on or View > Detail Areas, parts at the most detail have a solid outline and / hatching, parts at the
+  least a dashed outline and \ hatching, drawn as wide at every zoom.
+- Resting the pointer on the canvas says the smoothing there too, when strokes changed it.
+
 ## [2.0.18] - 2026-11-30
 
 ### Changed

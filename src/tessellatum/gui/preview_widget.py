@@ -16,6 +16,7 @@ from typing import Hashable, Mapping
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QLineF, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
+    QBrush,
     QColor,
     QCursor,
     QFont,
@@ -258,6 +259,7 @@ class PreviewWidget(QGraphicsView):
         # anchor of the same view holds the same point, so that steps of a zoom don't add up their rounding.
         self._held: tuple[QPointF, QPointF, QTransform] | None = None
         self._shown: dict[str, tuple] = {}  # what each item shows: its image and the size it is drawn at
+        self._marks: dict[str, list] = {}  # paths drawn over the page, by key (see ``set_marks``)
         self._vision = vision.NORMAL  # the color vision the canvas is shown as seen with (see ``gui.vision``)
         self._sharpen_timer = QTimer(self)
         self._sharpen_timer.setSingleShot(True)
@@ -994,6 +996,27 @@ class PreviewWidget(QGraphicsView):
 
     def overlay(self, layer: str, key: str) -> QGraphicsPixmapItem | None:
         return self._overlays.get((layer, key))
+
+    def set_marks(self, key: str, marks: list[tuple[QPainterPath, QPen, QBrush]], size: tuple[int, int]) -> None:
+        """Draw ``marks`` over the page in the annotation layer, as ``key``: each a path in the pixels of a page
+        ``size`` (width, height), stretched over this one's, with its pen (cosmetic, so as wide on the screen at any
+        zoom) and its brush; none takes them away."""
+        for item in self._marks.pop(key, []):
+            self._scene.removeItem(item)
+        if not marks or self._page_size is None:
+            return
+        scale = QTransform.fromScale(self._page_size[0] / size[0], self._page_size[1] / size[1])
+        items = []
+        for path, pen, brush in marks:
+            item = QGraphicsPathItem(self.layers[ANNOTATION])
+            item.setPath(scale.map(path))
+            item.setPen(pen)
+            item.setBrush(brush)
+            items.append(item)
+        self._marks[key] = items
+
+    def marks(self, key: str) -> list:
+        return self._marks.get(key, [])
 
     def page_pixmap_key(self) -> int:
         """Which pixmap the page's item shows, to tell that it wasn't drawn again."""
