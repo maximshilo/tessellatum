@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.18] - 2026-11-30
+
+### Changed
+- A detail stroke has two strengths, 0 to 3 steps each: how much it changes the regions, and how much the smoothing
+  of their edges. More Detail gives more regions and less smoothing, Simpler fewer regions and more smoothing, so a
+  stroke can give more regions and leave the edges alone, or smooth the edges and leave the regions (on fur, smoother
+  edges merge some regions all the same). Smoothing is a level of its own: from none, four steps down, to twice the
+  vote's reach and a quarter of its hold on the picture's edges, two steps up. Strokes saved before move a step each.
+
 ## [2.0.17] - 2026-11-30
 
 ### Changed
