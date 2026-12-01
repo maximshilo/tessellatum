@@ -55,12 +55,14 @@ from tessellatum.app.snapshot import (
 )
 from tessellatum.core import settings, swatches
 from tessellatum.core.painting import Version
+from tessellatum.core.edits import KINDS as EDIT_KINDS
+from tessellatum.core.edits import RECOLOR, RegionEdit
 from tessellatum.core.strokes import KINDS as STROKE_KINDS
 from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH, DetailStroke
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 3
+FORMAT_VERSION = 4
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -87,6 +89,9 @@ _CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "backg
 # a file can't ask for unbounded work.
 MAX_STROKES = 10_000
 MAX_STROKE_POINTS = 1_000_000
+# The most region edits a project holds, and points in all of them, likewise.
+MAX_EDITS = 10_000
+MAX_EDIT_POINTS = 1_000_000
 _SWITCHES = ("mix", "line_art", "detail", "text")
 
 
@@ -154,6 +159,11 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
              "smoothing": s.smoothing}
             for s in snapshot.strokes
         ],
+        "edits": [
+            {"kind": e.kind, "points": [list(point) for point in e.points],
+             **({"rgb": list(e.rgb)} if e.rgb is not None else {})}
+            for e in snapshot.edits
+        ],
         "export": {
             "version": options.version.value, "format": options.format, "palette_format": options.palette_format,
             "unit": options.unit, "dpi": options.dpi, "pixels": options.pixels,
@@ -207,6 +217,7 @@ def settings_from_json(data) -> DocumentSettings:
                 f"the paint {name!r} has no color")
         listed.append((name, tuple(rgb)))
     strokes = _strokes_from_json(data.get("strokes", []))
+    edits = _edits_from_json(data.get("edits", []))
     export = data.get("export", {})
     _expect(isinstance(export, dict), "its export options aren't a table")
     base = ExportOptions()
@@ -227,7 +238,7 @@ def settings_from_json(data) -> DocumentSettings:
             "its export's size is wrong")
     try:
         return DocumentSettings(
-            **fields, values=values, paints=tuple(listed), strokes=strokes,
+            **fields, values=values, paints=tuple(listed), strokes=strokes, edits=edits,
             export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels),
         )
     except ValueError as exc:
@@ -257,6 +268,30 @@ def _strokes_from_json(strokes) -> tuple:
         _expect(all(type(s) is int and 0 <= s <= MAX_STRENGTH for s in strengths),
                 "a detail stroke in it has a strength there isn't")
         kept.append(DetailStroke(kind, radius, tuple((p[0], p[1]) for p in points), *strengths))
+    return tuple(kept)
+
+
+def _edits_from_json(edits) -> tuple:
+    """The region edits a manifest keeps, every one checked and bounded (``MAX_EDITS``, ``MAX_EDIT_POINTS``)."""
+    _expect(isinstance(edits, list) and len(edits) <= MAX_EDITS, "its region edits aren't a list")
+    kept, points_in_all = [], 0
+    for edit in edits:
+        _expect(isinstance(edit, dict), "a region edit in it isn't an edit")
+        kind, points, rgb = edit.get("kind"), edit.get("points"), edit.get("rgb")
+        _expect(kind in EDIT_KINDS, "a region edit in it is of no kind there is")
+        _expect(isinstance(points, list) and 0 < len(points), "a region edit in it has no points")
+        points_in_all += len(points)
+        _expect(points_in_all <= MAX_EDIT_POINTS, "its region edits have too many points")
+        _expect(all(isinstance(p, list) and len(p) == 2 and all(_number(v) and 0 <= v <= 1 for v in p) for p in points),
+                "a region edit in it has a point off the picture")
+        if kind == RECOLOR:
+            _expect(isinstance(rgb, list) and len(rgb) == 3
+                    and all(type(c) is int and 0 <= c <= 255 for c in rgb), "a recolor in it has no color")
+            rgb = tuple(rgb)
+        try:
+            kept.append(RegionEdit(kind, tuple((p[0], p[1]) for p in points), rgb))
+        except ValueError as exc:
+            raise ProjectError(f"a region edit in it is wrong: {exc}") from exc
     return tuple(kept)
 
 
@@ -297,8 +332,15 @@ def _from_2(data: dict) -> dict:
     return {**data, "format_version": 3}
 
 
+def _from_3(data: dict) -> dict:
+    """Version 3 (2.0.12 to 2.0.21) to 4 (2.0.23, the region edits): nothing to change, since a version 3 project has
+    no edits. Version 4 says that an older Tessellatum, which would leave them out and make another page, refuses the
+    project instead."""
+    return {**data, "format_version": 4}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
-_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2}
+_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3}
 
 
 def _migrate(data: dict) -> dict:

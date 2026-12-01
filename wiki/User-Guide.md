@@ -280,7 +280,7 @@ what opens can always be saved in a project and recovered. Ctrl+V in a text fiel
 **File > Save Project** keeps the work as a `.tessellatum` file, to open again later, on this computer or another:
 - the picture itself, its file as it was opened, byte for byte, so the project doesn't need the picture to stay where it
   was;
-- every setting, the paints listed and the export's options;
+- every setting, the paints listed, the detail strokes and the region edits, and the export's options;
 - a small thumbnail.
 
 Pages aren't kept in it. Opening a project makes its page again from the picture and the settings: on the computer

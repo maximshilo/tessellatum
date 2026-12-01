@@ -1772,6 +1772,11 @@ class MainWindow(QMainWindow):
             self.controls.set_strokes((), translate("main_window", "Clear Detail Strokes"))
             if self._record_scheduled:
                 self._record_settings()
+        if self.controls.edits():
+            # Likewise the region edits, which name the last picture's parts.
+            self.controls.set_edits((), translate("main_window", "Clear Region Edits"))
+            if self._record_scheduled:
+                self._record_settings()
         self._show_source(image, path, data, name)
         if old is not None:  # a picture replaced in an open document: undoable, the loads kept with their hashes
             self.history.record_source(

@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
+from tessellatum.app.snapshot import EDITS, EDITS_LABEL, DocumentSettings
 from tessellatum.core import pipeline
 from tessellatum.core.difficulty import params_for_preset
 from tessellatum.core.edits import (
@@ -301,3 +302,29 @@ def test_on_line_art_no_edit_is_made_on_its_lines_nor_a_merge_across_them():
     assert page.analysis.line_art.is_line_art
     assert [o.reason for o in page.model.edit_outcomes] == [NO_REGION, NOT_TOUCHING, None]
     assert (255, 0, 255) in page.palette_rgb
+
+
+def test_edits_are_named_among_the_changes_and_kept_by_the_document():
+    edit = RegionEdit(MERGE, ((0.2, 0.5), (0.8, 0.5)))
+    before = DocumentSettings()
+    after = before.replace(edits=(edit,))
+    assert after.handling().edits == (edit,)
+    assert after.changed_entries(before) == (EDITS,)
+    assert after.changes_from(before) == (EDITS_LABEL,)
+    assert after.change_text(before) == EDITS_LABEL
+    assert after.generation_key() != before.generation_key() and after != before
+    assert hash(after) == hash(before.replace(edits=(RegionEdit(MERGE, ((0.2, 0.5), (0.8, 0.5))),)))
+    with pytest.raises(ValueError):
+        DocumentSettings(edits=[edit])
+
+
+def test_an_edit_reuses_the_regions_kept(scene, monkeypatch):
+    picture, params, page = scene
+    here, _ = _region_and_neighbor(page)
+    size = page.analysis.region_id_map.shape[::-1]
+    generate(picture, params, long_edge=600)
+    calls = []
+    original = pipeline._page_regions
+    monkeypatch.setattr(pipeline, "_page_regions", lambda *a, **k: calls.append(1) or original(*a, **k))
+    _made(picture, params, RegionEdit(RECOLOR, (point_of(here, size),), (255, 0, 255)))
+    assert calls == []

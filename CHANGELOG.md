@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.23] - 2026-12-01
+
+### Added
+- Region edits in the document: each is one step to undo, they are kept in projects and in the work recovered after
+  a crash, and opening another picture takes them away (undo brings them back). Projects are format 4; an older
+  Tessellatum refuses one rather than make another page of it.
+
 ## [2.0.22] - 2026-12-01
 
 ### Added
