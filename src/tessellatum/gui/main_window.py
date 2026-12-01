@@ -633,6 +633,7 @@ class MainWindow(QMainWindow):
             lambda: self._open_region_menu(self.region_inspector.recolor_button))
         commands["merge_region"].triggered.connect(lambda: self._open_region_menu(self.region_inspector.merge_button))
         commands["clear_edits"].triggered.connect(self.clear_edits)
+        commands["split_region"].setIconText(translate("main_window", "Split"))  # its button's, beside Recolor
         self.region_inspector.split_button.setDefaultAction(commands["split_region"])
         self.region_inspector.fix_button.setDefaultAction(commands["merge_into_neighbor"])
         commands["merge_into_neighbor"].triggered.connect(self.merge_into_neighbor)

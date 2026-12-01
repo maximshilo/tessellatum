@@ -222,6 +222,7 @@ def test_the_split_tool_cuts_a_region_along_the_line_drawn(window):
 
     split = window.commands["split_region"]
     assert split.isEnabled() and not split.isChecked()
+    assert window.region_inspector.split_button.text() == "Split"
     split.setChecked(True)
     assert window.preview.line_tool() and window.brush_kind() is None
     region = _region_of(window, COLORS[0])
