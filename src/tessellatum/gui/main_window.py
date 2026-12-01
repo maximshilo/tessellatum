@@ -634,6 +634,8 @@ class MainWindow(QMainWindow):
         commands["merge_region"].triggered.connect(lambda: self._open_region_menu(self.region_inspector.merge_button))
         commands["clear_edits"].triggered.connect(self.clear_edits)
         self.region_inspector.split_button.setDefaultAction(commands["split_region"])
+        self.region_inspector.fix_button.setDefaultAction(commands["merge_into_neighbor"])
+        commands["merge_into_neighbor"].triggered.connect(self.merge_into_neighbor)
         commands["split_region"].toggled.connect(self._show_split_tool)
         for command_id in BRUSH_ACTIONS.values():
             # The brush and the split's line take the left button: one at a time.
@@ -1991,6 +1993,7 @@ class MainWindow(QMainWindow):
                 self._analyzed = job.context
                 self.analysis.show_measures(result)
                 self._show_analysis_overlays()
+                self._show_region_fix()
         elif job.kind == INSPECTION:
             if job.context is self.current_page:
                 coverage, stats = result
@@ -2361,7 +2364,7 @@ class MainWindow(QMainWindow):
 
     def _sync_edit_commands(self) -> None:
         reason = self._edit_reason()
-        for command_id in ("recolor_region", "merge_region"):
+        for command_id in ("recolor_region", "merge_region", "merge_into_neighbor"):
             self.commands[command_id].setEnabled(reason is None)
         for button in (self.region_inspector.recolor_button, self.region_inspector.merge_button):
             button.setEnabled(reason is None)
@@ -2371,6 +2374,40 @@ class MainWindow(QMainWindow):
         split.setEnabled(page)
         if not page and split.isChecked():
             split.setChecked(False)
+
+    def _neighbor_to_merge(self, region: int) -> int | None:
+        """The region beside ``region`` it shares the most edge with, free of printed lines (the lowest id of those
+        sharing as much), or None."""
+        model = self.current_page.model
+        beside = region_edits.touching(model.region_id_map, region, model.printed_ink)
+        if not beside:
+            return None
+        return min(beside, key=lambda other: (-beside[other], other))
+
+    def merge_into_neighbor(self) -> None:
+        """Join the region picked to the region beside it that it shares the most edge with: the fix for a region too
+        thin, too small or with no number."""
+        if self._region is None or self.current_page is None or self.current_page.model is None:
+            return
+        into = self._neighbor_to_merge(self._region)
+        if into is None:
+            self._say(translate("main_window", "No region beside it shares an edge free of printed lines."))
+            return
+        self.merge_region(into)
+
+    def _show_region_fix(self) -> None:
+        """Beside the region picked, what the Analysis page found wrong with it, if it measured the page shown."""
+        region, page = self._region, self.current_page
+        measured = self.analysis.measures() if self._analyzed is page and page is not None else None
+        problem = None
+        if region is not None and measured is not None:
+            if region in set(measured.narrow.tolist()):
+                problem = translate("main_window", "Nowhere as wide as the brush.")
+            elif region in set(measured.small.tolist()):
+                problem = translate("main_window", "Smaller than the page's smallest region.")
+            elif region in set(measured.unlabeled.tolist()):
+                problem = translate("main_window", "It has no number.")
+        self.region_inspector.show_fix(problem)
 
     def _show_split_tool(self, on: bool) -> None:
         """The split's line tool on the canvas (the detail brush off while it is), or off."""
@@ -2701,6 +2738,7 @@ class MainWindow(QMainWindow):
         self.region_inspector.show_region(info)
         self._show_region_highlight()
         self._sync_edit_commands()
+        self._show_region_fix()
         if center:
             for view in (self.preview, self.compare_view):
                 if view.has_page():

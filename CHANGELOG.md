@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.27] - 2026-12-01
+
+### Added
+- A region the Analysis page found too thin for the brush, too small, or with no number says so in the region
+  inspector, beside **Merge into Neighbor** (also Edit > Regions): it joins the region to the one beside it that it
+  shares the most edge with, so an issue goes from the list to fixed in two clicks.
+
 ## [2.0.26] - 2026-12-01
 
 ### Added

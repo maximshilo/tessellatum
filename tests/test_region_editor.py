@@ -1,5 +1,6 @@
 """The region edits in the window: Recolor and Merge on the region picked, the list of edits, undo."""
 
+import dataclasses
 import time
 
 import numpy as np
@@ -263,3 +264,53 @@ def test_a_line_is_drawn_by_dragging_and_esc_drops_it(window):
     QTest.keyClick(view, Qt.Key_Escape)
     QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, end)
     assert len(drawn) == 1
+
+
+def test_a_region_the_analysis_flags_is_offered_its_fix(monkeypatch, tmp_path):
+    from tessellatum.gui.actions import ANALYSIS
+
+    monkeypatch.setattr(main_window, "_warm_up_pipeline", lambda: None)
+    rng = np.random.default_rng(5)
+    picture = np.zeros((120, 160, 3), dtype=np.uint8)
+    for _ in range(40):
+        x, y = rng.integers(0, 160), rng.integers(0, 120)
+        picture[max(0, y - 9): y + 9, max(0, x - 14): x + 14] = rng.integers(0, 256, 3)
+    Image.fromarray(picture).save(tmp_path / "patches.png")
+    window = MainWindow()
+    try:
+        window.resize(1400, 860)
+        window.show()
+        window.open_path(tmp_path / "patches.png")
+        window.generate_preview()
+        _settle(window)
+        window.show_activity(ANALYSIS)
+        _settle(window)
+        found = window.analysis.measures()
+        # The pipeline leaves none too small: one said to be, as a page of other settings could have it.
+        region = int(np.flatnonzero(np.bincount(window.current_page.model.region_id_map.ravel()))[-1])
+        window.analysis.show_measures(dataclasses.replace(found, small=np.array([region])))
+        window.select_region(region)
+        inspector = window.region_inspector
+        assert inspector.fix_row.isVisible() and inspector.fix_label.text()
+        assert inspector.fix_button.text() == "Merge into Neighbor"
+        into = window._neighbor_to_merge(region)
+        before = window.current_page.num_regions
+        inspector.fix_button.click()
+        _settle(window)
+        edit, = window.controls.edits()
+        assert edit.kind == MERGE and window.current_page.model.edit_outcomes[0].applied
+        assert window.current_page.num_regions < before
+        # A region with no issue says nothing.
+        window.select_region(_largest(window))
+        assert not window.region_inspector.fix_row.isVisible()
+        del into
+    finally:
+        window.close()
+        window.deleteLater()
+        _app.processEvents()
+        pipeline.clear_cache()
+
+
+def _largest(window):
+    stats = measures.region_stats(window.current_page.model.region_id_map)
+    return int(np.argmax(stats.areas))

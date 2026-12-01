@@ -185,6 +185,8 @@ measures (also **Edit > Regions**):
   have instead.
 - **Merge** joins the region to one beside it, in that region's color. Its menu lists the regions it touches, those
   it shares most edge with first. On line art, two areas its ink parts are never merged.
+- **Merge into Neighbor** (Edit > Regions) merges it at once into the region beside it that it shares the most edge
+  with: the fix the inspector offers for a region the Analysis page found too thin, too small or with no number.
 - **Split** turns on a line tool: drag a line across a region on the canvas to cut it in two along it (Esc drops the
   line being drawn; Space or the middle button still pans; Split again, or the detail brush, turns it off). Each part
   takes the legend color nearest its own part of the picture, so a region that took in two things is told apart;
@@ -216,7 +218,9 @@ the page is open, once a page:
 - **Issues**: the regions behind those measures, largest first: regions nowhere as wide as the brush, smaller than
   the settings keep anywhere, with no number, with a cramped number, a number under the smallest size, or a number on
   a leader line. Choose an issue to highlight all its regions on the canvas; unfold it and choose a region (or move to
-  it with the arrow keys) to pick it, centered, with its measures in the inspector.
+  it with the arrow keys) to pick it, centered, with its measures in the inspector. A region too thin, too small or
+  with no number says so there, beside **Merge into Neighbor**: one click joins it to the region beside it that it
+  shares the most edge with (see [Editing regions](#editing-regions)).
 - **Show on the canvas**: the parts thinner than the brush, the small regions and the numbers on leader lines, each
   drawn over the page in its own color. They are off until asked for, and never reach an export.
 
