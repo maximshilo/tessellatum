@@ -11,6 +11,11 @@ and a page made again with other settings.
 - ``MERGE`` (two points): the region at the first joins the region at the second, in its color, and so do the regions
   of that color it touches. They have to touch, along an edge no printed ink lies on: two areas line art's ink parts
   stay two.
+- ``SPLIT`` (a line of two points or more): the region the line cuts across is cut along it, each part a region of
+  its own in the palette color nearest its own pixels in the picture. If the line cuts across more than one, the one
+  most of the line lies in. Each part has to be one a brush can paint: as large as the page's smallest region, and
+  mostly as wide as its brush, or the split isn't made. A part then joins the regions of its color it touches, but
+  never the other parts of its own split, which the painter asked to have apart.
 
 The edits are made in the order they were made by the painter, each on the page the ones before it left, and each one
 comes back with an outcome (``EditOutcome``): made, or not, and why not -- no region at its point (it falls on a line
@@ -32,15 +37,20 @@ import numpy as np
 
 from tessellatum.core.color import bgr_to_lab, ciede2000
 
-RECOLOR, MERGE = "recolor", "merge"
-KINDS = (RECOLOR, MERGE)
-# How many points each kind holds.
-_POINTS = {RECOLOR: 1, MERGE: 2}
+RECOLOR, MERGE, SPLIT = "recolor", "merge", "split"
+KINDS = (RECOLOR, MERGE, SPLIT)
+# How many points each kind holds, at least and at most.
+_POINTS = {RECOLOR: (1, 1), MERGE: (2, 2), SPLIT: (2, 4096)}
+# A split's part is paintable if a brush, kept inside it, can reach at least this share of it.
+PAINTABLE_SHARE = 0.5
 
 # Why an edit was not made, as ``EditOutcome.reason`` says it.
 NO_REGION = "no region"  # its point falls on printed ink or lettering, in no region
 SAME_REGION = "same region"  # a merge's two points are in one region
 NOT_TOUCHING = "not touching"  # a merge's two regions don't share an edge free of printed ink
+NOT_DIVIDED = "not divided"  # a split's line cuts no region in two
+TOO_SMALL = "too small"  # a split would leave a part smaller than the page's smallest region
+TOO_THIN = "too thin"  # a split would leave a part a brush can't paint
 
 
 @dataclass(frozen=True)
@@ -60,8 +70,10 @@ class RegionEdit:
         if self.kind not in KINDS:
             raise ValueError(f"an edit is {', '.join(KINDS)}, not {self.kind!r}")
         points = tuple((float(x), float(y)) for x, y in self.points)
-        if len(points) != _POINTS[self.kind]:
-            raise ValueError(f"a {self.kind} edit has {_POINTS[self.kind]} point(s)")
+        least, most = _POINTS[self.kind]
+        if not least <= len(points) <= most:
+            raise ValueError(f"a {self.kind} edit has {least} to {most} point(s)" if least != most
+                             else f"a {self.kind} edit has {least} point(s)")
         if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for point in points for v in point):
             raise ValueError("an edit's points lie on the picture, each a share of it from 0 to 1")
         object.__setattr__(self, "points", points)
@@ -118,12 +130,17 @@ def apply_edits(
     printed: np.ndarray | None = None,
     margin_de00: float = 0.0,
     new_color: Callable[[tuple[int, int, int]], tuple[int, int, int]] | None = None,
+    picture_bgr: np.ndarray | None = None,
+    min_area_px: int = 1,
+    min_width_px: float = 1.0,
 ) -> EditedRegions:
     """``edits`` made, in order, on a page's regions: ``region_id_map`` (HxW int, -1 in no region), ``region_color``
     (each region's palette index), ``palette_bgr`` (Kx3 uint8). ``printed`` (HxW bool) is the ink the page prints,
     which no merge crosses. A recolor takes a palette color within ``margin_de00`` (CIEDE2000) of its color, the
     nearest; otherwise its color is added, as ``new_color`` makes it (what the painter's paints mix to, say), or as it
-    is. The arrays given are not changed: the ones returned are new where an edit changed them."""
+    is. A split colors its parts from ``picture_bgr`` (the picture at the page's size; without it, each part keeps the
+    region's color), and keeps each at least ``min_area_px`` and ``min_width_px`` wide (see ``SPLIT``). The arrays given
+    are not changed: the ones returned are new where an edit changed them."""
     ids = region_id_map
     colors = region_color
     palette = palette_bgr
@@ -137,6 +154,17 @@ def apply_edits(
     h, w = ids.shape
     free = None if printed is None else ~np.asarray(printed, dtype=bool)
     for edit in edits:
+        if edit.kind == SPLIT:
+            split = _split(ids, edit.points, min_area_px, min_width_px)
+            if isinstance(split, str):
+                outcomes.append(EditOutcome(False, split))
+                continue
+            region, parts = split
+            colors = _colored_parts(ids, colors, palette, region, parts, picture_bgr)
+            for part in parts:
+                _join_same_color(ids, colors, part, free, apart=set(parts))
+            outcomes.append(EditOutcome(True))
+            continue
         at = [ids[y, x] for x, y in (pixel_at(p, (w, h)) for p in edit.points)]
         if any(r < 0 for r in at):
             outcomes.append(EditOutcome(False, NO_REGION))
@@ -233,14 +261,123 @@ def anchor(ids: np.ndarray, region: int) -> tuple[float, float]:
     return point_of((cols.start + int(x), rows.start + int(y)), (w, h))
 
 
-def _join_same_color(ids: np.ndarray, colors: np.ndarray, region: int, free: np.ndarray | None) -> None:
+def _join_same_color(
+    ids: np.ndarray, colors: np.ndarray, region: int, free: np.ndarray | None, apart: set[int] = frozenset()
+) -> None:
     """``region`` and every region of its color it touches (see ``_touching``) made one, in place, and so on from
-    those, until none of its color touches it."""
+    those, until none of its color touches it; never with those in ``apart``."""
+    if not (ids == region).any():
+        return  # joined into another already
     while True:
-        same = [r for r in _touching(ids, region, free) if colors[r] == colors[region]]
+        same = [r for r in _touching(ids, region, free) if colors[r] == colors[region] and r not in apart]
         if not same:
             return
         for other in same:
             rows, cols = _box(ids, other)
             crop = ids[rows, cols]
             crop[crop == other] = region
+
+
+def split_line(points: Sequence[tuple[float, float]], size: tuple[int, int]) -> np.ndarray:
+    """The pixels of a page ``size`` (width, height) a split's line runs through (HxW bool): from point to point, each
+    step to a pixel beside the last, never only corner to corner, so the line parts what it runs across."""
+    w, h = size
+    line = np.zeros((h, w), dtype=np.uint8)
+    pixels = np.array([pixel_at(point, size) for point in points], dtype=np.int32).reshape(-1, 1, 2)
+    cv2.polylines(line, [pixels], False, 1, 1, cv2.LINE_4)
+    return line.astype(bool)
+
+
+def _split(ids: np.ndarray, points, min_area_px: int, min_width_px: float):
+    """The region ``points``' line cuts across, made two or more regions in ``ids`` (in place): (the region, its
+    parts' ids, the region's own first), or why not (``NOT_DIVIDED``, ``TOO_SMALL``, ``TOO_THIN``), ``ids`` left as
+    it was."""
+    h, w = ids.shape
+    line = split_line(points, (w, h))
+    under = ids[line]
+    under = under[under >= 0]
+    if not under.size:
+        return NOT_DIVIDED
+    values, counts = np.unique(under, return_counts=True)
+    refused = None
+    for region in values[np.argsort(-counts, kind="stable")].tolist():
+        rows, cols = _box(ids, region, 1)
+        mine = ids[rows, cols] == region
+        cut = line[rows, cols] & mine
+        count, pieces = cv2.connectedComponents((mine & ~cut).astype(np.uint8), connectivity=4)
+        if count <= 2:
+            continue  # the line runs into it, or along it, but leaves it whole
+        pieces = _grown_over(pieces, cut)
+        reason = _unpaintable(pieces, count - 1, min_area_px, min_width_px)
+        if reason is not None:
+            refused = refused or reason
+            continue
+        # The largest part keeps the region's id; the others take new ones, after every id there is.
+        areas = np.bincount(pieces[mine], minlength=count)
+        order = [int(i) for i in np.argsort(-areas[1:], kind="stable") + 1]
+        first_new = int(ids.max()) + 1
+        crop = ids[rows, cols]
+        parts = [region]
+        for offset, piece in enumerate(order[1:]):
+            crop[pieces == piece] = first_new + offset
+            parts.append(first_new + offset)
+        return region, parts
+    return refused or NOT_DIVIDED
+
+
+def _grown_over(pieces: np.ndarray, cut: np.ndarray) -> np.ndarray:
+    """``pieces`` (labels, 0 for none) with each pixel of ``cut`` given to a piece beside it, the line's pixels
+    shared out between the parts it runs between."""
+    pieces = pieces.copy()
+    left = cut.copy()
+    while left.any():
+        grown = False
+        for dy, dx in ((-1, 0), (0, -1), (1, 0), (0, 1)):
+            beside = np.zeros_like(pieces)
+            src = pieces[max(0, dy): pieces.shape[0] + min(0, dy), max(0, dx): pieces.shape[1] + min(0, dx)]
+            beside[max(0, -dy): pieces.shape[0] + min(0, -dy), max(0, -dx): pieces.shape[1] + min(0, -dx)] = src
+            take = left & (beside > 0)
+            if take.any():
+                pieces[take] = beside[take]
+                left &= ~take
+                grown = True
+        if not grown:
+            break  # line pixels with no part beside them: a speck of the region the line covers whole
+    return pieces
+
+
+def _unpaintable(pieces: np.ndarray, count: int, min_area_px: int, min_width_px: float) -> str | None:
+    """Why a split into ``pieces`` (1 to ``count``) can't be made, or None if every part can be painted."""
+    radius = min_width_px / 2
+    for piece in range(1, count + 1):
+        mask = pieces == piece
+        area = int(mask.sum())
+        if area < min_area_px:
+            return TOO_SMALL
+        padded = np.pad(mask, 1).astype(np.uint8)
+        distance = cv2.distanceTransform(padded, cv2.DIST_L2, cv2.DIST_MASK_5)
+        fits = distance > radius
+        if not fits.any():
+            return TOO_THIN
+        reach = max(1, round(radius))
+        disk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * reach + 1, 2 * reach + 1))
+        painted = cv2.dilate(fits.astype(np.uint8), disk).astype(bool)[1:-1, 1:-1] & mask
+        if painted.sum() < PAINTABLE_SHARE * area:
+            return TOO_THIN
+    return None
+
+
+def _colored_parts(ids, colors, palette, region: int, parts: list[int], picture_bgr) -> np.ndarray:
+    """``colors`` with a color for each of ``parts`` (new ids added at its end): the palette's nearest each part's
+    own pixels in ``picture_bgr``, or the region's own without it."""
+    colors = np.concatenate([colors, np.full(max(0, max(parts) + 1 - len(colors)), colors[region], dtype=colors.dtype)])
+    if picture_bgr is None or not len(palette):
+        return colors
+    palette_lab = bgr_to_lab(palette)
+    for part in parts:
+        rows, cols = _box(ids, part)
+        mask = ids[rows, cols] == part
+        mean = picture_bgr[rows, cols][mask].reshape(-1, 3).mean(axis=0)
+        lab = bgr_to_lab(np.clip(np.round(mean), 0, 255).astype(np.uint8)[None])
+        colors[part] = int(np.argmin(ciede2000(lab, palette_lab)))
+    return colors

@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.25] - 2026-12-01
+
+### Added
+- Region splits, in the pipeline: a region cut along a line drawn across it, each part in the palette color nearest
+  its own pixels in the picture. A split that would leave a part too small, or too thin for the brush, isn't made,
+  and says so. The tool that draws the line comes next.
+
 ## [2.0.24] - 2026-12-01
 
 ### Added
