@@ -2,14 +2,15 @@
 
 ## Download
 
-Each [release](https://github.com/maximshilo/tessellatum/releases/latest) has the app for Windows, macOS and Linux. No
+Each [release](https://github.com/maximshilo/tessellatum/releases/latest) has the app for Windows and Linux. No
 installer and no Python are needed: unpack it anywhere and run it.
 
 - **Windows** (64-bit): `Tessellatum-<version>-windows-x64.zip`. Unzip it and run `Tessellatum\Tessellatum.exe`.
-- **macOS** (Apple silicon): `Tessellatum-<version>-macos-arm64.zip`. Unzip it and move `Tessellatum.app` into
-  Applications. The app isn't notarized by Apple, so macOS blocks it the first time: open it once, then click
-  **Open Anyway** in System Settings > Privacy & Security. Or, in a terminal, once:
-  `xattr -dr com.apple.quarantine /Applications/Tessellatum.app`.
+- **macOS** (Apple silicon): releases after 2.0.19 have no macOS build, since GitHub's macOS runners were too often
+  unavailable to make one. Run it [from source](#run-from-source), or build `Tessellatum.app` yourself (below). The last
+  download is 2.0.19's `Tessellatum-2.0.19-macos-arm64.zip`: it isn't notarized by Apple, so macOS blocks it the
+  first time: open it once, then click **Open Anyway** in System Settings > Privacy & Security. Or, in a terminal,
+  once: `xattr -dr com.apple.quarantine /Applications/Tessellatum.app`.
 - **Linux** (x86-64, glibc 2.35 or later, such as Ubuntu 22.04 and later): `Tessellatum-<version>-linux-x64.tar.gz`.
   Unpack it with `tar -xzf` and run `Tessellatum/Tessellatum`. It uses the system's OpenGL, xkbcommon and fontconfig
   libraries, which desktops have; if it doesn't start, run it from a terminal to see which is missing.

@@ -90,7 +90,7 @@ keep the work as a project, recovered if the app closes unexpectedly.
   system (WCAG AA contrast, measured on the rendered window), full keyboard and screen-reader access, a
   color-vision simulation of the page, and an interface ready to translate (Qt Linguist catalogs, locale-aware
   numbers, right-to-left layout); undo and redo served from a content-addressed result cache; versioned project
-  files saved atomically and validated on read, with crash recovery; standalone builds for Windows, macOS and Linux, each made,
+  files saved atomically and validated on read, with crash recovery; standalone builds for Windows and Linux, each made,
   self-tested and released by GitHub Actions.
 
 ## How it works
@@ -114,9 +114,8 @@ Download the app for your system from the [latest release](https://github.com/ma
 unpack it anywhere and run it. No installer, no Python needed.
 
 - **Windows:** `Tessellatum-<version>-windows-x64.zip`, then `Tessellatum\Tessellatum.exe`.
-- **macOS** (Apple silicon): `Tessellatum-<version>-macos-arm64.zip`, then `Tessellatum.app`. It isn't notarized, so
-  allow it once in System Settings > Privacy & Security
-  ([details](https://github.com/maximshilo/tessellatum/wiki/Getting-Started)).
+- **macOS:** releases have no macOS build for now. Run it from source (below), or build `Tessellatum.app` with
+  `packaging/build_macos.sh` ([details](https://github.com/maximshilo/tessellatum/wiki/Getting-Started)).
 - **Linux** (x86-64): `Tessellatum-<version>-linux-x64.tar.gz`, then `Tessellatum/Tessellatum`.
 
 **From source** (Python 3.10+), on Windows:

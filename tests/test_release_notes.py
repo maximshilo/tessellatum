@@ -41,8 +41,10 @@ def test_the_notes_of_one_version_are_its_section_unwrapped_then_the_downloads()
     text = release_notes.notes("1.2.0", CHANGELOG)
     assert text.startswith("### Added\n\n- A new setting, described over two lines.\n")
     assert "A fix" not in text
-    for name in ("windows-x64.zip", "macos-arm64.zip", "linux-x64.tar.gz"):
+    for name in ("windows-x64.zip", "linux-x64.tar.gz"):
         assert f"`Tessellatum-1.2.0-{name}`" in text
+    assert "macos-arm64" not in text  # the release workflow builds no macOS app
+    assert "packaging/build_macos.sh" in text
 
 
 def test_the_notes_since_the_last_release_hold_every_version_after_it_newest_first():

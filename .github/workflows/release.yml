@@ -1,6 +1,6 @@
 name: release
 
-# A pushed tag vX.Y.Z builds the standalone app for Windows, macOS and Linux, checks that each build makes and exports
+# A pushed tag vX.Y.Z builds the standalone app for Windows and Linux, checks that each build makes and exports
 # a page (``Tessellatum --self-test``), and publishes them as one GitHub release, whose notes are every version's
 # CHANGELOG.md section since the previous release. Pull requests that touch the packaging only build and check them.
 
@@ -31,7 +31,10 @@ jobs:
           - { name: Windows, os: windows-latest, platform: windows-x64, archive: zip }
           # The oldest supported Ubuntu, so the build runs on any Linux with its glibc (2.35) or later.
           - { name: Linux, os: ubuntu-22.04, platform: linux-x64, archive: tar.gz }
-          - { name: macOS, os: macos-latest, platform: macos-arm64, archive: zip }
+          # macOS is off: GitHub's Apple-silicon runners went unacquired for hours at a time ("not acquired by
+          # Runner"), holding up every release and packaging PR. To turn it back on, uncomment the line below: the
+          # publish job expects one archive from each build, however many there are.
+          # - { name: macOS, os: macos-latest, platform: macos-arm64, archive: zip }
     defaults:
       run:
         shell: bash
@@ -131,9 +134,12 @@ jobs:
   publish:
     name: Publish the release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Runs on pull requests too, to check that every build's archive arrives; only a tag publishes.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read  # to list this run's build jobs
     steps:
       - uses: actions/checkout@v4
         with:
@@ -145,7 +151,23 @@ jobs:
           path: release
           merge-multiple: true
 
+      - name: Check every build's archive is here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # One archive per build job ("<platform> build"), counted from the run itself, so the matrix can change
+          # without this step changing.
+          builds=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"             --jq '[.jobs[] | select(.name | endswith(" build"))] | length')
+          made=$(ls release | wc -l)
+          ls -l release
+          echo "$made archives from $builds builds"
+          [ "$builds" -ge 1 ] && [ "$made" -eq "$builds" ] || {
+            echo "expected one archive per build: $builds builds, $made archives" >&2
+            exit 1
+          }
+
       - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -156,6 +178,4 @@ jobs:
           else
             python3 packaging/release_notes.py "$version" notes.md
           fi
-          ls -l release
-          [ "$(ls release | wc -l)" -eq 3 ] || { echo "expected 3 builds" >&2; exit 1; }
           gh release create "$GITHUB_REF_NAME" release/* --title "Tessellatum $version" --notes-file notes.md --verify-tag
