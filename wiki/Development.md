@@ -2,11 +2,16 @@
 
 ## Workflow
 
-- Work on a feature branch off `main`; never commit to `main` directly.
+- Never commit to `main` directly.
+- A milestone (a planned set of tasks) gets its own branch off `main`. Each task is a feature branch off the
+  milestone's branch, with a pull request back into it, merged when the tests pass. When the milestone is finished
+  and tried by hand, one pull request merges its branch into `main`. A change outside any milestone is a feature
+  branch off `main`.
 - Bump the version in both `pyproject.toml` and `src/tessellatum/__init__.py`, and add an entry to `CHANGELOG.md`.
 - Push the branch and open a pull request. The **tests** workflow runs the suite on Windows, Linux and macOS for every
-  pull request and every push to `main`.
-- Changes to the pipeline (`src/tessellatum/core/`) are benchmarked for speed and quality against `main` before review.
+  pull request, into `main` or a milestone's branch, and every push to `main`.
+- Changes to the pipeline (`src/tessellatum/core/`) are benchmarked for speed and quality against the branch they
+  merge into before review.
 
 ## Tests
 

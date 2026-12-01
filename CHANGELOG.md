@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.20] - 2026-12-01
+
+### Changed
+- Development: each milestone is built on its own branch, its tasks merged into it one by one, and reaches `main` in
+  one merge after it has been tried by hand (the wiki's Development page).
+
 ## [2.0.19] - 2026-11-30
 
 ### Added

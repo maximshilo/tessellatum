@@ -33,16 +33,41 @@ generate scratch/debug files while working, keep them out of the repo
 
 ## Branching & versioning
 
-- Do all work on a feature branch off `main`, never commit directly to `main`.
+- Never commit directly to `main`.
+- **A plan gets its own branch.** Each plan in `plans/` is a milestone, so
+  it reaches `main` whole, once, after the user has tried it:
+  1. When a plan starts, branch the plan branch off `main`, named after the
+     plan (e.g. `brush-levels`), and push it.
+  2. Each task gets a feature branch off the plan branch
+     (`feature/<name>`) and a PR whose base is the plan branch
+     (`gh pr create --base <plan>`). Merge it into the plan branch yourself
+     once CI is green; the user doesn't review these.
+  3. If `main` moves while the plan runs, merge `main` into the plan branch
+     (in a PR like any other change) before the final review.
+  4. When every task is done, tell the user and give them the plan
+     branch's last commit to review and try by hand. Fix what they find on
+     further feature branches into the plan branch.
+  5. Only once they approve it, open one PR from the plan branch into
+     `main` and merge it on green CI.
+- Work outside any plan (a one-off fix or change) branches off `main` and
+  its PR targets `main`, as before.
 - Bump the patch version for every feature/fix, kept in sync in both:
   - `pyproject.toml` (`[project] version`)
   - `src/tessellatum/__init__.py` (`__version__`)
   Use a minor/major bump instead only when the change clearly warrants it.
+  Every feature PR bumps it, also into a plan branch, so a plan's tasks are
+  consecutive versions.
 - Push the branch and open a PR with `gh pr create` rather than merging
-  locally and pushing `main` directly.
+  locally; never push to `main` or a plan branch directly.
 - Add the version's entry to `CHANGELOG.md` in the same PR.
+- Benchmark a pipeline change against its PR's base: the plan branch for a
+  task in a plan, `main` otherwise.
+- CI runs on PRs into any branch. macOS runners are sometimes not acquired
+  ("not acquired by Runner"): that is GitHub's capacity, not a failure of
+  the change; re-run the failed jobs every 30 minutes rather than merging
+  past them.
 - Releasing is a separate step, done when the user asks to ship: after the
-  PR is merged, tag the merge commit `vX.Y.Z` (matching the version) and
+  PR into `main` is merged, tag the merge commit `vX.Y.Z` (matching the version) and
   push the tag. `.github/workflows/release.yml` then builds the app for
   Windows, macOS and Linux, self-tests each build, and publishes them as one
   GitHub release whose notes are every `CHANGELOG.md` section since the
@@ -58,7 +83,8 @@ changes. Update it in the same PR as the change it describes:
   implementation detail (that goes in the wiki). Keep its numbers (tests,
   settings, preview times) and its technique list current.
 - The wiki's source is `wiki/` in this repo. `.github/workflows/wiki.yml`
-  publishes it to the GitHub wiki on every push to `main` that touches it,
+  publishes it to the GitHub wiki on every push to `main` that touches it
+  (a plan's wiki edits go live when the plan is merged into `main`),
   overwriting edits made in GitHub's editor, so edit `wiki/` only. A change
   to behavior, settings, techniques, architecture or the workflow updates
   the matching page (`User-Guide`, `How-It-Works`, `Techniques`,
@@ -88,7 +114,8 @@ py -3 -m venv .venv
 ## Benchmarks
 
 Benchmark any change to the generation pipeline (`src/tessellatum/core/`)
-for speed *and* output quality against `main` before opening the PR:
+for speed *and* output quality against `main` before opening the PR (in a
+plan, against the plan branch: put its name in place of `main` below):
 
 ```
 .venv\Scripts\python benchmarks\bench.py run main WORKTREE
