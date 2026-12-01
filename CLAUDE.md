@@ -62,14 +62,15 @@ generate scratch/debug files while working, keep them out of the repo
 - Add the version's entry to `CHANGELOG.md` in the same PR.
 - Benchmark a pipeline change against its PR's base: the plan branch for a
   task in a plan, `main` otherwise.
-- CI runs on PRs into any branch. macOS runners are sometimes not acquired
+- CI runs on PRs into any branch. macOS runners (tests, layout) are sometimes not acquired
   ("not acquired by Runner"): that is GitHub's capacity, not a failure of
   the change; re-run the failed jobs every 30 minutes rather than merging
   past them.
 - Releasing is a separate step, done when the user asks to ship: after the
   PR into `main` is merged, tag the merge commit `vX.Y.Z` (matching the version) and
   push the tag. `.github/workflows/release.yml` then builds the app for
-  Windows, macOS and Linux, self-tests each build, and publishes them as one
+  Windows and Linux (its macOS build is off: GitHub's runners for it went
+  unacquired too often), self-tests each build, and publishes them as one
   GitHub release whose notes are every `CHANGELOG.md` section since the
   previous release.
 

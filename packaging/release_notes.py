@@ -5,7 +5,7 @@
 
 Used by the release workflow, which passes the previous release's version as ``--since``: the notes then hold every
 version after it up to this one, newest first, each under its own heading, so someone updating from the last release
-reads everything that changed. They end with how to download and run the app on Windows, macOS and Linux.
+reads everything that changed. They end with how to download and run the app on Windows and Linux, and how to run it on macOS.
 
 The notes are written to the file as UTF-8 (or printed, without a file): piped through a Windows shell, a console code
 page would garble characters such as "²" and "–". Exits with an error if the changelog has no section for the version,
@@ -46,7 +46,7 @@ def notes(version: str, text: str, since: str | None = None) -> str:
 
 
 def downloads(version: str) -> str:
-    """How to get and run the app on each platform the release workflow builds it for."""
+    """How to get and run the app on each platform the release workflow builds it for, and on macOS."""
     return "\n".join(
         [
             "## Download",
@@ -55,10 +55,8 @@ def downloads(version: str) -> str:
             "",
             f"- **Windows** (64-bit): `Tessellatum-{version}-windows-x64.zip`. Unzip it and run "
             "`Tessellatum\\Tessellatum.exe`.",
-            f"- **macOS** (Apple silicon): `Tessellatum-{version}-macos-arm64.zip`. Unzip it and move "
-            "`Tessellatum.app` into Applications. The app isn't notarized by Apple, so macOS blocks it the first time: "
-            "open it once, then click **Open Anyway** in System Settings > Privacy & Security (or run "
-            "`xattr -dr com.apple.quarantine /Applications/Tessellatum.app` once).",
+            "- **macOS**: no download in this release. Run it from source, or build `Tessellatum.app` with "
+            "`packaging/build_macos.sh` (see Getting started in the wiki).",
             f"- **Linux** (x86-64, glibc 2.35 or later, such as Ubuntu 22.04 and later): "
             f"`Tessellatum-{version}-linux-x64.tar.gz`. Unpack it with `tar -xzf` and run `Tessellatum/Tessellatum`. "
             "It uses the system's OpenGL, xkbcommon and fontconfig libraries, which desktops have.",

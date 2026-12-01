@@ -1,6 +1,6 @@
 name: release
 
-# A pushed tag vX.Y.Z builds the standalone app for Windows, macOS and Linux, checks that each build makes and exports
+# A pushed tag vX.Y.Z builds the standalone app for Windows and Linux, checks that each build makes and exports
 # a page (``Tessellatum --self-test``), and publishes them as one GitHub release, whose notes are every version's
 # CHANGELOG.md section since the previous release. Pull requests that touch the packaging only build and check them.
 
@@ -31,7 +31,10 @@ jobs:
           - { name: Windows, os: windows-latest, platform: windows-x64, archive: zip }
           # The oldest supported Ubuntu, so the build runs on any Linux with its glibc (2.35) or later.
           - { name: Linux, os: ubuntu-22.04, platform: linux-x64, archive: tar.gz }
-          - { name: macOS, os: macos-latest, platform: macos-arm64, archive: zip }
+          # macOS is off: GitHub's Apple-silicon runners went unacquired for hours at a time ("not acquired by
+          # Runner"), holding up every release and packaging PR. To turn it back on, uncomment the line below and set
+          # the count of builds the publish step expects back to 3.
+          # - { name: macOS, os: macos-latest, platform: macos-arm64, archive: zip }
     defaults:
       run:
         shell: bash
@@ -157,5 +160,5 @@ jobs:
             python3 packaging/release_notes.py "$version" notes.md
           fi
           ls -l release
-          [ "$(ls release | wc -l)" -eq 3 ] || { echo "expected 3 builds" >&2; exit 1; }
+          [ "$(ls release | wc -l)" -eq 2 ] || { echo "expected 2 builds" >&2; exit 1; }
           gh release create "$GITHUB_REF_NAME" release/* --title "Tessellatum $version" --notes-file notes.md --verify-tag

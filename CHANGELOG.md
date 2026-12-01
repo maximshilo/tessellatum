@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.21] - 2026-12-01
+
+### Removed
+- Releases have no macOS build for now: GitHub's Apple-silicon runners went unacquired for hours at a time, holding up
+  every release. On macOS, run Tessellatum from source or build it with `packaging/build_macos.sh`; the last macOS
+  download is 2.0.19's.
+
 ## [2.0.20] - 2026-12-01
 
 ### Changed
