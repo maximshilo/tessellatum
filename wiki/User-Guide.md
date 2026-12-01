@@ -174,6 +174,30 @@ From the keyboard: press Enter on a color to list its regions, largest first. Th
 canvas; Up and Down go through the rest, and Esc goes back to the palette. A pick is kept when the page is made again
 with the same regions (a change to the lines or the numbers), and let go when the regions change.
 
+### Editing regions
+
+Where the page got a region wrong, change it by hand. With a region picked, the inspector has two buttons under its
+measures (also **Edit > Regions**):
+
+- **Recolor** paints the region in another color: one of the legend's, or **Other Color…**, a color of your own,
+  added to the legend. With *Mix colors from my paints* on, a color of your own becomes the mix of your paints nearest
+  it, with its recipe on the legend; with your paints alone, unmixed, the menu offers the paints the legend doesn't
+  have instead.
+- **Merge** joins the region to one beside it, in that region's color. Its menu lists the regions it touches, those
+  it shares most edge with first. On line art, two areas its ink parts are never merged.
+
+Either way, the region also joins the regions of its new color that it touches, so no line is left between two
+areas of one number, and the numbers are placed again. The page is made again at once, the region stays picked, and
+each edit is one step to undo.
+
+The edits are listed under the region, as **Region Edits**, in the order made; picking one picks its region. An edit
+remembers the part of the picture it was made on, not the region's number, so it is made again when the page is:
+with other settings, at print size, in every export and in a project. Where the page made again has no such region
+any more (two regions merged that no longer touch, say), the edit isn't made, the list says why and the app tells
+you; it stays listed, and is made again when a page has the region again. **Remove** (or Delete) takes the edit
+picked away, **Clear All** every one. Like the detail strokes, the edits belong to their picture: opening another
+takes them away, and undo brings them back.
+
 ## Analysis
 
 The Analysis page of the sidebar (View > Analysis, Ctrl+Shift+5, or the chart button at the foot of the activity bar)
@@ -280,7 +304,7 @@ what opens can always be saved in a project and recovered. Ctrl+V in a text fiel
 **File > Save Project** keeps the work as a `.tessellatum` file, to open again later, on this computer or another:
 - the picture itself, its file as it was opened, byte for byte, so the project doesn't need the picture to stay where it
   was;
-- every setting, the paints listed and the export's options;
+- every setting, the paints listed, the detail strokes and the region edits, and the export's options;
 - a small thumbnail.
 
 Pages aren't kept in it. Opening a project makes its page again from the picture and the settings: on the computer

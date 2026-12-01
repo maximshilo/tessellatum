@@ -1217,6 +1217,35 @@ def test_a_new_picture_takes_the_last_one_s_strokes_away(drive, tmp_path):
     assert len(window.controls.strokes()) == 1
 
 
+def test_region_edits_undo_and_a_new_picture_takes_them_away(drive, tmp_path):
+    from tessellatum.core.edits import RECOLOR, RegionEdit
+
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    edit = RegionEdit(RECOLOR, ((0.5, 0.5),), (255, 0, 255))
+    window.controls.add_edit(edit, "Recolor Region")
+    _app.processEvents()
+    assert window.controls.edits() == (edit,) and window.history.undo_text() == "Recolor Region"
+    assert window.controls.get_handling().edits == (edit,)
+    window.undo()
+    _app.processEvents()
+    assert window.controls.edits() == ()
+    window.redo()
+    _app.processEvents()
+    assert window.controls.edits() == (edit,)
+    Image.fromarray(_photo((600, 800))[:, :, ::-1]).save(tmp_path / "other.png")
+    drive.open_path = str(tmp_path / "other.png")
+    window.open_image()
+    _app.processEvents()
+    assert window.controls.edits() == ()
+    window.undo()  # the Open
+    window.undo()  # the edits taken away
+    _app.processEvents()
+    assert window.controls.edits() == (edit,)
+
+
 def test_the_detail_brush_is_off_on_line_art(drive, tmp_path):
     # Four flat fills outlined in black, on white: a drawing, whose regions are the areas its ink encloses.
     drawing = np.full((800, 600, 3), 255, dtype=np.uint8)

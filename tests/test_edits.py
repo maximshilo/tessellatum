@@ -2,19 +2,27 @@ import cv2
 import numpy as np
 import pytest
 
+from tessellatum.app.snapshot import EDITS, EDITS_LABEL, DocumentSettings
 from tessellatum.core import pipeline
 from tessellatum.core.difficulty import params_for_preset
 from tessellatum.core.edits import (
     MERGE,
     NO_REGION,
+    NOT_DIVIDED,
     NOT_TOUCHING,
     RECOLOR,
     SAME_REGION,
+    SPLIT,
+    TOO_SMALL,
+    TOO_THIN,
     EditOutcome,
     RegionEdit,
     apply_edits,
+    anchor,
     pixel_at,
     point_of,
+    split_line,
+    touching,
 )
 from tessellatum.core.measures import sliver_share, unlabeled_regions
 from tessellatum.core.pipeline import Handling, generate
@@ -301,3 +309,149 @@ def test_on_line_art_no_edit_is_made_on_its_lines_nor_a_merge_across_them():
     assert page.analysis.line_art.is_line_art
     assert [o.reason for o in page.model.edit_outcomes] == [NO_REGION, NOT_TOUCHING, None]
     assert (255, 0, 255) in page.palette_rgb
+
+
+def test_edits_are_named_among_the_changes_and_kept_by_the_document():
+    edit = RegionEdit(MERGE, ((0.2, 0.5), (0.8, 0.5)))
+    before = DocumentSettings()
+    after = before.replace(edits=(edit,))
+    assert after.handling().edits == (edit,)
+    assert after.changed_entries(before) == (EDITS,)
+    assert after.changes_from(before) == (EDITS_LABEL,)
+    assert after.change_text(before) == EDITS_LABEL
+    assert after.generation_key() != before.generation_key() and after != before
+    assert hash(after) == hash(before.replace(edits=(RegionEdit(MERGE, ((0.2, 0.5), (0.8, 0.5))),)))
+    with pytest.raises(ValueError):
+        DocumentSettings(edits=[edit])
+
+
+def test_an_edit_reuses_the_regions_kept(scene, monkeypatch):
+    picture, params, page = scene
+    here, _ = _region_and_neighbor(page)
+    size = page.analysis.region_id_map.shape[::-1]
+    generate(picture, params, long_edge=600)
+    calls = []
+    original = pipeline._page_regions
+    monkeypatch.setattr(pipeline, "_page_regions", lambda *a, **k: calls.append(1) or original(*a, **k))
+    _made(picture, params, RegionEdit(RECOLOR, (point_of(here, size),), (255, 0, 255)))
+    assert calls == []
+
+
+def test_the_regions_a_region_touches_and_the_point_it_is_named_by():
+    ids, colors, palette = _three_bands()
+    assert touching(ids, 1) == {0: 10, 2: 10}
+    printed = np.zeros(ids.shape, dtype=bool)
+    printed[:, 19] = True
+    assert touching(ids, 1, printed) == {0: 10}
+    # Its pixel farthest from its edges: the middle of the band, wherever the page is made.
+    x, y = pixel_at(anchor(ids, 1), (30, 10))
+    assert ids[y, x] == 1 and 13 <= x <= 16 and 3 <= y <= 6
+
+
+
+# -- Split -------------------------------------------------------------------------------------------------------------
+
+
+def _two_tone_block():
+    """One region over a 40 x 20 px block whose picture is red on the left half and blue on the right; a palette of
+    red, green and blue."""
+    ids = np.zeros((20, 40), dtype=np.int32)
+    colors = np.array([1], dtype=np.int32)
+    palette = np.array([RED, GREEN, BLUE], dtype=np.uint8)
+    picture = np.zeros((20, 40, 3), dtype=np.uint8)
+    picture[:, :20] = RED
+    picture[:, 20:] = BLUE
+    return ids, colors, palette, picture
+
+
+def _share(x, y, size=(40, 20)):
+    return point_of((x, y), size)
+
+
+def test_a_split_line_runs_pixel_to_pixel_side_by_side():
+    line = split_line([(0.0, 0.0), (1.0, 1.0)], (40, 20))
+    ys, xs = np.nonzero(line)
+    assert line[0, 0] and line[19, 39]
+    # Every pixel of the line has another beside it (not only at a corner), but its ends.
+    beside = sum(1 for y, x in zip(ys, xs) if any(
+        0 <= y + dy < 20 and 0 <= x + dx < 40 and line[y + dy, x + dx] for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0))))
+    assert beside == len(ys)
+
+
+def test_a_split_cuts_a_region_in_two_each_part_colored_from_the_picture():
+    ids, colors, palette, picture = _two_tone_block()
+    split = RegionEdit(SPLIT, (_share(20, -1 + 1), _share(20, 19)))
+    edited = apply_edits([split], ids, colors, palette, picture_bgr=picture, min_area_px=20, min_width_px=4)
+    assert edited.outcomes == (EditOutcome(True),)
+    left, right = edited.region_id_map[10, 5], edited.region_id_map[10, 35]
+    assert left != right
+    assert edited.region_color[left] == 0 and edited.region_color[right] == 2  # red, blue
+    assert set(np.unique(edited.region_id_map).tolist()) == {left, right}
+    # Without the picture, the parts keep the region's color, and stay apart all the same.
+    edited = apply_edits([split], ids, colors, palette, min_area_px=20, min_width_px=4)
+    a, b = edited.region_id_map[10, 5], edited.region_id_map[10, 35]
+    assert a != b and edited.region_color[a] == edited.region_color[b] == 1
+
+
+def test_a_split_that_would_leave_a_sliver_or_a_speck_is_not_made():
+    ids, colors, palette, picture = _two_tone_block()
+    near_edge = RegionEdit(SPLIT, (_share(2, 0), _share(2, 19)))  # a part 2 px wide
+    small = RegionEdit(SPLIT, (_share(0, 3), _share(3, 3), _share(3, 0)))  # a corner of at most 16 px
+    edited = apply_edits([near_edge, small], ids, colors, palette, picture_bgr=picture, min_area_px=20,
+                         min_width_px=4)
+    assert [o.reason for o in edited.outcomes] == [TOO_THIN, TOO_SMALL]
+    np.testing.assert_array_equal(edited.region_id_map, ids)
+
+
+def test_a_line_that_cuts_nothing_across_is_not_a_split():
+    ids, colors, palette, picture = _two_tone_block()
+    into = RegionEdit(SPLIT, (_share(20, 0), _share(20, 10)))  # into the region, not across it
+    edited = apply_edits([into], ids, colors, palette, picture_bgr=picture, min_area_px=20, min_width_px=4)
+    assert edited.outcomes[0].reason == NOT_DIVIDED
+
+
+def test_a_split_cuts_the_region_most_of_its_line_lies_in():
+    ids, colors, palette = _three_bands()  # 30 x 10, bands 10 px wide
+    picture = np.zeros((10, 30, 3), dtype=np.uint8)
+    picture[:, 10:20] = GREEN
+    picture[:5, 10:20] = BLUE  # the green band blue on top
+    across = RegionEdit(SPLIT, (point_of((8, 5), (30, 10)), point_of((21, 5), (30, 10))))
+    edited = apply_edits([across], ids, colors, palette, picture_bgr=picture, min_area_px=10, min_width_px=2)
+    assert edited.outcomes[0].applied
+    top, bottom = edited.region_id_map[1, 15], edited.region_id_map[8, 15]
+    assert top != bottom and edited.region_color[top] == 2 and edited.region_color[bottom] == 1
+    # The bands either side are as they were.
+    assert edited.region_id_map[5, 2] == 0 and edited.region_id_map[5, 27] == 2
+
+
+def test_a_part_joins_a_neighbor_of_its_color_but_never_its_other_part():
+    ids, colors, palette = _three_bands()
+    picture = np.zeros((10, 30, 3), dtype=np.uint8)
+    picture[:, :15] = RED  # the green band's left half looks red, as the red band beside it
+    picture[:, 15:] = GREEN
+    down = RegionEdit(SPLIT, (point_of((15, 0), (30, 10)), point_of((15, 9), (30, 10))))
+    edited = apply_edits([down], ids, colors, palette, picture_bgr=picture, min_area_px=10, min_width_px=2)
+    regions = edited.region_id_map
+    assert regions[5, 12] == regions[5, 3]  # the red half joined the red band
+    assert regions[5, 17] != regions[5, 12] and edited.region_color[regions[5, 17]] == 1
+
+
+def test_a_split_on_a_page_gives_two_paintable_regions_and_is_made_again(scene):
+    picture, params, page = scene
+    ids = page.analysis.region_id_map
+    areas = np.bincount(ids[ids >= 0])
+    region = int(np.argmax(areas))
+    ys, xs = np.nonzero(ids == region)
+    # A vertical line through the region's middle, from its top to its bottom.
+    x = int(np.median(xs))
+    column = ys[xs == x]
+    size = ids.shape[::-1]
+    line = (point_of((x, int(column.min()) - 2), size), point_of((x, int(column.max()) + 2), size))
+    edited = _made(picture, params, RegionEdit(SPLIT, line))
+    assert edited.model.edit_outcomes[0].applied, edited.model.edit_outcomes
+    assert edited.num_regions > page.num_regions
+    width = page.analysis.min_paintable_width_px
+    assert sliver_share(edited.analysis.region_id_map, width) <= sliver_share(ids, width) + 0.002
+    # At print size, the same line cuts the same region.
+    big = _made(picture, params, RegionEdit(SPLIT, line), long_edge=1800)
+    assert big.model.edit_outcomes[0].applied

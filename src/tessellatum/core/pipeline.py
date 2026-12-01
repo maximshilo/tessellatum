@@ -256,8 +256,8 @@ class Handling:
     stroke puts back what they give. Where strokes give more detail than those and than the rest, the regions' edges
     are smoothed less with each step (see ``_detail_levels``).
 
-    ``edits``, the painter's own changes to the regions made (see ``edits``): recolors and merges, made in order on
-    every picture once its regions are, each where it still finds what it names.
+    ``edits``, the painter's own changes to the regions made (see ``edits``): recolors, merges and splits, made in
+    order on every picture once its regions are, each where it still finds what it names.
 
     And how finely: a page is made with ``brush_px`` pixels across its brush on paper (see ``working_long_edge``).
 
@@ -1147,7 +1147,8 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered)
 
 
-def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_color, palette_bgr, printed_ink):
+def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_color, palette_bgr, printed_ink,
+            resized: np.ndarray, min_area_px: int, min_width_px: float):
     """The regions after ``handling.edits`` (see ``edits.apply_edits``), and each color they added's recipe as the
     legend writes it (None for a paint), with mixing on. A color added is what the paints mix to nearest it, with mixing
     on: a color the painter can make."""
@@ -1162,7 +1163,8 @@ def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_
             return recipe.rgb
 
     edited = apply_edits(
-        handling.edits, region_id_map, region_color, palette_bgr, printed_ink, params.palette_margin_de00, new_color
+        handling.edits, region_id_map, region_color, palette_bgr, printed_ink, params.palette_margin_de00, new_color,
+        resized, min_area_px, min_width_px,
     )
     added_mixes = []
     if recipes:
@@ -1278,7 +1280,8 @@ def _make_page(
     if handling.edits:
         check_cancelled()
         stages.start("edits")
-        edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink)
+        edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink,
+                                      resized, min_area_px, min_width_px)
         region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
         edit_outcomes = edited.outcomes
         if palette_mixes:
