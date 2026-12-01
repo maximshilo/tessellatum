@@ -15,7 +15,17 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
 
 from tessellatum.core.color_names import hex_code
-from tessellatum.core.edits import MERGE, NO_REGION, NOT_TOUCHING, RECOLOR, SAME_REGION
+from tessellatum.core.edits import (
+    MERGE,
+    NO_REGION,
+    NOT_DIVIDED,
+    NOT_TOUCHING,
+    RECOLOR,
+    SAME_REGION,
+    SPLIT,
+    TOO_SMALL,
+    TOO_THIN,
+)
 from tessellatum.gui.i18n import translate
 from tessellatum.gui.palette_inspector import swatch
 
@@ -28,6 +38,9 @@ def reason_text(reason: str | None) -> str:
         NO_REGION: translate("region_edits", "there's no region there now (a printed line or lettering)"),
         SAME_REGION: translate("region_edits", "the two are one region now"),
         NOT_TOUCHING: translate("region_edits", "the two regions don't touch now"),
+        NOT_DIVIDED: translate("region_edits", "the line doesn't cut across a region"),
+        TOO_SMALL: translate("region_edits", "a part would be smaller than the page's smallest region"),
+        TOO_THIN: translate("region_edits", "a part would be too thin for the brush"),
     }.get(reason, translate("region_edits", "it can't be made on this page"))
 
 
@@ -47,6 +60,8 @@ class EditRow:
             what = translate("region_edits", "Recolor to {0}").format(hex_code(self.rgb))
         elif self.kind == MERGE:
             what = translate("region_edits", "Merge into the region beside it")
+        elif self.kind == SPLIT:
+            what = translate("region_edits", "Split along a line")
         else:
             what = translate("region_edits", "Edit")
         if self.applied and self.color_number is not None:

@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.26] - 2026-12-01
+
+### Added
+- **Split** (the region inspector, or Edit > Regions > Split Region): drag a line across a region on the canvas to
+  cut it in two, each part in the legend color nearest its own part of the picture. Esc drops the line being drawn;
+  the detail brush and the split take turns with the left button. A split not made says why in Region Edits.
+
 ## [2.0.25] - 2026-12-01
 
 ### Added

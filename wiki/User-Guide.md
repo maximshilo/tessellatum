@@ -176,7 +176,7 @@ with the same regions (a change to the lines or the numbers), and let go when th
 
 ### Editing regions
 
-Where the page got a region wrong, change it by hand. With a region picked, the inspector has two buttons under its
+Where the page got a region wrong, change it by hand. With a region picked, the inspector has three buttons under its
 measures (also **Edit > Regions**):
 
 - **Recolor** paints the region in another color: one of the legend's, or **Other Color…**, a color of your own,
@@ -185,8 +185,13 @@ measures (also **Edit > Regions**):
   have instead.
 - **Merge** joins the region to one beside it, in that region's color. Its menu lists the regions it touches, those
   it shares most edge with first. On line art, two areas its ink parts are never merged.
+- **Split** turns on a line tool: drag a line across a region on the canvas to cut it in two along it (Esc drops the
+  line being drawn; Space or the middle button still pans; Split again, or the detail brush, turns it off). Each part
+  takes the legend color nearest its own part of the picture, so a region that took in two things is told apart;
+  recolor a part if it should be otherwise. A split that would leave a part smaller than the page's smallest region,
+  or too thin for the brush, isn't made, and the list says why. Drawing the line needs a mouse, pen or touch.
 
-Either way, the region also joins the regions of its new color that it touches, so no line is left between two
+A recolored or merged region also joins the regions of its new color that it touches, so no line is left between two
 areas of one number, and the numbers are placed again. The page is made again at once, the region stays picked, and
 each edit is one step to undo.
 
