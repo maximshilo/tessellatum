@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QIcon, QKeySequence, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QScrollArea,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -50,6 +52,7 @@ SORTS = (NUMBER, COVERAGE, LIGHTNESS, HUE, NAME)
 LIST, GRID = "list", "grid"
 GRAY_CHROMA = 6.0  # a color less colorful than this (CIELAB chroma) has no hue to sort by: the grays go first
 INDEX_ROLE = Qt.UserRole + 1  # an item's palette index: its number less one
+SECTION_MIN_LINES = 4  # the least the sections under the color picked are shown in a short window, in lines of text
 
 
 @dataclass(frozen=True)
@@ -158,6 +161,33 @@ def swatch(color: QColor, size: int, outline: QColor | None = None) -> QIcon:
         painter.drawRect(0, 0, size - 1, size - 1)
         painter.end()
     return QIcon(pixmap)
+
+
+class _SectionScroll(QScrollArea):
+    """The sections under the color picked (``add_section``): as tall as they need where the column has room, scrolled
+    where it hasn't, so that they never make the window taller than the screen; as wide as they need beside the
+    scroll bar, so that nothing in them is cut at the side."""
+
+    def __init__(self, body: QWidget):
+        super().__init__()
+        self.setObjectName("inspectorSections")
+        self.setFocusPolicy(Qt.NoFocus)  # it scrolls to the controls in it as they take the focus
+        self.setWidget(body)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+    def _bar(self) -> int:
+        return self.verticalScrollBar().sizeHint().width()
+
+    def sizeHint(self) -> QSize:
+        inner = self.widget().sizeHint()
+        return QSize(inner.width() + self._bar(), inner.height())
+
+    def minimumSizeHint(self) -> QSize:
+        inner = self.widget().minimumSizeHint()
+        return QSize(inner.width() + self._bar(),
+                     min(inner.height(), SECTION_MIN_LINES * self.fontMetrics().lineSpacing()))
 
 
 class PaletteInspector(QWidget):
@@ -280,7 +310,13 @@ class PaletteInspector(QWidget):
         layout.addWidget(self.tools)
         layout.addWidget(self.list, 1)
         layout.addWidget(self.detail)
-        self._sections = layout.count()
+        self._sections_body = QWidget()
+        self._sections_body.setObjectName("inspectorSectionsBody")
+        sections = QVBoxLayout(self._sections_body)
+        sections.setContentsMargins(0, 0, 0, 0)
+        sections.setSpacing(0)
+        self.sections = _SectionScroll(self._sections_body)
+        layout.addWidget(self.sections)
         layout.addStretch(0)  # takes the room while the list is hidden, so the title stays at the top
         self.search.textChanged.connect(self._filter)
         self.sort_combo.currentTextChanged.connect(lambda _text: self._fill())
@@ -313,9 +349,8 @@ class PaletteInspector(QWidget):
         self.tools.setVisible(True)
 
     def add_section(self, widget: QWidget) -> None:
-        """Show ``widget`` under the color picked (the region inspector)."""
-        self.layout().insertWidget(self._sections, widget)
-        self._sections += 1
+        """Show ``widget`` under the color picked (the region inspector), in the sections' scroll area."""
+        self._sections_body.layout().addWidget(widget)
 
     def set_coverage(self, coverage: ColorCoverage | None, px_per_mm: float | None) -> None:
         """How much of the page each color paints, measured: its texts fill in, and Coverage sorts by it."""

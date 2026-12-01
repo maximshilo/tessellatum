@@ -20,7 +20,6 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -151,11 +150,12 @@ class RegionInspector(QWidget):
         self.fix_button = QToolButton()  # the window gives it its command
         self.fix_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.fix_button.setFocusPolicy(Qt.StrongFocus)
-        self.fix_row = QWidget()
-        fix = QHBoxLayout(self.fix_row)
+        self.fix_row = QWidget()  # the problem's words, its fix under them: a longer language keeps the button whole
+        fix = QVBoxLayout(self.fix_row)
         fix.setContentsMargins(0, 0, 0, 2)
-        fix.addWidget(self.fix_label, 1)
-        fix.addWidget(self.fix_button)
+        fix.setSpacing(2)
+        fix.addWidget(self.fix_label)
+        fix.addWidget(self.fix_button, 0, Qt.AlignLeft)
         self.fix_row.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)

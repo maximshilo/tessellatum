@@ -9,6 +9,8 @@ Run from the repository root on a desktop session (Qt's offscreen platform has n
 For each interface scale (``QT_SCALE_FACTOR``, as Preferences > Interface scale sets it), a process of its own opens
 the window off screen, makes the lion's page, and at each window size (in logical pixels at that scale) grabs:
 - the window on each of the sidebar's pages, in the light and the dark theme;
+- the window with a region picked, its inspector's edit buttons and a fix shown, and the list of region edits (one
+  recolor, made before the sizes);
 - the export dialog and the Preferences' pages.
 In each, a label or button narrower than the least its text needs (its ``minimumSizeHint``), or cut at the side by
 the panel it is in, is reported: its text is cut. A window size smaller than the window's own minimum there is
@@ -91,6 +93,28 @@ def child(args: argparse.Namespace) -> int:
         if time.monotonic() > deadline:
             raise TimeoutError("the preview didn't finish")
         time.sleep(0.01)
+    # One region edit, so that the list of edits shows: the largest region recolored to another legend color.
+    import numpy as np
+
+    from tessellatum.core.edits import point_of
+
+    def largest_region() -> int:
+        return int(np.argmax(np.bincount(window.current_page.model.region_id_map.ravel())))
+
+    model = window.current_page.model
+    region = largest_region()
+    ys, xs = np.nonzero(model.region_id_map == region)
+    point = point_of((int(xs[len(xs) // 2]), int(ys[len(ys) // 2])), model.region_id_map.shape[::-1])
+    other = (int(model.region_color[region]) + 1) % len(model.palette_bgr)
+    window.select_region(region)
+    window.recolor_region(tuple(int(c) for c in model.palette_bgr[other][::-1]))
+    deadline = time.monotonic() + 300
+    while not window.jobs.is_idle():
+        app.processEvents()
+        if time.monotonic() > deadline:
+            raise TimeoutError("the edited page didn't finish")
+        time.sleep(0.01)
+    window.select_region(None)  # picked again in each cell, after the window's minimum is measured
     scale = f"{args.one:g}"
     cells = []
     for size in args.sizes:
@@ -110,6 +134,17 @@ def child(args: argparse.Namespace) -> int:
                 window.grab().save(str(args.out / name))
                 shots.append(name)
                 cut += [{**c, "where": category} for c in _cut(window)]
+            # A region picked: its edit buttons, the longest fix the inspector says, and the list of edits.
+            window.show_activity(settings.CATEGORIES[0])
+            window.select_region(window._region_at_point(point))
+            window.region_inspector.show_fix(i18n.translate("main_window", "Smaller than the page's smallest "
+                                                                          "region."))
+            _settle(app, 10)
+            name = f"window_{scale}x_{size}_{mode}_region.png"
+            window.grab().save(str(args.out / name))
+            shots.append(name)
+            cut += [{**c, "where": "region picked"} for c in _cut(window)]
+            window.select_region(None)
             window.commands["export"].trigger()
             _settle(app, 10)
             name = f"export_{scale}x_{size}_{mode}.png"
@@ -139,6 +174,7 @@ def child(args: argparse.Namespace) -> int:
                            app.primaryScreen().devicePixelRatio()],
             })
     (args.out / f"layout_{scale}.json").write_text(json.dumps(cells, indent=1, ensure_ascii=False), encoding="utf-8")
+    window._ask_unsaved = lambda _name: main_window.DISCARD_CHANGES  # the edit made here isn't the user's to save
     window.close()
     return 0
 

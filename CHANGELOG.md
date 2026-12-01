@@ -11,6 +11,10 @@ Each release's notes on GitHub are its section below.
   inspector, beside **Merge into Neighbor** (also Edit > Regions): it joins the region to the one beside it that it
   shares the most edge with, so an issue goes from the list to fixed in two clicks.
 
+### Changed
+- The region inspector and Region Edits scroll under the color list where the window is short, rather than making
+  the window taller than the screen; the layout check draws the window with a region picked and an edit made.
+
 ## [2.0.26] - 2026-12-01
 
 ### Added
