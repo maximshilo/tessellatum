@@ -214,3 +214,52 @@ def test_the_commands_open_the_menus_from_the_keyboard(window):
     menu.aboutToShow.connect(lambda: QTimer.singleShot(0, menu.close))
     window.commands["merge_region"].trigger()
     assert shown
+
+
+def test_the_split_tool_cuts_a_region_along_the_line_drawn(window):
+    from tessellatum.core.edits import SPLIT
+
+    split = window.commands["split_region"]
+    assert split.isEnabled() and not split.isChecked()
+    split.setChecked(True)
+    assert window.preview.line_tool() and window.brush_kind() is None
+    region = _region_of(window, COLORS[0])
+    ids = window.current_page.model.region_id_map
+    ys, xs = np.nonzero(ids == region)
+    x = int(np.median(xs))
+    size = ids.shape[::-1]
+    before = window.current_page.num_regions
+    window.preview.line_drawn.emit([point_of((x, 0), size), point_of((x, int(ys.max()) + 3), size)])
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == SPLIT and window.history.undo_text() == "Split Region"
+    assert window.current_page.model.edit_outcomes[0].applied
+    assert window.current_page.num_regions == before + 1
+    assert window.region_edits.list.item(0).text() == "1. Split along a line"
+    # A line that cuts nothing across is listed, with why.
+    window.preview.line_drawn.emit([point_of((x, int(ys.min()) + 2), size), point_of((x, int(ys.min()) + 6), size)])
+    _settle(window)
+    assert "Not made: the line doesn't cut across a region" in window.region_edits.list.item(1).text()
+    # The brush turns the line tool off, and the line tool the brush.
+    window.brush_on()
+    assert not split.isChecked() and not window.preview.line_tool()
+    split.setChecked(True)
+    assert window.brush_kind() is None
+
+
+def test_a_line_is_drawn_by_dragging_and_esc_drops_it(window):
+    view = window.preview
+    window.commands["split_region"].setChecked(True)
+    drawn = []
+    view.line_drawn.connect(drawn.append)
+    viewport = view.viewport()
+    start, end = viewport.rect().center() - viewport.rect().center() / 4, viewport.rect().center()
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(viewport, end)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, end)
+    assert len(drawn) == 1 and len(drawn[0]) >= 2
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(viewport, end)
+    QTest.keyClick(view, Qt.Key_Escape)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, end)
+    assert len(drawn) == 1

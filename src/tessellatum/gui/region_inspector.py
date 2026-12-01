@@ -9,7 +9,8 @@
   and Down go through them, each centered on the canvas; Esc goes back to the palette.
 - **Recolor** and **Merge** edit the region picked (see ``core.edits``): Recolor's menu holds the legend's colors and
   another of the painter's choosing, Merge's the regions beside it, those it shares most edge with first. The window
-  fills the menus as they open (``recolor_menu``, ``merge_menu``).
+  fills the menus as they open (``recolor_menu``, ``merge_menu``). **Split** turns on the line tool, to draw a line
+  across a region on the canvas.
 """
 
 from __future__ import annotations
@@ -134,11 +135,15 @@ class RegionInspector(QWidget):
             button.setPopupMode(QToolButton.InstantPopup)
             button.setToolButtonStyle(Qt.ToolButtonTextOnly)
             button.setFocusPolicy(Qt.StrongFocus)
+        self.split_button = QToolButton()  # the window gives it its command (``set_split_command``)
+        self.split_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.split_button.setFocusPolicy(Qt.StrongFocus)
         self.actions_row = QWidget()
         row = QHBoxLayout(self.actions_row)
         row.setContentsMargins(0, 2, 0, 2)
         row.addWidget(self.recolor_button)
         row.addWidget(self.merge_button)
+        row.addWidget(self.split_button)
         row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)

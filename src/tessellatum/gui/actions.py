@@ -97,6 +97,9 @@ COMMANDS = (
             "legend's, or a color of your own", submenu=REGIONS_MENU),
     Command("merge_region", "&Merge Region…", EDIT, "Join the region picked to a region beside it, in that region's "
             "color", submenu=REGIONS_MENU),
+    Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
+            "it needs a mouse, pen or touch); Space or the middle button still pans", checkable=True,
+            submenu=REGIONS_MENU),
     Command("clear_edits", "&Clear Region Edits", EDIT, "Take away every edit of the regions", submenu=REGIONS_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),

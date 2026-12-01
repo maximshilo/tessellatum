@@ -99,7 +99,7 @@ from tessellatum.gui.paints_dialog import pick_color
 from tessellatum.gui.palette_inspector import swatch
 from tessellatum.core import edits as region_edits
 from tessellatum.core.color_names import hex_code
-from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit
+from tessellatum.core.edits import MERGE, RECOLOR, SPLIT, RegionEdit
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
 from tessellatum.gui.i18n import term, translate
 
@@ -224,6 +224,7 @@ DIAGNOSTIC_ALPHA = 150  # the analysis's overlays over the page
 HIGHLIGHT_ALPHA = 90  # the highlight's tint over the regions of the color picked
 ISOLATE_ALPHA = 190  # how far the other regions are dimmed toward white, with Isolate
 MERGE_MENU_REGIONS = 12  # the most regions Merge's menu lists, those sharing most edge
+SPLIT_LINE_POINTS = 512  # the most points a split's line keeps
 REGION_ALPHA = 160  # the tint over the region picked, under its outline: darker than its color's other regions
 
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
@@ -632,6 +633,15 @@ class MainWindow(QMainWindow):
             lambda: self._open_region_menu(self.region_inspector.recolor_button))
         commands["merge_region"].triggered.connect(lambda: self._open_region_menu(self.region_inspector.merge_button))
         commands["clear_edits"].triggered.connect(self.clear_edits)
+        self.region_inspector.split_button.setDefaultAction(commands["split_region"])
+        commands["split_region"].toggled.connect(self._show_split_tool)
+        for command_id in BRUSH_ACTIONS.values():
+            # The brush and the split's line take the left button: one at a time.
+            commands[command_id].toggled.connect(
+                lambda on: on and self.commands["split_region"].isChecked()
+                and self.commands["split_region"].setChecked(False))
+        for view in (self.preview, self.compare_view):
+            view.line_drawn.connect(self.split_along)
         commands["detail_areas"].toggled.connect(lambda _shown: self._show_detail_areas())
         for view in (self.preview, self.compare_view):
             view.level_text = self.detail_level_text
@@ -2356,6 +2366,33 @@ class MainWindow(QMainWindow):
         for button in (self.region_inspector.recolor_button, self.region_inspector.merge_button):
             button.setEnabled(reason is None)
         self.commands["clear_edits"].setEnabled(bool(self.controls.edits()))
+        page = self.current_page is not None and self.current_page.model is not None
+        split = self.commands["split_region"]
+        split.setEnabled(page)
+        if not page and split.isChecked():
+            split.setChecked(False)
+
+    def _show_split_tool(self, on: bool) -> None:
+        """The split's line tool on the canvas (the detail brush off while it is), or off."""
+        if on:
+            self.brush_off()
+            self._say(translate("main_window", "Draw a line across a region to split it; Space or the middle button "
+                                               "pans."))
+        for view in (self.preview, self.compare_view):
+            view.set_line_tool(on)
+
+    def split_along(self, points) -> None:
+        """A line drawn with the split tool, its points as shares of the page: the region it cuts across split along
+        it, an edit to undo, and the page made again."""
+        points = tuple(points)
+        if len(points) > SPLIT_LINE_POINTS:  # a long, slow drag: its shape kept, its points thinned
+            step = len(points) / (SPLIT_LINE_POINTS - 1)
+            points = tuple(points[round(i * step)] for i in range(SPLIT_LINE_POINTS - 1)) + (points[-1],)
+        try:
+            edit = RegionEdit(SPLIT, points)
+        except ValueError:
+            return
+        self._add_edit(edit, None, translate("main_window", "Split Region"))
 
     def _open_region_menu(self, button) -> None:
         if button.isEnabled() and button.isVisible():
@@ -2475,7 +2512,9 @@ class MainWindow(QMainWindow):
         """A row of the edits picked: its region picked on the canvas, centered."""
         edits = self.controls.edits()
         if 0 <= index < len(edits):
-            region = self._region_at_point(edits[index].points[-1])
+            points = edits[index].points
+            # A split's line runs off its region at both ends: its middle is in it.
+            region = self._region_at_point(points[len(points) // 2] if edits[index].kind == SPLIT else points[-1])
             if region is not None:
                 self.select_region(region, center=True)
 
@@ -2490,7 +2529,7 @@ class MainWindow(QMainWindow):
         for index, edit in enumerate(edits):
             outcome = model.edit_outcomes[index] if made and index < len(model.edit_outcomes) else None
             number, name = None, ""
-            if outcome is not None and outcome.applied:
+            if outcome is not None and outcome.applied and edit.kind != SPLIT:
                 region = self._region_at_point(edit.points[-1])
                 if region is not None:
                     color = int(model.region_color[region])

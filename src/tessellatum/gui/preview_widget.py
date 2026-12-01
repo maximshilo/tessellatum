@@ -189,6 +189,8 @@ class PreviewWidget(QGraphicsView):
     # its points as (x, y) shares of the page's width and height.
     stroke_painted = Signal(str, float, object)
     brush_step = Signal(int)  # [ or ] on the canvas with the brush on: -1 for a smaller brush, 1 for a larger
+    # A line drawn with the line tool on (``set_line_tool``): its points as shares of the page's width and height.
+    line_drawn = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -277,6 +279,20 @@ class PreviewWidget(QGraphicsView):
         ring.setCosmetic(True)
         self._brush_ring.setPen(ring)
         self._brush_ring.hide()
+        # The line tool (a split's line): on or off; the line being drawn, in the page's pixels; how it shows.
+        self._line_tool = False
+        self._line: list[QPointF] | None = None
+        self._line_item = QGraphicsPathItem(self.layers[INTERACTION])
+        line_pen = QPen(QColor(255, 255, 255), 2, Qt.DashLine, Qt.RoundCap, Qt.RoundJoin)
+        line_pen.setCosmetic(True)
+        self._line_item.setPen(line_pen)
+        self._line_shadow = QGraphicsPathItem(self.layers[INTERACTION])
+        shadow_pen = QPen(QColor(0, 0, 0, 200), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        shadow_pen.setCosmetic(True)
+        self._line_shadow.setPen(shadow_pen)
+        self._line_shadow.setZValue(-1)
+        self._line_item.hide()
+        self._line_shadow.hide()
         # With the brush on, the pointer resting a moment shows what the detail is under it: ``level_text`` says it,
         # given the point as shares of the page's width and height (the window sets it; None says nothing).
         self.level_text = None
@@ -328,6 +344,35 @@ class PreviewWidget(QGraphicsView):
             self._brush_ring.hide()
         self._show_ring()
         self._show_cursor()
+
+    def set_line_tool(self, on: bool) -> None:
+        """Draw lines with the left button (``line_drawn``), or, off, pan with it again."""
+        if on != self._line_tool:
+            self._line_tool = on
+            self._end_line(emit=False)
+            self._show_cursor()
+
+    def line_tool(self) -> bool:
+        return self._line_tool
+
+    def _show_line(self) -> None:
+        path = QPainterPath(self._line[0])
+        for point in self._line[1:]:
+            path.lineTo(point)
+        for item in (self._line_shadow, self._line_item):
+            item.setPath(path)
+            item.show()
+
+    def _end_line(self, emit: bool = True) -> None:
+        """The line drawn ends: handed over (``line_drawn``) if ``emit`` and it goes anywhere, and no longer shown."""
+        points, self._line = self._line, None
+        self._line_item.hide()
+        self._line_shadow.hide()
+        if not (emit and points and self._page_size and self._line_tool) or len(points) < 2:
+            return
+        w, h = self._page_size
+        shares = [(min(max(p.x() / w, 0.0), 1.0), min(max(p.y() / h, 0.0), 1.0)) for p in points]
+        self.line_drawn.emit(shares)
 
     def brush(self) -> tuple[str | None, float]:
         """The detail brush's kind (None while it is off) and its radius as a share of the page's long edge."""
@@ -388,6 +433,7 @@ class PreviewWidget(QGraphicsView):
     def clear_page(self) -> None:
         """Show no page, as at the start: the picture was closed."""
         self._end_stroke(emit=False)
+        self._end_line(emit=False)
         self._brush_ring.hide()
         for item in (self._page_item, self._legend_item):
             item.setPixmap(QPixmap())
@@ -776,7 +822,17 @@ class PreviewWidget(QGraphicsView):
             return True
         return super().viewportEvent(event)
 
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.ShortcutOverride and self._line is not None and event.key() == Qt.Key_Escape:
+            event.accept()  # Esc drops the line being drawn, before the window's Cancel can take it
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._line is not None and event.key() == Qt.Key_Escape:
+            self._end_line(emit=False)  # the line being drawn dropped
+            event.accept()
+            return
         if self._brush is not None and event.key() in (Qt.Key_BracketLeft, Qt.Key_BracketRight):
             self.brush_step.emit(-1 if event.key() == Qt.Key_BracketLeft else 1)
             event.accept()
@@ -823,6 +879,10 @@ class PreviewWidget(QGraphicsView):
             self._show_cursor()
             event.accept()
             return
+        if event.button() == Qt.LeftButton and self._line_tool and self._page_size is not None:
+            self._line = [self.page_point(event.position())]
+            event.accept()
+            return
         if event.button() == Qt.LeftButton and self._brush is not None and self._page_size is not None:
             self._rest_timer.stop()
             QToolTip.hideText()
@@ -847,6 +907,13 @@ class PreviewWidget(QGraphicsView):
             self._resting = event.position()
             if self._stroke is None:
                 self._rest_timer.start()
+        if self._line is not None:
+            point = self.page_point(event.position())
+            if QLineF(point, self._line[-1]).length() >= 1.0:
+                self._line.append(point)
+                self._show_line()
+            event.accept()
+            return
         if self._stroke is not None:
             point = self.page_point(event.position())
             if QLineF(point, self._stroke[-1]).length() >= max(1.0, self._brush_px() / 8):
@@ -879,6 +946,13 @@ class PreviewWidget(QGraphicsView):
             self._show_cursor()
             event.accept()
             return
+        if self._line is not None and event.button() == Qt.LeftButton:
+            point = self.page_point(event.position())
+            if point != self._line[-1]:
+                self._line.append(point)
+            self._end_line()
+            event.accept()
+            return
         if self._stroke is not None and event.button() == Qt.LeftButton:
             point = self.page_point(event.position())
             if point != self._stroke[-1]:
@@ -903,7 +977,7 @@ class PreviewWidget(QGraphicsView):
             self.viewport().setCursor(QCursor(Qt.OpenHandCursor))
         elif self._near or self._dividing:
             self.viewport().setCursor(QCursor(Qt.SplitVCursor if self._split_horizontal else Qt.SplitHCursor))
-        elif self._brush is not None:
+        elif self._brush is not None or self._line_tool:
             self.viewport().setCursor(QCursor(Qt.CrossCursor))
         else:
             self.viewport().unsetCursor()
