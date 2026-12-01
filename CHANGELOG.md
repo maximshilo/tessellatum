@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.24] - 2026-12-01
+
+### Added
+- Region editing: with a region picked, **Recolor** paints it in another legend color or a color of your own, and
+  **Merge** joins it to a region beside it (also Edit > Regions). The page is made again at once, the region stays
+  picked, and each edit is one step to undo. **Region Edits**, under the region, lists them: what each did, and why
+  one wasn't made on the page shown, with Remove and Clear All.
+
 ## [2.0.23] - 2026-12-01
 
 ### Added

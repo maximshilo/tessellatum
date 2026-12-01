@@ -1,0 +1,216 @@
+"""The region edits in the window: Recolor and Merge on the region picked, the list of edits, undo."""
+
+import time
+
+import numpy as np
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PIL import Image  # noqa: E402
+from PySide6.QtCore import Qt, QTimer  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from tessellatum.core import measures, pipeline  # noqa: E402
+from tessellatum.core.edits import MERGE, NOT_TOUCHING, RECOLOR, RegionEdit, point_of  # noqa: E402
+from tessellatum.gui import main_window  # noqa: E402
+from tessellatum.gui.main_window import MainWindow  # noqa: E402
+
+_app = QApplication.instance() or QApplication([])
+
+COLORS = [(230, 60, 50), (40, 90, 200), (250, 220, 60), (30, 160, 70), (240, 240, 240), (90, 40, 120)]
+
+
+def _picture_file(path, size=(180, 120)):
+    """Six flat blocks of color, two rows of three: large regions, each touching its neighbors."""
+    picture = np.zeros((size[1], size[0], 3), dtype=np.uint8)
+    for index, color in enumerate(COLORS):
+        x, y = (index % 3) * size[0] // 3, (index // 3) * size[1] // 2
+        picture[y: y + size[1] // 2, x: x + size[0] // 3] = color
+    Image.fromarray(picture).save(path)
+    return path
+
+
+def _settle(window):
+    deadline = time.monotonic() + 120
+    _app.processEvents()
+    while not window.jobs.is_idle():
+        _app.processEvents()
+        assert time.monotonic() < deadline
+        time.sleep(0.003)
+    _app.processEvents()
+
+
+@pytest.fixture
+def window(monkeypatch, tmp_path):
+    monkeypatch.setattr(main_window, "_warm_up_pipeline", lambda: None)
+    told = []
+    window = MainWindow()
+    window.notification.notified.connect(lambda level, text: told.append(text))
+    window.told = told
+    window.resize(1400, 860)
+    window.show()
+    _app.processEvents()
+    window.open_path(_picture_file(tmp_path / "blocks.png"))
+    window.generate_preview()
+    _settle(window)
+    yield window
+    window.close()
+    window.deleteLater()
+    _app.processEvents()
+    pipeline.clear_cache()
+
+
+def _region_of(window, rgb):
+    """The region of the block colored ``rgb`` (the palette color nearest it), and its middle as a share."""
+    page = window.current_page
+    model = page.model
+    color = int(np.argmin([sum((a - b) ** 2 for a, b in zip(c, rgb)) for c in page.palette_rgb]))
+    stats = measures.region_stats(model.region_id_map)
+    regions = [r for r in np.flatnonzero(stats.areas) if model.region_color[r] == color]
+    region = max(regions, key=lambda r: stats.areas[r])
+    return int(region)
+
+
+def _color_at(window, point):
+    model = window.current_page.model
+    region = window._region_at_point(point)
+    return model.palette_rgb[int(model.region_color[region])]
+
+
+def _menu_actions(menu):
+    menu.aboutToShow.emit()
+    return [action for action in menu.actions() if not action.isSeparator()]
+
+
+def test_the_edits_wait_for_a_region_picked(window):
+    inspector = window.region_inspector
+    assert not window.commands["recolor_region"].isEnabled() and not window.commands["merge_region"].isEnabled()
+    assert not window.commands["clear_edits"].isEnabled() and window.region_edits.isHidden()
+    window.select_region(_region_of(window, COLORS[0]))
+    assert window.commands["recolor_region"].isEnabled() and window.commands["merge_region"].isEnabled()
+    assert inspector.recolor_button.isVisible() and inspector.merge_button.isVisible()
+    window.select_region(None)
+    assert not window.commands["recolor_region"].isEnabled()
+
+
+def test_recolor_to_a_legend_color_one_step_to_undo(window):
+    region = _region_of(window, COLORS[0])
+    window.select_region(region)
+    actions = _menu_actions(window.region_inspector.recolor_menu)
+    legend = window.current_page.palette_rgb
+    assert len(actions) == len(legend) + 1 and actions[-1].text() == "Other Color…"
+    own = int(window.current_page.model.region_color[region])
+    assert actions[own].isChecked() and not actions[own].isEnabled()
+    target = next(i for i in range(len(legend)) if i != own)
+    wanted = legend[target]
+    actions[target].trigger()
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == RECOLOR and edit.rgb == wanted
+    assert _color_at(window, edit.points[0]) == wanted
+    assert window.history.undo_text() == "Recolor Region"
+    # The region is picked again on the new page, and the list says what was done.
+    assert window.selected_region() == window._region_at_point(edit.points[0])
+    row, = window.region_edits.rows()
+    assert row.applied and row.color_number is not None
+    assert window.region_edits.list.item(0).text().startswith("1. Recolor to #")
+    window.undo()
+    _settle(window)
+    assert window.controls.edits() == () and window.region_edits.isHidden()
+
+
+def test_recolor_to_a_color_of_one_s_own(window, monkeypatch):
+    monkeypatch.setattr(main_window, "pick_color", lambda parent, initial, title: (255, 0, 255))
+    window.select_region(_region_of(window, COLORS[2]))
+    _menu_actions(window.region_inspector.recolor_menu)[-1].trigger()
+    _settle(window)
+    assert (255, 0, 255) in window.current_page.palette_rgb
+    assert _color_at(window, window.controls.edits()[0].points[0]) == (255, 0, 255)
+
+
+def test_merge_into_a_region_beside_it(window):
+    region = _region_of(window, COLORS[0])
+    window.select_region(region)
+    before = window.current_page.num_regions
+    actions = _menu_actions(window.region_inspector.merge_menu)
+    # The blocks beside the top left one: the top middle and the bottom left at least.
+    assert len(actions) >= 2 and all(action.text().startswith("Region ") for action in actions)
+    actions[0].trigger()
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == MERGE
+    assert window.current_page.num_regions == before - 1
+    assert window._region_at_point(edit.points[0]) == window._region_at_point(edit.points[1])
+    assert window.history.undo_text() == "Merge Regions"
+
+
+def test_an_edit_not_made_says_why_and_stays(window):
+    model = window.current_page.model
+    size = model.region_id_map.shape[::-1]
+    # The top left and the bottom right blocks don't touch.
+    corner = (2, 2)
+    far = (size[0] - 3, size[1] - 3)
+    window.controls.add_edit(RegionEdit(MERGE, (point_of(corner, size), point_of(far, size))), "Merge Regions")
+    window.generate_preview()
+    _settle(window)
+    row, = window.region_edits.rows()
+    assert row.applied is False and row.reason == NOT_TOUCHING
+    assert "Not made: the two regions don't touch now" in window.region_edits.list.item(0).text()
+    assert window.region_edits.summary.text() == "1 edit isn't made on this page."
+    assert any("region edit isn't made" in text for text in window.told)
+
+
+def test_remove_and_clear_the_edits_each_one_step_to_undo(window):
+    for rgb in (COLORS[0], COLORS[4]):
+        window.select_region(_region_of(window, rgb))
+        actions = _menu_actions(window.region_inspector.recolor_menu)
+        next(a for a in actions[:-1] if a.isEnabled()).trigger()
+        _settle(window)
+    assert len(window.controls.edits()) == 2
+    edits = window.region_edits
+    edits.list.setCurrentRow(0)
+    edits.list.setFocus()
+    QTest.keyClick(edits.list, Qt.Key_Delete)
+    _settle(window)
+    assert len(window.controls.edits()) == 1 and window.history.undo_text() == "Remove Region Edit"
+    edits.clear_button.click()
+    _settle(window)
+    assert window.controls.edits() == () and window.history.undo_text() == "Clear Region Edits"
+    window.undo()
+    _settle(window)
+    assert len(window.controls.edits()) == 1
+
+
+def test_picking_an_edit_picks_its_region(window):
+    region = _region_of(window, COLORS[3])
+    window.select_region(region)
+    _menu_actions(window.region_inspector.recolor_menu)[0].trigger()
+    _settle(window)
+    window.select_region(None)
+    window.region_edits.list.setCurrentRow(0)
+    assert window.selected_region() == window._region_at_point(window.controls.edits()[0].points[0])
+
+
+def test_with_the_paints_alone_a_recolor_is_to_a_paint(window):
+    paints = (("Red", COLORS[0]), ("Blue", COLORS[1]), ("Yellow", COLORS[2]), ("Green", COLORS[3]),
+              ("White", COLORS[4]), ("Purple", COLORS[5]), ("Black", (10, 10, 10)))
+    window.controls.set_paints(paints)
+    window.generate_preview()
+    _settle(window)
+    window.select_region(_region_of(window, COLORS[0]))
+    texts = [action.text() for action in _menu_actions(window.region_inspector.recolor_menu)]
+    assert "Other Color…" not in texts
+    if (10, 10, 10) not in window.current_page.palette_rgb:
+        assert texts[-1] == "Black"
+
+
+def test_the_commands_open_the_menus_from_the_keyboard(window):
+    window.select_region(_region_of(window, COLORS[1]))
+    shown = []
+    menu = window.region_inspector.merge_menu
+    menu.aboutToShow.connect(lambda: shown.append(True))
+    menu.aboutToShow.connect(lambda: QTimer.singleShot(0, menu.close))
+    window.commands["merge_region"].trigger()
+    assert shown

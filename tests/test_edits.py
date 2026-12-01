@@ -14,8 +14,10 @@ from tessellatum.core.edits import (
     EditOutcome,
     RegionEdit,
     apply_edits,
+    anchor,
     pixel_at,
     point_of,
+    touching,
 )
 from tessellatum.core.measures import sliver_share, unlabeled_regions
 from tessellatum.core.pipeline import Handling, generate
@@ -328,3 +330,14 @@ def test_an_edit_reuses_the_regions_kept(scene, monkeypatch):
     monkeypatch.setattr(pipeline, "_page_regions", lambda *a, **k: calls.append(1) or original(*a, **k))
     _made(picture, params, RegionEdit(RECOLOR, (point_of(here, size),), (255, 0, 255)))
     assert calls == []
+
+
+def test_the_regions_a_region_touches_and_the_point_it_is_named_by():
+    ids, colors, palette = _three_bands()
+    assert touching(ids, 1) == {0: 10, 2: 10}
+    printed = np.zeros(ids.shape, dtype=bool)
+    printed[:, 19] = True
+    assert touching(ids, 1, printed) == {0: 10}
+    # Its pixel farthest from its edges: the middle of the band, wherever the page is made.
+    x, y = pixel_at(anchor(ids, 1), (30, 10))
+    assert ids[y, x] == 1 and 13 <= x <= 16 and 3 <= y <= 6

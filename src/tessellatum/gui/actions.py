@@ -51,6 +51,7 @@ MENUS = (FILE, EDIT, VIEW, GENERATE, HELP)
 COMPARE_MENU = "Co&mpare"
 BRUSH_MENU = QT_TRANSLATE_NOOP("actions", "Detail &Brush")
 VISION_MENU = QT_TRANSLATE_NOOP("actions", "Color &Vision")
+REGIONS_MENU = QT_TRANSLATE_NOOP("actions", "Re&gions")
 # The views a comparison can be with, by the key of their command.
 COMPARE_WITH = {**{v.name.lower(): v for v in Version}, "original": ORIGINAL, "previous": PREVIOUS}
 
@@ -91,6 +92,12 @@ COMMANDS = (
             "Make the detail brush larger (the right bracket key on the canvas)", submenu=BRUSH_MENU),
     Command("clear_strokes", "&Clear Detail Strokes", EDIT, "Take away every stroke of the detail brush",
             submenu=BRUSH_MENU),
+    # The region edits: the region picked on the canvas, changed by hand (see ``core.edits``).
+    Command("recolor_region", "&Recolor Region…", EDIT, "Paint the region picked in another color: one of the "
+            "legend's, or a color of your own", submenu=REGIONS_MENU),
+    Command("merge_region", "&Merge Region…", EDIT, "Join the region picked to a region beside it, in that region's "
+            "color", submenu=REGIONS_MENU),
+    Command("clear_edits", "&Clear Region Edits", EDIT, "Take away every edit of the regions", submenu=REGIONS_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
     Command("cancel", "&Cancel", GENERATE, "Stop making the page", "cancel", ("Esc",)),

@@ -94,6 +94,12 @@ from tessellatum.gui import analysis
 from tessellatum.gui.theme.tokens import COLORS, LIGHT
 from tessellatum.gui.palette_inspector import PaletteInspector
 from tessellatum.gui.region_inspector import RegionInspector, region_info
+from tessellatum.gui.region_edits import EditRow, RegionEdits
+from tessellatum.gui.paints_dialog import pick_color
+from tessellatum.gui.palette_inspector import swatch
+from tessellatum.core import edits as region_edits
+from tessellatum.core.color_names import hex_code
+from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
 from tessellatum.gui.i18n import term, translate
 
@@ -217,6 +223,7 @@ def leader_image(shape: tuple[int, int], leaders, color: str) -> QImage:
 DIAGNOSTIC_ALPHA = 150  # the analysis's overlays over the page
 HIGHLIGHT_ALPHA = 90  # the highlight's tint over the regions of the color picked
 ISOLATE_ALPHA = 190  # how far the other regions are dimmed toward white, with Isolate
+MERGE_MENU_REGIONS = 12  # the most regions Merge's menu lists, those sharing most edge
 REGION_ALPHA = 160  # the tint over the region picked, under its outline: darker than its color's other regions
 
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
@@ -347,6 +354,10 @@ class MainWindow(QMainWindow):
         self._analyzed = None  # the page the analysis shown is of
         self.region_inspector = RegionInspector()
         self.inspector.add_section(self.region_inspector)
+        self.region_edits = RegionEdits()
+        self.inspector.add_section(self.region_edits)
+        self._repick: tuple[float, float] | None = None  # where to pick a region on the next page: an edit's
+        self._missed_edits = 0  # how many edits the page shown couldn't make, to tell of more
         self._region: int | None = None  # the region picked on the canvas, by its id in the page's region map
         self._stats: tuple[object, measures.RegionStats] | None = None  # (page, its regions' areas and boxes)
         self._picking_color = False
@@ -479,6 +490,13 @@ class MainWindow(QMainWindow):
         self.inspector.regions_requested.connect(self.list_regions)
         self.region_inspector.region_chosen.connect(lambda region: self.select_region(region, center=True))
         self.region_inspector.back.connect(self.inspector.list.setFocus)
+        self.region_inspector.recolor_menu.aboutToShow.connect(self._fill_recolor_menu)
+        self.region_inspector.merge_menu.aboutToShow.connect(self._fill_merge_menu)
+        self.region_edits.edit_chosen.connect(self._pick_edit)
+        self.region_edits.remove_requested.connect(self.remove_edit)
+        self.region_edits.clear_requested.connect(self.clear_edits)
+        self.region_edits.back.connect(self.inspector.list.setFocus)
+        self.controls.settings_changed.connect(lambda _settings: self._show_edits())
         for view in (self.preview, self.compare_view):
             view.clicked.connect(self.pick_at)
         self.inspector.isolate_changed.connect(lambda _isolated: self._show_color_highlight())
@@ -610,6 +628,10 @@ class MainWindow(QMainWindow):
         commands["brush_smaller"].triggered.connect(lambda: self.resize_brush(1 / BRUSH_STEP))
         commands["brush_larger"].triggered.connect(lambda: self.resize_brush(BRUSH_STEP))
         commands["clear_strokes"].triggered.connect(self.clear_strokes)
+        commands["recolor_region"].triggered.connect(
+            lambda: self._open_region_menu(self.region_inspector.recolor_button))
+        commands["merge_region"].triggered.connect(lambda: self._open_region_menu(self.region_inspector.merge_button))
+        commands["clear_edits"].triggered.connect(self.clear_edits)
         commands["detail_areas"].toggled.connect(lambda _shown: self._show_detail_areas())
         for view in (self.preview, self.compare_view):
             view.level_text = self.detail_level_text
@@ -674,6 +696,8 @@ class MainWindow(QMainWindow):
             commands[command_id].setEnabled(self.zoom_bar.isEnabled())
         if hasattr(self, "_brush_tips"):
             self._sync_brush_commands()
+        if hasattr(self, "region_edits"):
+            self._sync_edit_commands()
         # One button starts the page or stops it, whichever can be done.
         if hasattr(self, "run_button"):
             busy = not c.progress_row.isHidden()
@@ -2286,8 +2310,14 @@ class MainWindow(QMainWindow):
 
         self.jobs.start(INSPECTION, inspect, context=page, label=translate("main_window", "Measuring the page for "
                                                                                           "the inspectors"))
+        if self._repick is not None and tuple(model.handling.edits) == tuple(self.controls.edits()):
+            # The page an edit asked for: its region picked again, wherever its id is now.
+            kept = self._region_at_point(self._repick)
+            self._repick = None
         if kept is not None:
             self.select_region(kept)
+        self._show_edits()
+        self._tell_missed_edits(page)
 
     def _kept_region(self, page) -> int | None:
         """The region picked, if ``page`` (the new page) has the same regions as the page it was picked on: else a
@@ -2297,6 +2327,194 @@ class MainWindow(QMainWindow):
             return None
         same = old is page or np.array_equal(old.model.region_id_map, page.model.region_id_map)
         return self._region if same else None
+
+    # -- Editing the page's regions (see ``core.edits``) -------------------------------------------------------
+    def _region_at_point(self, point) -> int | None:
+        """The region of the page shown at ``point``, a share of the picture, or None."""
+        page = self.current_page
+        if page is None or page.model is None:
+            return None
+        ids = page.model.region_id_map
+        x, y = region_edits.pixel_at(point, ids.shape[::-1])
+        region = int(ids[y, x])
+        return region if region >= 0 else None
+
+    def _edit_reason(self) -> str | None:
+        """Why the region picked can't be edited, or None if it can."""
+        if self.current_page is None or self.current_page.model is None:
+            return translate("main_window", "Make a page first: the edits change its regions.")
+        if self._region is None:
+            return translate("main_window", "Pick a region on the page first.")
+        return None
+
+    def _sync_edit_commands(self) -> None:
+        reason = self._edit_reason()
+        for command_id in ("recolor_region", "merge_region"):
+            self.commands[command_id].setEnabled(reason is None)
+        for button in (self.region_inspector.recolor_button, self.region_inspector.merge_button):
+            button.setEnabled(reason is None)
+        self.commands["clear_edits"].setEnabled(bool(self.controls.edits()))
+
+    def _open_region_menu(self, button) -> None:
+        if button.isEnabled() and button.isVisible():
+            button.setFocus()
+            button.showMenu()
+
+    def _fill_recolor_menu(self) -> None:
+        """Recolor's menu, as it opens: the legend's colors (the region's own checked), then a color of one's own,
+        or the paints the legend doesn't have when the colors are the paints alone, unmixed."""
+        menu = self.region_inspector.recolor_menu
+        menu.clear()
+        page, region = self.current_page, self._region
+        if page is None or page.model is None or region is None:
+            return
+        own = int(page.model.region_color[region])
+        names = list(page.color_names)
+        for index, rgb in enumerate(page.palette_rgb):
+            name = names[index] if index < len(names) else ""
+            text = translate("main_window", "Color {0}").format(index + 1) + (f", {name}" if name else "")
+            action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), text)
+            action.setCheckable(True)
+            action.setChecked(index == own)
+            action.setEnabled(index != own)
+            action.triggered.connect(lambda _checked=False, c=tuple(rgb): self.recolor_region(c))
+        menu.addSeparator()
+        snapshot = self.controls.snapshot()
+        paints = snapshot.paints_used()
+        if paints and not snapshot.mix:
+            # The page's colors are the painter's paints: a recolor is to one of them.
+            shown = {tuple(rgb) for rgb in page.palette_rgb}
+            others = [(name, rgb) for name, rgb in paints if tuple(rgb) not in shown]
+            for name, rgb in others:
+                action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), name or hex_code(rgb))
+                action.triggered.connect(lambda _checked=False, c=tuple(rgb): self.recolor_region(c))
+            if not others:
+                menu.addAction(translate("main_window", "Every paint is in the legend")).setEnabled(False)
+        else:
+            other = menu.addAction(translate("main_window", "Other Color…"))
+            other.setToolTip(translate("main_window", "A color of your own, added to the legend"))
+            other.triggered.connect(self._recolor_to_picked)
+
+    def _recolor_to_picked(self) -> None:
+        page, region = self.current_page, self._region
+        if page is None or page.model is None or region is None:
+            return
+        initial = page.model.palette_rgb[int(page.model.region_color[region])]
+        rgb = pick_color(self, tuple(initial), translate("main_window", "Recolor Region"))
+        if rgb is not None:
+            self.recolor_region(rgb)
+
+    def _fill_merge_menu(self) -> None:
+        """Merge's menu, as it opens: the regions beside the one picked, those it shares most edge with first; never
+        across a printed line."""
+        menu = self.region_inspector.merge_menu
+        menu.clear()
+        page, region = self.current_page, self._region
+        if page is None or page.model is None or region is None:
+            return
+        model = page.model
+        beside = region_edits.touching(model.region_id_map, region, model.printed_ink)
+        names = list(page.color_names)
+        for other, _edge in sorted(beside.items(), key=lambda item: (-item[1], item[0]))[:MERGE_MENU_REGIONS]:
+            color = int(model.region_color[other])
+            name = names[color] if color < len(names) else ""
+            text = translate("main_window", "Region {0}: color {1}").format(other, color + 1) + (
+                f", {name}" if name else "")
+            action = menu.addAction(swatch(QColor(*model.palette_rgb[color]), 16, QColor(0, 0, 0, 80)), text)
+            action.triggered.connect(lambda _checked=False, r=other: self.merge_region(r))
+        if not beside:
+            menu.addAction(translate("main_window", "No region beside it shares an edge free of printed "
+                                                    "lines")).setEnabled(False)
+
+    def recolor_region(self, rgb: tuple[int, int, int]) -> None:
+        """Paint the region picked in ``rgb``: an edit to undo, and the page made again."""
+        page, region = self.current_page, self._region
+        if page is None or page.model is None or region is None:
+            return
+        point = region_edits.anchor(page.model.region_id_map, region)
+        self._add_edit(RegionEdit(RECOLOR, (point,), tuple(int(v) for v in rgb)), point,
+                       translate("main_window", "Recolor Region"))
+
+    def merge_region(self, into: int) -> None:
+        """Join the region picked to ``into``, a region beside it: an edit to undo, and the page made again."""
+        page, region = self.current_page, self._region
+        if page is None or page.model is None or region is None or into == region:
+            return
+        ids = page.model.region_id_map
+        target = region_edits.anchor(ids, into)
+        self._add_edit(RegionEdit(MERGE, (region_edits.anchor(ids, region), target)), target,
+                       translate("main_window", "Merge Regions"))
+
+    def _add_edit(self, edit: RegionEdit, repick, label: str) -> None:
+        self._repick = repick
+        self.controls.add_edit(edit, label)
+        self._sync_edit_commands()
+        self._generate_after_stroke()
+
+    def remove_edit(self, index: int) -> None:
+        """Take region edit ``index`` away: one step to undo, and the page made again."""
+        edits = list(self.controls.edits())
+        if not 0 <= index < len(edits):
+            return
+        del edits[index]
+        self.controls.set_edits(tuple(edits), translate("main_window", "Remove Region Edit"))
+        self._sync_edit_commands()
+        self._generate_after_stroke()
+
+    def clear_edits(self) -> None:
+        """Take every region edit away: one step to undo, and the page made again."""
+        if not self.controls.edits():
+            return
+        self.controls.set_edits((), translate("main_window", "Clear Region Edits"))
+        self._sync_edit_commands()
+        self._generate_after_stroke()
+
+    def _pick_edit(self, index: int) -> None:
+        """A row of the edits picked: its region picked on the canvas, centered."""
+        edits = self.controls.edits()
+        if 0 <= index < len(edits):
+            region = self._region_at_point(edits[index].points[-1])
+            if region is not None:
+                self.select_region(region, center=True)
+
+    def edit_rows(self) -> list[EditRow]:
+        """The edits as the list shows them: each with its outcome on the page shown, if that page was made with
+        these edits."""
+        edits = tuple(self.controls.edits())
+        page = self.current_page
+        model = page.model if page is not None else None
+        made = model is not None and tuple(model.handling.edits) == edits
+        rows = []
+        for index, edit in enumerate(edits):
+            outcome = model.edit_outcomes[index] if made and index < len(model.edit_outcomes) else None
+            number, name = None, ""
+            if outcome is not None and outcome.applied:
+                region = self._region_at_point(edit.points[-1])
+                if region is not None:
+                    color = int(model.region_color[region])
+                    if color < len(page.palette_rgb):
+                        number = color + 1
+                        name = page.color_names[color] if color < len(page.color_names) else ""
+            rows.append(EditRow(edit.kind, edit.rgb, None if outcome is None else outcome.applied,
+                                None if outcome is None else outcome.reason, number, name))
+        return rows
+
+    def _show_edits(self) -> None:
+        self.region_edits.show_edits(self.edit_rows())
+        self._sync_edit_commands()
+
+    def _tell_missed_edits(self, page) -> None:
+        """Say so when the page shown makes fewer of the edits than the last page did."""
+        missed = 0
+        if page is not None and page.model is not None:
+            missed = sum(1 for outcome in page.model.edit_outcomes if not outcome.applied)
+        if missed > self._missed_edits:
+            text = (translate("main_window", "1 region edit isn't made on this page: Region Edits, in the "
+                                             "inspector, says why.") if missed == 1 else
+                    translate("main_window", "{0} region edits aren't made on this page: Region Edits, in the "
+                                             "inspector, says why.").format(missed))
+            self.notify(INFO, text)
+        self._missed_edits = missed
 
     def _page_px_per_mm(self) -> float | None:
         """The pixels of the page's region map to a millimeter on paper: what its measures are counted in."""
@@ -2424,6 +2642,7 @@ class MainWindow(QMainWindow):
             self._region = None
             self.region_inspector.show_region(None)
             self._show_region_highlight()
+            self._sync_edit_commands()
             return
         self._region, self._region_page = region, page
         model = page.model
@@ -2440,6 +2659,7 @@ class MainWindow(QMainWindow):
                            measures.widest_brush_px(model.region_id_map, region, box))
         self.region_inspector.show_region(info)
         self._show_region_highlight()
+        self._sync_edit_commands()
         if center:
             for view in (self.preview, self.compare_view):
                 if view.has_page():

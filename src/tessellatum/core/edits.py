@@ -27,6 +27,7 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
 from tessellatum.core.color import bgr_to_lab, ciede2000
@@ -193,13 +194,18 @@ def _box(ids: np.ndarray, region: int, grow: int = 0) -> tuple[slice, slice]:
             slice(max(0, int(xs.min()) - grow), min(w, int(xs.max()) + 1 + grow)))
 
 
-def _touching(ids: np.ndarray, region: int, free: np.ndarray | None) -> set[int]:
-    """The regions ``region`` shares an edge with (pixels side by side, not corner to corner), both pixels free of
-    printed ink where ``free`` says where that is."""
+def touching(ids: np.ndarray, region: int, printed: np.ndarray | None = None) -> dict[int, int]:
+    """The regions ``region`` shares an edge with (pixels side by side, not corner to corner), each with how many
+    pixel edges they share: both pixels free of ``printed`` ink (HxW bool), if given. What a merge may join."""
+    return _touching(ids, region, None if printed is None else ~np.asarray(printed, dtype=bool))
+
+
+def _touching(ids: np.ndarray, region: int, free: np.ndarray | None) -> dict[int, int]:
+    """``touching``, with ``free`` the pixels free of printed ink (or None for all)."""
     rows, cols = _box(ids, region, 1)
     crop = ids[rows, cols]
     ok = None if free is None else free[rows, cols]
-    found: set[int] = set()
+    found: dict[int, int] = {}
     for a, b, ok_a, ok_b in (
         (crop[:, :-1], crop[:, 1:], None if ok is None else ok[:, :-1], None if ok is None else ok[:, 1:]),
         (crop[:-1, :], crop[1:, :], None if ok is None else ok[:-1, :], None if ok is None else ok[1:, :]),
@@ -208,8 +214,23 @@ def _touching(ids: np.ndarray, region: int, free: np.ndarray | None) -> set[int]
             pair = (mine == region) & (other != region) & (other >= 0)
             if ok_mine is not None:
                 pair &= ok_mine & ok_other
-            found.update(int(v) for v in np.unique(other[pair]))
+            values, counts = np.unique(other[pair], return_counts=True)
+            for value, count in zip(values.tolist(), counts.tolist()):
+                found[value] = found.get(value, 0) + count
     return found
+
+
+def anchor(ids: np.ndarray, region: int) -> tuple[float, float]:
+    """The point an edit names ``region`` by: its pixel farthest from its edges (the first of them in reading order),
+    as a share of the picture, so that a page made again with other settings most likely has the same part of the
+    picture there."""
+    rows, cols = _box(ids, region)
+    mask = np.zeros((rows.stop - rows.start + 2, cols.stop - cols.start + 2), dtype=np.uint8)
+    mask[1:-1, 1:-1] = ids[rows, cols] == region
+    distance = cv2.distanceTransform(mask, cv2.DIST_L2, cv2.DIST_MASK_5)[1:-1, 1:-1]
+    y, x = np.unravel_index(int(np.argmax(distance)), distance.shape)
+    h, w = ids.shape
+    return point_of((cols.start + int(x), rows.start + int(y)), (w, h))
 
 
 def _join_same_color(ids: np.ndarray, colors: np.ndarray, region: int, free: np.ndarray | None) -> None:

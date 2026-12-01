@@ -7,6 +7,9 @@
   lines may cross it, at what size in points, and on how many other sides of the region.
 - From the keyboard: Enter on a color in the palette lists its regions here, largest first, and picks the first; Up
   and Down go through them, each centered on the canvas; Esc goes back to the palette.
+- **Recolor** and **Merge** edit the region picked (see ``core.edits``): Recolor's menu holds the legend's colors and
+  another of the painter's choosing, Merge's the regions beside it, those it shares most edge with first. The window
+  fills the menus as they open (``recolor_menu``, ``merge_menu``).
 """
 
 from __future__ import annotations
@@ -14,7 +17,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 from tessellatum.gui.i18n import translate
 
 MM_PER_POINT = 25.4 / 72.0
@@ -106,9 +118,31 @@ class RegionInspector(QWidget):
         self.list.setAccessibleName(translate("region_inspector", "Regions of the color"))
         self.list.setMaximumHeight(140)
         self.list.installEventFilter(self)
+        # The edits of the region picked.
+        self.recolor_button = QToolButton()
+        self.recolor_button.setText(translate("region_inspector", "Recolor"))
+        self.recolor_button.setToolTip(translate("region_inspector", "Paint this region in another color: one of the "
+                                                                     "legend's, or a color of your own"))
+        self.recolor_menu = QMenu(self.recolor_button)
+        self.merge_button = QToolButton()
+        self.merge_button.setText(translate("region_inspector", "Merge"))
+        self.merge_button.setToolTip(translate("region_inspector", "Join this region to a region beside it, in that "
+                                                                   "region's color"))
+        self.merge_menu = QMenu(self.merge_button)
+        for button, menu in ((self.recolor_button, self.recolor_menu), (self.merge_button, self.merge_menu)):
+            button.setMenu(menu)
+            button.setPopupMode(QToolButton.InstantPopup)
+            button.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            button.setFocusPolicy(Qt.StrongFocus)
+        self.actions_row = QWidget()
+        row = QHBoxLayout(self.actions_row)
+        row.setContentsMargins(0, 2, 0, 2)
+        row.addWidget(self.recolor_button)
+        row.addWidget(self.merge_button)
+        row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)
-        for widget in (self.title, self.details, self.list_title, self.list):
+        for widget in (self.title, self.details, self.actions_row, self.list_title, self.list):
             layout.addWidget(widget)
         self.list.currentItemChanged.connect(self._on_current)
         self._info: RegionInfo | None = None
@@ -121,6 +155,7 @@ class RegionInspector(QWidget):
     def show_region(self, info: RegionInfo | None) -> None:
         """Show ``info``, or hide (with no list either) when there is none."""
         self._info = info
+        self.actions_row.setVisible(info is not None)
         if info is None:
             self.details.clear()
             self.setVisible(self.list.count() > 0)
