@@ -696,7 +696,9 @@ class MainWindow(QMainWindow):
             commands[command_id].setEnabled(self.zoom_bar.isEnabled())
         if hasattr(self, "_brush_tips"):
             self._sync_brush_commands()
-        if hasattr(self, "region_edits"):
+        if hasattr(self, "region_edits") and all(
+            isValid(button) for button in (self.region_inspector.recolor_button, self.region_inspector.merge_button)
+        ):  # not while the window is torn down: the inspector's buttons are deleted before it
             self._sync_edit_commands()
         # One button starts the page or stops it, whichever can be done.
         if hasattr(self, "run_button"):
