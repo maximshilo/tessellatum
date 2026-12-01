@@ -644,6 +644,7 @@ INTERNAL_FIELDS = {
     "PageStyle.min_line_width_px": "the thinnest a line is drawn in pixels, from the page's resolution",
     "PageStyle.leader_dot_ratio": "the leader's dot, a fixed multiple of its width",
     "Handling.strokes": "the detail strokes, painted on the canvas with the detail brush rather than set",
+    "Handling.edits": "the region edits, made on the page's regions by hand rather than set",
 }
 
 
