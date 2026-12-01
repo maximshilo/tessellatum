@@ -10,7 +10,8 @@
 - **Recolor** and **Merge** edit the region picked (see ``core.edits``): Recolor's menu holds the legend's colors and
   another of the painter's choosing, Merge's the regions beside it, those it shares most edge with first. The window
   fills the menus as they open (``recolor_menu``, ``merge_menu``). **Split** turns on the line tool, to draw a line
-  across a region on the canvas.
+  across a region on the canvas. A region the Analysis page found an issue with (too thin, too small, or no number)
+  says so, beside **Merge into Neighbor**, its fix.
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from tessellatum.gui.fields import Reflow
 from tessellatum.gui.i18n import translate
 
 MM_PER_POINT = 25.4 / 72.0
@@ -138,16 +139,27 @@ class RegionInspector(QWidget):
         self.split_button = QToolButton()  # the window gives it its command (``set_split_command``)
         self.split_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.split_button.setFocusPolicy(Qt.StrongFocus)
-        self.actions_row = QWidget()
-        row = QHBoxLayout(self.actions_row)
-        row.setContentsMargins(0, 2, 0, 2)
-        row.addWidget(self.recolor_button)
-        row.addWidget(self.merge_button)
-        row.addWidget(self.split_button)
-        row.addStretch(1)
+        # Buttons side by side, one under another where a longer language doesn't fit them.
+        self.actions_row = Reflow()
+        for button in (self.recolor_button, self.merge_button, self.split_button):
+            self.actions_row.addWidget(button)
+        # What the Analysis page found wrong with the region, and its fix (the window shows it: ``show_fix``).
+        self.fix_label = QLabel()
+        self.fix_label.setWordWrap(True)
+        self.fix_label.setProperty("role", "secondary")
+        self.fix_button = QToolButton()  # the window gives it its command
+        self.fix_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.fix_button.setFocusPolicy(Qt.StrongFocus)
+        self.fix_row = QWidget()  # the problem's words, its fix under them: a longer language keeps the button whole
+        fix = QVBoxLayout(self.fix_row)
+        fix.setContentsMargins(0, 0, 0, 2)
+        fix.setSpacing(2)
+        fix.addWidget(self.fix_label)
+        fix.addWidget(self.fix_button, 0, Qt.AlignLeft)
+        self.fix_row.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)
-        for widget in (self.title, self.details, self.actions_row, self.list_title, self.list):
+        for widget in (self.title, self.details, self.fix_row, self.actions_row, self.list_title, self.list):
             layout.addWidget(widget)
         self.list.currentItemChanged.connect(self._on_current)
         self._info: RegionInfo | None = None
@@ -162,6 +174,8 @@ class RegionInspector(QWidget):
         self._info = info
         self.actions_row.setVisible(info is not None)
         if info is None:
+            self.show_fix(None)
+        if info is None:
             self.details.clear()
             self.setVisible(self.list.count() > 0)
             return
@@ -174,6 +188,11 @@ class RegionInspector(QWidget):
             blocked = self.list.blockSignals(True)
             self.list.setCurrentItem(item)
             self.list.blockSignals(blocked)
+
+    def show_fix(self, problem: str | None) -> None:
+        """Say ``problem``, what the Analysis page found wrong with the region picked, beside its fix; None: nothing."""
+        self.fix_label.setText(problem or "")
+        self.fix_row.setVisible(problem is not None)
 
     def show_regions(self, color_number: int | None, regions: list[tuple[int, float]]) -> None:
         """List color ``color_number``'s regions, as (id, mm²), largest first; None: none."""

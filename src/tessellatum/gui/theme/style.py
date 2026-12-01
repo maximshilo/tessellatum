@@ -91,6 +91,8 @@ QLabel#sidebarTitle, QLabel#panelTitle {{ background: {c.sidebar}; color: {c.tex
     padding: 8px 12px 4px; }}
 QWidget#sidebarFooter {{ background: {c.sidebar}; border-top: 1px solid {c.border}; }}
 QWidget#inspector {{ background: {c.sidebar}; border-left: 1px solid {c.border}; }}
+QScrollArea#inspectorSections, QScrollArea#inspectorSections > QWidget#qt_scrollarea_viewport,
+QWidget#inspectorSectionsBody {{ background: {c.sidebar}; }}
 QWidget#inspector > QLabel[role="secondary"] {{ background: {c.sidebar}; padding: 0px 12px 6px; }}
 QListWidget#paletteList {{ background: {c.sidebar}; color: {c.text}; border: none; outline: 0; padding: 0px 6px; }}
 QListWidget#paletteList::item {{ padding: 3px 4px; border-radius: {rs}px; }}

@@ -97,6 +97,8 @@ COMMANDS = (
             "legend's, or a color of your own", submenu=REGIONS_MENU),
     Command("merge_region", "&Merge Region…", EDIT, "Join the region picked to a region beside it, in that region's "
             "color", submenu=REGIONS_MENU),
+    Command("merge_into_neighbor", "Merge into &Neighbor", EDIT, "Join the region picked to the region beside it "
+            "that it shares the most edge with, in that region's color", submenu=REGIONS_MENU),
     Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
             "it needs a mouse, pen or touch); Space or the middle button still pans", checkable=True,
             submenu=REGIONS_MENU),
