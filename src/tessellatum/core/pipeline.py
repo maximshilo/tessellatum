@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from tessellatum.core import faces, ink, kernels, marks, mixing, redraw, subject, text, tones
+from tessellatum.core.edits import EditOutcome, RegionEdit, apply_edits
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.labels import text_box_size
 from tessellatum.core.color_names import legend_names
@@ -89,6 +90,7 @@ STAGES = {
     "quantize": "Choosing the colors",
     "text": "Finding text",
     "regions": "Building the regions",
+    "edits": "Making your edits",
     "contours": "Outlining the regions",
     "render": "Placing the numbers and drawing the page",
     "scale": "Drawing the regions larger",
@@ -254,6 +256,9 @@ class Handling:
     stroke puts back what they give. Where strokes give more detail than those and than the rest, the regions' edges
     are smoothed less with each step (see ``_detail_levels``).
 
+    ``edits``, the painter's own changes to the regions made (see ``edits``): recolors and merges, made in order on
+    every picture once its regions are, each where it still finds what it names.
+
     And how finely: a page is made with ``brush_px`` pixels across its brush on paper (see ``working_long_edge``).
 
     And with what: ``paints``, the painter's own, or none; and with ``mix_paints``, colors mixed from two of them as
@@ -272,6 +277,7 @@ class Handling:
     text_max_height_mm: float = MAX_TEXT_HEIGHT_MM
     background: str = AS_IS
     strokes: tuple[DetailStroke, ...] = ()
+    edits: tuple[RegionEdit, ...] = ()
     brush_px: float = BRUSH_PX
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
@@ -322,6 +328,8 @@ class PageModel:
     # How far the vote that settles the edges reaches at each pixel, in steps from the page's own, as the strokes moved
     # it (HxW int8, from ``strokes.LEAST_SMOOTHING`` to ``strokes.MOST_SMOOTHING``), or None where it is the page's own.
     smoothing_areas: np.ndarray | None = None
+    # What became of each of the painter's region edits (``handling.edits``), in order (see ``edits.EditOutcome``).
+    edit_outcomes: tuple[EditOutcome, ...] = ()
 
 
 @dataclass
@@ -1139,6 +1147,33 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered)
 
 
+def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_color, palette_bgr, printed_ink):
+    """The regions after ``handling.edits`` (see ``edits.apply_edits``), and each color they added's recipe as the
+    legend writes it (None for a paint), with mixing on. A color added is what the paints mix to nearest it, with mixing
+    on: a color the painter can make."""
+    recipes: list = []
+    new_color = None
+    if handling.mix_rule() is not None:
+        paints_rgb = [rgb for _name, rgb in handling.paints]
+
+        def new_color(rgb):
+            recipe = mixing.recipes([rgb], paints_rgb)[0]
+            recipes.append(recipe)
+            return recipe.rgb
+
+    edited = apply_edits(
+        handling.edits, region_id_map, region_color, palette_bgr, printed_ink, params.palette_margin_de00, new_color
+    )
+    added_mixes = []
+    if recipes:
+        made = {recipe.rgb: recipe for recipe in recipes}
+        for index in edited.added:
+            b, g, r = (int(v) for v in edited.palette_bgr[index])
+            recipe = made[(r, g, b)]
+            added_mixes.append(None if len(recipe.parts) == 1 else mixing.recipe_lines(recipe, handling.paints))
+    return edited, added_mixes
+
+
 def _make_page(
     image_bgr: np.ndarray,
     params: DifficultyParams,
@@ -1227,8 +1262,10 @@ def _make_page(
     stages.start("regions")
     # The regions depend on the picture, its page's size, the difficulty, the handling and the paper, and on nothing
     # else the page's style says: kept, a change to the lines or the numbers draws the page again from here.
+    # The edits are made on the regions after this stage, so they are not in its key: an edit draws the page again from
+    # the regions kept.
     made = _cache.get_or_compute(
-        image_bgr, ("regions", long_edge, params, handling, style.paper_format),
+        image_bgr, ("regions", long_edge, params, replace(handling, edits=()), style.paper_format),
         lambda: _page_regions(
             resized, labels, palette_bgr, ink_mask, halo_px, levels, in_faces, found_text, params, handling,
             paper,
@@ -1237,6 +1274,15 @@ def _make_page(
     )
     region_id_map, region_color, printed_ink = made.region_id_map, made.region_color, made.printed_ink
     ink_gray, letters = made.ink_gray, made.letters
+    edit_outcomes: tuple[EditOutcome, ...] = ()
+    if handling.edits:
+        check_cancelled()
+        stages.start("edits")
+        edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink)
+        region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
+        edit_outcomes = edited.outcomes
+        if palette_mixes:
+            palette_mixes = palette_mixes + added_mixes
     clearable = None
     if ink_mask is not None:
         # A number may clear hatching, but no line: not half of one between two areas, nor the ink left where two
@@ -1346,6 +1392,7 @@ def _make_page(
         labels=rendered.labels, line_art=line_art, ink_lines=ink_lines, drawn_from_colors=ink_mask is None,
         mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
         detail_areas=levels.areas, detail_base=levels.base, smoothing_areas=levels.smoothing,
+        edit_outcomes=edit_outcomes,
     )
     stages.end()
     return GeneratedPage(

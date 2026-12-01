@@ -1,0 +1,225 @@
+"""The painter's region edits: a page's regions changed by hand, after the pipeline made them.
+
+An edit names the regions it changes by points in the picture, never by their ids: the ids are handed out as a page is
+made, and change with any setting, stroke or picture. Each point is a share of the picture's width and height (0 to
+1), as the detail strokes' are (see ``strokes``), so an edit finds the same part of the picture on a preview, an export
+and a page made again with other settings.
+
+- ``RECOLOR`` (one point, a color): the region there is painted in the palette color nearest the color, if one is
+  within the page's palette margin of it; otherwise the color is added to the palette, a color of its own. The region
+  then joins the regions of its new color that it touches, so that no line divides one color.
+- ``MERGE`` (two points): the region at the first joins the region at the second, in its color, and so do the regions
+  of that color it touches. They have to touch, along an edge no printed ink lies on: two areas line art's ink parts
+  stay two.
+
+The edits are made in the order they were made by the painter, each on the page the ones before it left, and each one
+comes back with an outcome (``EditOutcome``): made, or not, and why not -- no region at its point (it falls on a line
+the page prints, or on lettering), its two points in one region already, or regions that don't touch. A page made
+again after a change of settings is a new page, so an edit that applied before may no longer, and one that didn't may
+now: nothing is dropped. Edits never make a region thinner, so a page's brush rule holds after them.
+
+Qt-free: NumPy and OpenCV only.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from tessellatum.core.color import bgr_to_lab, ciede2000
+
+RECOLOR, MERGE = "recolor", "merge"
+KINDS = (RECOLOR, MERGE)
+# How many points each kind holds.
+_POINTS = {RECOLOR: 1, MERGE: 2}
+
+# Why an edit was not made, as ``EditOutcome.reason`` says it.
+NO_REGION = "no region"  # its point falls on printed ink or lettering, in no region
+SAME_REGION = "same region"  # a merge's two points are in one region
+NOT_TOUCHING = "not touching"  # a merge's two regions don't share an edge free of printed ink
+
+
+@dataclass(frozen=True)
+class RegionEdit:
+    """One edit: its ``kind`` (one of ``KINDS``), its ``points``, (x, y) each as shares of the picture's width and
+    height, and for a recolor the color, ``rgb``.
+
+    Raises ValueError for a kind there isn't, the wrong number of points, a point off the picture, or a recolor without
+    an 8-bit RGB color (or another kind with one).
+    """
+
+    kind: str
+    points: tuple[tuple[float, float], ...]
+    rgb: tuple[int, int, int] | None = None
+
+    def __post_init__(self):
+        if self.kind not in KINDS:
+            raise ValueError(f"an edit is {', '.join(KINDS)}, not {self.kind!r}")
+        points = tuple((float(x), float(y)) for x, y in self.points)
+        if len(points) != _POINTS[self.kind]:
+            raise ValueError(f"a {self.kind} edit has {_POINTS[self.kind]} point(s)")
+        if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for point in points for v in point):
+            raise ValueError("an edit's points lie on the picture, each a share of it from 0 to 1")
+        object.__setattr__(self, "points", points)
+        if self.kind == RECOLOR:
+            rgb = self.rgb
+            if not (isinstance(rgb, (tuple, list)) and len(rgb) == 3
+                    and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255 for v in rgb)):
+                raise ValueError("a recolor's color is three whole numbers from 0 to 255")
+            object.__setattr__(self, "rgb", tuple(int(v) for v in rgb))
+        elif self.rgb is not None:
+            raise ValueError(f"a {self.kind} edit has no color")
+
+
+@dataclass(frozen=True)
+class EditOutcome:
+    """What became of an edit on a page: ``applied``, or not and ``reason`` why (``NO_REGION``, ``SAME_REGION``,
+    ``NOT_TOUCHING``); for an applied recolor, ``new_color`` if its color was added to the palette."""
+
+    applied: bool
+    reason: str | None = None
+    new_color: bool = False
+
+
+@dataclass
+class EditedRegions:
+    """A page's regions after its edits (see ``apply_edits``): the region map, each region's color, the palette (the
+    page's own, then the colors the recolors added, in the order added), and each edit's outcome, in order."""
+
+    region_id_map: np.ndarray
+    region_color: np.ndarray
+    palette_bgr: np.ndarray
+    outcomes: tuple[EditOutcome, ...]
+    added: list[int] = field(default_factory=list)  # the palette indices the recolors added
+
+
+def pixel_at(point: tuple[float, float], size: tuple[int, int]) -> tuple[int, int]:
+    """The pixel (x, y) of a page ``size`` (width, height) that ``point``, a share of the picture, falls in."""
+    w, h = size
+    return min(w - 1, max(0, int(point[0] * w))), min(h - 1, max(0, int(point[1] * h)))
+
+
+def point_of(pixel: tuple[float, float], size: tuple[int, int]) -> tuple[float, float]:
+    """The share of the picture at the middle of ``pixel`` (x, y) of a page ``size``: what an edit keeps."""
+    w, h = size
+    x, y = pixel
+    return min(1.0, max(0.0, (x + 0.5) / w)), min(1.0, max(0.0, (y + 0.5) / h))
+
+
+def apply_edits(
+    edits: Sequence[RegionEdit],
+    region_id_map: np.ndarray,
+    region_color: np.ndarray,
+    palette_bgr: np.ndarray,
+    printed: np.ndarray | None = None,
+    margin_de00: float = 0.0,
+    new_color: Callable[[tuple[int, int, int]], tuple[int, int, int]] | None = None,
+) -> EditedRegions:
+    """``edits`` made, in order, on a page's regions: ``region_id_map`` (HxW int, -1 in no region), ``region_color``
+    (each region's palette index), ``palette_bgr`` (Kx3 uint8). ``printed`` (HxW bool) is the ink the page prints,
+    which no merge crosses. A recolor takes a palette color within ``margin_de00`` (CIEDE2000) of its color, the
+    nearest; otherwise its color is added, as ``new_color`` makes it (what the painter's paints mix to, say), or as it
+    is. The arrays given are not changed: the ones returned are new where an edit changed them."""
+    ids = region_id_map
+    colors = region_color
+    palette = palette_bgr
+    added: list[int] = []
+    outcomes = []
+    if not edits:
+        return EditedRegions(ids, colors, palette, (), added)
+    ids = np.array(region_id_map, dtype=np.int32, copy=True)
+    colors = np.array(region_color, dtype=np.int32, copy=True)
+    palette = np.array(palette_bgr, dtype=np.uint8, copy=True).reshape(-1, 3)
+    h, w = ids.shape
+    free = None if printed is None else ~np.asarray(printed, dtype=bool)
+    for edit in edits:
+        at = [ids[y, x] for x, y in (pixel_at(p, (w, h)) for p in edit.points)]
+        if any(r < 0 for r in at):
+            outcomes.append(EditOutcome(False, NO_REGION))
+            continue
+        if edit.kind == RECOLOR:
+            (region,) = at
+            index, adding = _palette_index(palette, edit.rgb, margin_de00, new_color)
+            is_new = adding is not None
+            if is_new:
+                palette = np.vstack([palette, np.array(adding[::-1], dtype=np.uint8)[None]])
+                added.append(index)
+            colors[region] = index
+            _join_same_color(ids, colors, region, free)
+            outcomes.append(EditOutcome(True, new_color=is_new))
+        elif edit.kind == MERGE:
+            region, into = at
+            if region == into:
+                outcomes.append(EditOutcome(False, SAME_REGION))
+                continue
+            if into not in _touching(ids, region, free):
+                outcomes.append(EditOutcome(False, NOT_TOUCHING))
+                continue
+            box = _box(ids, region)
+            crop = ids[box]
+            crop[crop == region] = into
+            _join_same_color(ids, colors, into, free)
+            outcomes.append(EditOutcome(True))
+    return EditedRegions(ids, colors, palette, tuple(outcomes), added)
+
+
+def _palette_index(
+    palette: np.ndarray, rgb: tuple[int, int, int], margin_de00: float, new_color
+) -> tuple[int, tuple[int, int, int] | None]:
+    """The palette index a recolor to ``rgb`` takes, and the color (RGB) to add at that index, or None if it is one of
+    the palette's."""
+    if len(palette):
+        target = bgr_to_lab(np.array(rgb[::-1], dtype=np.uint8)[None])
+        de00 = ciede2000(target, bgr_to_lab(palette))
+        nearest = int(np.argmin(de00))
+        if float(de00[nearest]) <= margin_de00:
+            return nearest, None
+    made = tuple(int(v) for v in (new_color(rgb) if new_color is not None else rgb))
+    if len(palette):
+        exact = np.flatnonzero((palette == np.array(made[::-1], dtype=np.uint8)).all(axis=1))
+        if exact.size:
+            return int(exact[0]), None
+    return len(palette), made
+
+
+def _box(ids: np.ndarray, region: int, grow: int = 0) -> tuple[slice, slice]:
+    """The rows and columns of the box round ``region``, ``grow`` pixels larger on every side (within the page)."""
+    ys, xs = np.nonzero(ids == region)
+    h, w = ids.shape
+    return (slice(max(0, int(ys.min()) - grow), min(h, int(ys.max()) + 1 + grow)),
+            slice(max(0, int(xs.min()) - grow), min(w, int(xs.max()) + 1 + grow)))
+
+
+def _touching(ids: np.ndarray, region: int, free: np.ndarray | None) -> set[int]:
+    """The regions ``region`` shares an edge with (pixels side by side, not corner to corner), both pixels free of
+    printed ink where ``free`` says where that is."""
+    rows, cols = _box(ids, region, 1)
+    crop = ids[rows, cols]
+    ok = None if free is None else free[rows, cols]
+    found: set[int] = set()
+    for a, b, ok_a, ok_b in (
+        (crop[:, :-1], crop[:, 1:], None if ok is None else ok[:, :-1], None if ok is None else ok[:, 1:]),
+        (crop[:-1, :], crop[1:, :], None if ok is None else ok[:-1, :], None if ok is None else ok[1:, :]),
+    ):
+        for mine, other, ok_mine, ok_other in ((a, b, ok_a, ok_b), (b, a, ok_b, ok_a)):
+            pair = (mine == region) & (other != region) & (other >= 0)
+            if ok_mine is not None:
+                pair &= ok_mine & ok_other
+            found.update(int(v) for v in np.unique(other[pair]))
+    return found
+
+
+def _join_same_color(ids: np.ndarray, colors: np.ndarray, region: int, free: np.ndarray | None) -> None:
+    """``region`` and every region of its color it touches (see ``_touching``) made one, in place, and so on from
+    those, until none of its color touches it."""
+    while True:
+        same = [r for r in _touching(ids, region, free) if colors[r] == colors[region]]
+        if not same:
+            return
+        for other in same:
+            rows, cols = _box(ids, other)
+            crop = ids[rows, cols]
+            crop[crop == other] = region
