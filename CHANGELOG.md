@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.37] - 2026-12-02
+
+### Changed
+- The README's screenshot shows the canvas bar with the Regions button. The gallery, banner and social preview are
+  unchanged: pages without region edits are the same as before.
+
 ## [2.0.36] - 2026-12-02
 
 ### Added
