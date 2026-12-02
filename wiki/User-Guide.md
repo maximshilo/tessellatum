@@ -195,6 +195,10 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   picture, so a region that took in two things is told apart; recolor a part if it should be otherwise. A split that
   would leave a part smaller than the page's smallest region, or too thin for the brush, isn't made, and the list
   says why. Drawing the line needs a mouse, pen or touch.
+- **Eraser** paints over the page, as the detail brush's eraser does, and takes away the edits made where it
+  paints: a recolor or a merge where its region was, a split where it cut, one step to undo for the stroke. It finds
+  an edit where you made it: a region recolored to its neighbor's color joins the neighbor, but painting over the
+  neighbor leaves the recolor be. [ and ] on the canvas size it.
 - **Clear** takes every region edit away.
 
 From the keyboard, pick a region (Enter on a color, then Up and Down) and use **Edit > Regions**: **Recolor Region…**
@@ -254,6 +258,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Find Setting | Ctrl+F |
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Recolor: take a region's color | Alt+click it on the canvas |
+| Edit > Regions > Eraser: its size | [ and ] on the canvas |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |

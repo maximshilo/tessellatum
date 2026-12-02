@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 from tessellatum.core import faces, ink, kernels, marks, mixing, redraw, subject, text, tones
-from tessellatum.core.edits import EditOutcome, RegionEdit, apply_edits
+from tessellatum.core.edits import EditOutcome, Footprint, RegionEdit, apply_edits
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.labels import text_box_size
 from tessellatum.core.color_names import legend_names
@@ -328,8 +328,10 @@ class PageModel:
     # How far the vote that settles the edges reaches at each pixel, in steps from the page's own, as the strokes moved
     # it (HxW int8, from ``strokes.LEAST_SMOOTHING`` to ``strokes.MOST_SMOOTHING``), or None where it is the page's own.
     smoothing_areas: np.ndarray | None = None
-    # What became of each of the painter's region edits (``handling.edits``), in order (see ``edits.EditOutcome``).
+    # What became of each of the painter's region edits (``handling.edits``), in order (see ``edits.EditOutcome``),
+    # and the pixels each one made changed (``edits.Footprint``; None for one not made).
     edit_outcomes: tuple[EditOutcome, ...] = ()
+    edit_footprints: tuple[Footprint | None, ...] = ()
 
 
 @dataclass
@@ -1277,13 +1279,14 @@ def _make_page(
     region_id_map, region_color, printed_ink = made.region_id_map, made.region_color, made.printed_ink
     ink_gray, letters = made.ink_gray, made.letters
     edit_outcomes: tuple[EditOutcome, ...] = ()
+    edit_footprints: tuple[Footprint | None, ...] = ()
     if handling.edits:
         check_cancelled()
         stages.start("edits")
         edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink,
                                       resized, min_area_px, min_width_px)
         region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
-        edit_outcomes = edited.outcomes
+        edit_outcomes, edit_footprints = edited.outcomes, edited.footprints
         if palette_mixes:
             palette_mixes = palette_mixes + added_mixes
     clearable = None
@@ -1395,7 +1398,7 @@ def _make_page(
         labels=rendered.labels, line_art=line_art, ink_lines=ink_lines, drawn_from_colors=ink_mask is None,
         mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
         detail_areas=levels.areas, detail_base=levels.base, smoothing_areas=levels.smoothing,
-        edit_outcomes=edit_outcomes,
+        edit_outcomes=edit_outcomes, edit_footprints=edit_footprints,
     )
     stages.end()
     return GeneratedPage(

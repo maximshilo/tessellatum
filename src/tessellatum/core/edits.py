@@ -23,6 +23,10 @@ the page prints, or on lettering), its two points in one region already, or regi
 again after a change of settings is a new page, so an edit that applied before may no longer, and one that didn't may
 now: nothing is dropped. Edits never make a region thinner, so a page's brush rule holds after them.
 
+Each edit made also comes back with its footprint (``Footprint``): the pixels it changed -- the region it recolored,
+the region its merge joined to another, the region its split cut -- as they were when it was made, before the regions
+of their color joined them. It is where the painter made the edit, for the eraser to find it by.
+
 Qt-free: NumPy and OpenCV only.
 """
 
@@ -97,16 +101,38 @@ class EditOutcome:
     new_color: bool = False
 
 
+@dataclass(frozen=True)
+class Footprint:
+    """The pixels an edit changed, on the region map it was made on: ``mask`` (bool) over the box whose top left is
+    (``top``, ``left``)."""
+
+    top: int
+    left: int
+    mask: np.ndarray
+
+    def touches(self, pixels: np.ndarray) -> bool:
+        """Whether any of ``pixels`` (a bool map of the region map's size) is one of the footprint's."""
+        h, w = self.mask.shape
+        return bool((pixels[self.top: self.top + h, self.left: self.left + w] & self.mask).any())
+
+    def paint(self, pixels: np.ndarray) -> None:
+        """Set the footprint's pixels in ``pixels`` (a bool map of the region map's size)."""
+        h, w = self.mask.shape
+        pixels[self.top: self.top + h, self.left: self.left + w] |= self.mask
+
+
 @dataclass
 class EditedRegions:
     """A page's regions after its edits (see ``apply_edits``): the region map, each region's color, the palette (the
-    page's own, then the colors the recolors added, in the order added), and each edit's outcome, in order."""
+    page's own, then the colors the recolors added, in the order added), and each edit's outcome and footprint (None
+    for one not made), in order."""
 
     region_id_map: np.ndarray
     region_color: np.ndarray
     palette_bgr: np.ndarray
     outcomes: tuple[EditOutcome, ...]
     added: list[int] = field(default_factory=list)  # the palette indices the recolors added
+    footprints: tuple[Footprint | None, ...] = ()
 
 
 def pixel_at(point: tuple[float, float], size: tuple[int, int]) -> tuple[int, int]:
@@ -146,6 +172,7 @@ def apply_edits(
     palette = palette_bgr
     added: list[int] = []
     outcomes = []
+    footprints: list[Footprint | None] = []
     if not edits:
         return EditedRegions(ids, colors, palette, (), added)
     ids = np.array(region_id_map, dtype=np.int32, copy=True)
@@ -155,12 +182,15 @@ def apply_edits(
     free = None if printed is None else ~np.asarray(printed, dtype=bool)
     boxes = _Boxes(ids)
     for edit in edits:
+        if len(footprints) < len(outcomes):
+            footprints.append(None)  # the edit before wasn't made
         if edit.kind == SPLIT:
             split = _split(ids, boxes, edit.points, min_area_px, min_width_px)
             if isinstance(split, str):
                 outcomes.append(EditOutcome(False, split))
                 continue
             region, parts = split
+            footprints.append(_footprint(ids, boxes, parts))
             colors = _colored_parts(ids, boxes, colors, palette, region, parts, picture_bgr)
             for part in parts:
                 _join_same_color(ids, boxes, colors, part, free, apart=set(parts))
@@ -177,6 +207,7 @@ def apply_edits(
             if is_new:
                 palette = np.vstack([palette, np.array(adding[::-1], dtype=np.uint8)[None]])
                 added.append(index)
+            footprints.append(_footprint(ids, boxes, [region]))
             colors[region] = index
             _join_same_color(ids, boxes, colors, region, free)
             outcomes.append(EditOutcome(True, new_color=is_new))
@@ -188,10 +219,26 @@ def apply_edits(
             if into not in _touching(ids, boxes.box(region, 1), region, free):
                 outcomes.append(EditOutcome(False, NOT_TOUCHING))
                 continue
+            footprints.append(_footprint(ids, boxes, [region]))
             boxes.join(ids, into, region)
             _join_same_color(ids, boxes, colors, into, free)
             outcomes.append(EditOutcome(True))
-    return EditedRegions(ids, colors, palette, tuple(outcomes), added)
+    if len(footprints) < len(outcomes):
+        footprints.append(None)
+    return EditedRegions(ids, colors, palette, tuple(outcomes), added, tuple(footprints))
+
+
+def _footprint(ids: np.ndarray, boxes: "_Boxes", regions: list[int]) -> Footprint:
+    """The pixels of ``regions`` as they are now: an edit's footprint."""
+    top, bottom, left, right = None, None, None, None
+    for region in regions:
+        rows, cols = boxes.box(region)
+        top = rows.start if top is None else min(top, rows.start)
+        bottom = rows.stop if bottom is None else max(bottom, rows.stop)
+        left = cols.start if left is None else min(left, cols.start)
+        right = cols.stop if right is None else max(right, cols.stop)
+    crop = ids[top:bottom, left:right]
+    return Footprint(top, left, np.isin(crop, regions))
 
 
 def _palette_index(

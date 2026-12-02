@@ -478,3 +478,32 @@ def test_the_boxes_kept_through_joins_and_a_split_are_those_found_afresh():
     assert not isinstance(split, str), split
     assert boxes._boxes == edits._Boxes(ids)._boxes
     assert split[1][1:] == list(range(boxes.next_id() - len(split[1]) + 1, boxes.next_id()))  # new ids after all
+
+
+def test_each_edit_made_has_its_footprint_the_pixels_it_changed_when_made():
+    ids, colors, palette = _three_bands()
+    band = np.zeros((10, 30), dtype=bool)
+    band[:, 10:20] = True
+    edited = apply_edits([
+        RegionEdit(RECOLOR, (_at(15),), RED[::-1]),  # the green band, which then joins the red bands beside it
+        RegionEdit(MERGE, (_at(5), _at(5))),  # one region already: not made
+        RegionEdit(SPLIT, ((point_of((0, 2), (30, 10))), point_of((29, 2), (30, 10)))),  # across the joined region
+    ], ids, colors, palette)
+    assert [o.applied for o in edited.outcomes] == [True, False, True]
+    recolor, merge, split = edited.footprints
+    assert merge is None
+    # The recolor's is the green band alone, not the red bands it joined.
+    whole = np.zeros((10, 30), dtype=bool)
+    recolor.paint(whole)
+    np.testing.assert_array_equal(whole, band)
+    assert recolor.touches(band) and not recolor.touches(~band)
+    # The split's is the region it cut, all of its parts: the whole page by then.
+    whole[:] = False
+    split.paint(whole)
+    assert whole.all()
+    # A merge's is the region joined to the other.
+    edited = apply_edits([RegionEdit(MERGE, (_at(15), _at(5)))], ids, colors, palette)
+    whole[:] = False
+    edited.footprints[0].paint(whole)
+    np.testing.assert_array_equal(whole, band)
+    assert apply_edits([], ids, colors, palette).footprints == ()

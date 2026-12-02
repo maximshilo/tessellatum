@@ -380,7 +380,7 @@ def test_the_regions_button_turns_the_region_tools_on_and_off(window):
     assert window.preview.region_tool() and not window.preview.line_tool()
     assert window.paint() == tuple(window.current_page.palette_rgb[0])  # no color picked: the legend's first
     assert island.color_button.text() == "Color 1"
-    assert set(island.tool_buttons) == {"recolor_tool", "merge_tool", "split_region"}
+    assert set(island.tool_buttons) == {"recolor_tool", "merge_tool", "split_region", "erase_edits"}
     window.commands["split_region"].setChecked(True)  # one tool at a time
     assert window.region_tool() == "split_region" and window.preview.line_tool() and not window.preview.region_tool()
     window.brush_on()  # the brush and the region tools take turns
@@ -514,3 +514,80 @@ def test_an_edit_shows_at_once_until_its_page_is_made(window):
     _settle(window)
     assert window.controls.edits()[-1].kind == SPLIT and not window.pending()
     assert window.preview.marks("pending") == []
+
+
+def test_the_eraser_takes_away_the_edits_it_paints_over(window):
+    from tessellatum.gui.preview_widget import ERASE_EDITS
+
+    for rgb in (COLORS[0], COLORS[5]):
+        window.select_region(_region_of(window, rgb))
+        next(a for a in _menu_actions(window.recolor_menu)[:-1] if a.isEnabled()).trigger()
+        _settle(window)
+    first, second = window.controls.edits()
+    window.commands["erase_edits"].setChecked(True)
+    view = window.preview
+    assert view.brush()[0] == ERASE_EDITS and not view.region_tool() and window.brush_island.isHidden()
+    radius = view.brush()[1]
+    QTest.keyClick(view.viewport(), Qt.Key_BracketRight)  # [ and ] size it
+    assert view.brush()[1] > radius and view.brush()[0] == ERASE_EDITS
+    # Where there's no edit: nothing to take away, no step to undo.
+    view.stroke_painted.emit(ERASE_EDITS, 0.01, [_middle(window, COLORS[2])])
+    assert window.controls.edits() == (first, second) and window.history.undo_text() == "Recolor Region"
+    # Over the second: it alone goes, one step to undo.
+    view.stroke_painted.emit(ERASE_EDITS, 0.01, [second.points[0]])
+    _settle(window)
+    assert window.controls.edits() == (first,) and window.history.undo_text() == "Erase Region Edits"
+    window.undo()
+    _settle(window)
+    assert window.controls.edits() == (first, second)
+    # A stroke across both takes both.
+    view.stroke_painted.emit(ERASE_EDITS, 0.01, [first.points[0], second.points[0]])
+    _settle(window)
+    assert window.controls.edits() == ()
+    window.commands["erase_edits"].setChecked(False)
+    assert view.brush()[0] is None
+
+
+def test_the_eraser_finds_a_recolor_where_it_was_made_not_in_the_region_it_joined(window):
+    from tessellatum.gui.preview_widget import ERASE_EDITS
+
+    beside = _middle(window, COLORS[1])
+    window.select_region(_region_of(window, COLORS[0]))
+    window.recolor_region(tuple(_color_at(window, beside)))  # the top left block joins the one beside it
+    _settle(window)
+    edit, = window.controls.edits()
+    assert window._region_at_point(edit.points[0]) == window._region_at_point(beside)
+    window.commands["erase_edits"].setChecked(True)
+    window.preview.stroke_painted.emit(ERASE_EDITS, 0.01, [beside])
+    assert window.controls.edits() == (edit,)  # painted over the region it joined, not where it was made
+    window.preview.stroke_painted.emit(ERASE_EDITS, 0.01, [edit.points[0]])
+    assert window.controls.edits() == ()
+
+
+def test_the_region_tools_fold_to_icons_then_two_rows_on_a_narrow_canvas(window):
+    from PySide6.QtWidgets import QWidget
+    from tessellatum.gui.regions_island import RegionsIsland
+
+    holder = QWidget()
+    holder.resize(2000, 400)
+    anchor_widget = QWidget(holder)
+    island = RegionsIsland(window.commands, holder)
+    island.follow(anchor_widget)
+    holder.show()
+    try:
+        widths, states = [], []
+        for width in (1900, None, 2):  # names; icons on one row (just short of the names' room); two rows
+            anchor_widget.setGeometry(0, 0, widths[0] if width is None else width, 300)
+            _app.processEvents()
+            widths.append(island.width())
+            states.append((island.named(), island.wrapped()))
+            done = island.done_button.geometry().translated(island.done_button.parentWidget().pos())
+            assert island.rect().contains(done)  # Done stays on the island
+        assert states == [(True, False), (False, False), (False, True)]
+        assert widths[0] > widths[1] > widths[2]
+        anchor_widget.setGeometry(0, 0, 1900, 300)  # room again: one row, named
+        _app.processEvents()
+        assert island.named() and not island.wrapped() and island.width() == widths[0]
+    finally:
+        holder.close()
+        holder.deleteLater()
