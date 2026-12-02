@@ -194,7 +194,8 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   drawn; Space or the middle button still pans). Each part takes the legend color nearest its own part of the
   picture, so a region that took in two things is told apart; recolor a part if it should be otherwise. A split that
   would leave a part smaller than the page's smallest region, or too thin for the brush, isn't made, and the list
-  says why. Drawing the line needs a mouse, pen or touch.
+  says why. While you draw, the parts the line would make show in two tints; a line that would be refused turns red,
+  with the reason beside the pointer. Drawing the line needs a mouse, pen or touch.
 - **Eraser** paints over the page, as the detail brush's eraser does, and takes away the edits made where it
   paints: a recolor or a merge where its region was, a split where it cut, one step to undo for the stroke. It finds
   an edit where you made it: a region recolored to its neighbor's color joins the neighbor, but painting over the

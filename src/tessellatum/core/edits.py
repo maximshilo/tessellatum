@@ -299,6 +299,13 @@ class _Boxes:
     def __contains__(self, region: int) -> bool:
         return region in self._boxes
 
+    def copy(self) -> "_Boxes":
+        """Boxes of their own, to change without changing these."""
+        other = _Boxes.__new__(_Boxes)
+        other.shape = self.shape
+        other._boxes = {region: list(box) for region, box in self._boxes.items()}
+        return other
+
     def next_id(self) -> int:
         """An id after every region's: what a new region takes, as ``ids.max() + 1`` would give it."""
         return max(self._boxes, default=-1) + 1
@@ -429,6 +436,49 @@ def _split(ids: np.ndarray, boxes: _Boxes, points, min_area_px: int, min_width_p
             boxes.fit(part, rows, cols, crop == part)
         return region, parts
     return refused or NOT_DIVIDED
+
+
+@dataclass(frozen=True)
+class SplitPreview:
+    """What a split along a line would do (``split_preview``): the region it would cut and its parts, labeled 1, 2, ...
+    (0 for neither) over the box whose top left is (``top``, ``left``); or, ``region`` None, why it would be refused
+    (``NOT_DIVIDED``, ``TOO_SMALL``, ``TOO_THIN``)."""
+
+    region: int | None
+    top: int = 0
+    left: int = 0
+    parts: np.ndarray | None = None
+    reason: str | None = None
+
+
+def region_boxes(ids: np.ndarray) -> _Boxes:
+    """The box round each region of ``ids``: for ``split_preview`` to reuse while lines are drawn on one map."""
+    return _Boxes(ids)
+
+
+def split_preview(ids: np.ndarray, points, min_area_px: int = 1, min_width_px: float = 1.0,
+                  boxes: _Boxes | None = None) -> SplitPreview:
+    """What a split along ``points`` (shares of the page) would make of ``ids`` (left as it is), as ``apply_edits``
+    makes it there: the same region cut into the same parts, or refused for the same reason. ``boxes``
+    (``region_boxes(ids)``), if given, saves finding them again; it is left as it is too."""
+    if len(points) < 2:
+        return SplitPreview(None, reason=NOT_DIVIDED)
+    ids = np.array(ids, dtype=np.int32, copy=True)
+    boxes = _Boxes(ids) if boxes is None else boxes.copy()
+    split = _split(ids, boxes, points, min_area_px, min_width_px)
+    if isinstance(split, str):
+        return SplitPreview(None, reason=split)
+    region, parts = split
+    top, bottom, left, right = ids.shape[0], 0, ids.shape[1], 0
+    for part in parts:
+        rows, cols = boxes.box(part)
+        top, bottom = min(top, rows.start), max(bottom, rows.stop)
+        left, right = min(left, cols.start), max(right, cols.stop)
+    crop = ids[top:bottom, left:right]
+    labels = np.zeros(crop.shape, dtype=np.int32)
+    for number, part in enumerate(parts, start=1):
+        labels[crop == part] = number
+    return SplitPreview(region, top, left, labels)
 
 
 def _grown_over(pieces: np.ndarray, cut: np.ndarray) -> np.ndarray:

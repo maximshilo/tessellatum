@@ -192,7 +192,9 @@ class PreviewWidget(QGraphicsView):
     stroke_painted = Signal(str, float, object)
     brush_step = Signal(int)  # [ or ] on the canvas with the brush on: -1 for a smaller brush, 1 for a larger
     # A line drawn with the line tool on (``set_line_tool``): its points as shares of the page's width and height.
+    # While it is drawn, ``line_moved`` says its points so far at each move, and None once it ends (drawn or dropped).
     line_drawn = Signal(object)
+    line_moved = Signal(object)
     # With a region tool on (``set_region_tool``): the left button pressed on the page, where (an (x, y) share of its
     # width and height) and with which keys held; the pointer moved, where (None off the page) and whether the button
     # is held; the button let go, where (None off the page); and a press dropped (Esc, or the tool turned off).
@@ -294,6 +296,7 @@ class PreviewWidget(QGraphicsView):
         self._tool_down = False  # the left button held with a region tool on
         self._tool_cursor: Qt.CursorShape | None = None  # a region tool's own cursor, where it says what a release does
         self._line: list[QPointF] | None = None
+        self._line_refused = False
         self._line_item = QGraphicsPathItem(self.layers[INTERACTION])
         line_pen = QPen(QColor(255, 255, 255), 2, Qt.DashLine, Qt.RoundCap, Qt.RoundJoin)
         line_pen.setCosmetic(True)
@@ -417,11 +420,36 @@ class PreviewWidget(QGraphicsView):
         points, self._line = self._line, None
         self._line_item.hide()
         self._line_shadow.hide()
+        if points is not None:
+            self.set_line_refused(None)
+            self.line_moved.emit(None)
         if not (emit and points and self._page_size and self._line_tool) or len(points) < 2:
             return
+        self.line_drawn.emit(self._line_shares(points))
+
+    def _line_shares(self, points) -> list[tuple[float, float]]:
         w, h = self._page_size
-        shares = [(min(max(p.x() / w, 0.0), 1.0), min(max(p.y() / h, 0.0), 1.0)) for p in points]
-        self.line_drawn.emit(shares)
+        return [(min(max(p.x() / w, 0.0), 1.0), min(max(p.y() / h, 0.0), 1.0)) for p in points]
+
+    def set_line_refused(self, reason: str | None) -> None:
+        """Show the line being drawn as one that would be refused, ``reason`` beside the pointer; None, as any."""
+        refused = reason is not None
+        if refused == self._line_refused and not refused:
+            return
+        self._line_refused = refused
+        pen = QPen(QColor(220, 40, 40) if refused else QColor(255, 255, 255), 2, Qt.DashLine, Qt.RoundCap,
+                   Qt.RoundJoin)
+        pen.setCosmetic(True)
+        self._line_item.setPen(pen)
+        if refused and self._line:
+            at = self.mapFromScene(self._line[-1])
+            QToolTip.showText(self.viewport().mapToGlobal(at), reason, self.viewport())
+        else:
+            QToolTip.hideText()
+
+    def line_refused(self) -> bool:
+        """Whether the line being drawn shows as one that would be refused."""
+        return self._line_refused
 
     def brush(self) -> tuple[str | None, float]:
         """The detail brush's kind (None while it is off) and its radius as a share of the page's long edge."""
@@ -984,6 +1012,8 @@ class PreviewWidget(QGraphicsView):
             if QLineF(point, self._line[-1]).length() >= 1.0:
                 self._line.append(point)
                 self._show_line()
+                if self._page_size:
+                    self.line_moved.emit(self._line_shares(self._line))
             event.accept()
             return
         if self._stroke is not None:
