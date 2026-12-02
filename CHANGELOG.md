@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.31] - 2026-12-02
+
+### Added
+- **Merge** on the region tools: drag from a region into a region beside it to join them. The region it would join
+  is outlined while the drag is over it, and the cursor says where it can't join; letting go elsewhere, or Esc,
+  merges nothing.
+
 ## [2.0.30] - 2026-12-02
 
 ### Added

@@ -3,6 +3,8 @@ floating over the canvas while one of them is on, as the detail brush's are (``g
 
 - **Recolor** paints the regions clicked, or dragged across, in the color chosen with the **Color** button: one of
   the legend's, or a color of the painter's own. Alt+click on the page takes a region's color instead.
+- **Merge** joins a region to one beside it: a drag from the first into the second, which is outlined while the drag
+  is over it.
 - **Split** cuts a region along a line drawn across it.
 
 The tools are the Edit menu's own commands (Edit > Regions), so a button and the menu always agree on which tool is
@@ -21,7 +23,7 @@ from tessellatum.gui.i18n import translate
 from tessellatum.gui.palette_inspector import swatch
 
 # The region tools' commands, in the island's order (``gui.actions``).
-REGION_TOOL_COMMANDS = ("recolor_tool", "split_region")
+REGION_TOOL_COMMANDS = ("recolor_tool", "merge_tool", "split_region")
 
 SWATCH = 16
 

@@ -186,6 +186,10 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   Alt+clicking a region on the page, chooses that color too. With *Mix colors from my paints* on, a color of your own
   becomes the mix of your paints nearest it, with its recipe on the legend; with your paints alone, unmixed, the menu
   offers the paints the legend doesn't have instead.
+- **Merge** joins a region to one beside it, in that region's color: press in the region and drag into its
+  neighbor. The neighbor it would join is outlined while the drag is over it; over a region it can't join (one it
+  doesn't touch, or, on line art, one its ink parts it from) the cursor says so, and letting go there, or off the
+  page, merges nothing. Esc drops the drag.
 - **Split** draws a line: drag it across a region to cut the region in two along it (Esc drops the line being
   drawn; Space or the middle button still pans). Each part takes the legend color nearest its own part of the
   picture, so a region that took in two things is told apart; recolor a part if it should be otherwise. A split that

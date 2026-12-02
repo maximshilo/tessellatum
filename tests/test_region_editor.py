@@ -380,7 +380,7 @@ def test_the_regions_button_turns_the_region_tools_on_and_off(window):
     assert window.preview.region_tool() and not window.preview.line_tool()
     assert window.paint() == tuple(window.current_page.palette_rgb[0])  # no color picked: the legend's first
     assert island.color_button.text() == "Color 1"
-    assert set(island.tool_buttons) == {"recolor_tool", "split_region"}
+    assert set(island.tool_buttons) == {"recolor_tool", "merge_tool", "split_region"}
     window.commands["split_region"].setChecked(True)  # one tool at a time
     assert window.region_tool() == "split_region" and window.preview.line_tool() and not window.preview.region_tool()
     window.brush_on()  # the brush and the region tools take turns
@@ -447,3 +447,37 @@ def test_a_color_picked_in_the_palette_is_painted_with(window):
     assert actions[2].isChecked() and actions[-1].text() == "Other Color…"
     actions[4].trigger()
     assert window.paint() == tuple(window.current_page.palette_rgb[4])
+
+
+def test_merge_by_dragging_from_a_region_into_one_beside_it(window):
+    window.commands["merge_tool"].setChecked(True)
+    assert window.preview.region_tool() and window.region_tool() == "merge_tool"
+    viewport = window.preview.viewport()
+    first, beside, apart = (_on_canvas(window, _middle(window, rgb)) for rgb in (COLORS[0], COLORS[1], COLORS[5]))
+    source, target = _region_of(window, COLORS[0]), _region_of(window, COLORS[1])
+    before = window.current_page.num_regions
+    # Over a region it doesn't touch: refused, nothing outlined; let go there, nothing is merged.
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, first)
+    QTest.mouseMove(viewport, apart)
+    assert window.merging() == (source, None) and window.preview.tool_cursor() == Qt.ForbiddenCursor
+    assert window.hint() == (None, 0)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, apart)
+    assert window.merging() == (None, None) and window.controls.edits() == ()
+    # Esc drops a drag.
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, first)
+    QTest.mouseMove(viewport, beside)
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert window.merging() == (None, None) and window.hint() == (None, 0)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, beside)
+    assert window.controls.edits() == ()
+    # Into a region beside it: outlined while the drag is over it, then merged, one step to undo.
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, first)
+    QTest.mouseMove(viewport, beside)
+    assert window.merging() == (source, target) and window.hint() == (target, 0)
+    assert window.preview.tool_cursor() == Qt.PointingHandCursor
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, beside)
+    assert window.preview.tool_cursor() is None and window.hint() == (None, 0)
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == MERGE and window.history.undo_text() == "Merge Regions"
+    assert window.current_page.num_regions == before - 1
