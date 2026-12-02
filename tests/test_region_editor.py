@@ -481,3 +481,36 @@ def test_merge_by_dragging_from_a_region_into_one_beside_it(window):
     edit, = window.controls.edits()
     assert edit.kind == MERGE and window.history.undo_text() == "Merge Regions"
     assert window.current_page.num_regions == before - 1
+
+
+def test_an_edit_shows_at_once_until_its_page_is_made(window):
+    from tessellatum.core.edits import SPLIT
+
+    def shown():
+        return window.preview.overlay(main_window.ANNOTATION, "pending") is not None
+
+    window.select_region(_region_of(window, COLORS[0]))
+    _menu_actions(window.recolor_menu)[1].trigger()
+    assert window.pending() and shown()  # before the page made with it
+    _settle(window)
+    assert not window.pending() and not shown()
+    # Two edits in a row both show, until the page has them; undo before then takes what showed away.
+    window.select_region(_region_of(window, COLORS[4]))
+    _menu_actions(window.recolor_menu)[0].trigger()
+    window.select_region(_region_of(window, COLORS[5]))
+    _menu_actions(window.recolor_menu)[0].trigger()
+    assert window.pending() and shown()
+    window.undo()
+    assert not window.pending() and not shown()
+    _settle(window)
+    # A split's line shows at once too.
+    ids = window.current_page.model.region_id_map
+    ys, xs = np.nonzero(ids == _region_of(window, COLORS[2]))
+    size = ids.shape[::-1]
+    x = int(np.median(xs))
+    window.commands["split_region"].setChecked(True)
+    window.preview.line_drawn.emit([point_of((x, 0), size), point_of((x, int(ys.max()) + 3), size)])
+    assert window.pending() and len(window.preview.marks("pending")) == 2
+    _settle(window)
+    assert window.controls.edits()[-1].kind == SPLIT and not window.pending()
+    assert window.preview.marks("pending") == []

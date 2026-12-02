@@ -205,8 +205,8 @@ that it shares the most edge with: the fix the inspector offers for a region the
 small or with no number.
 
 A recolored or merged region also joins the regions of its new color that it touches, so no line is left between two
-areas of one number, and the numbers are placed again. The page is made again at once, and each edit is one step to
-undo.
+areas of one number, and the numbers are placed again. An edit shows on the page the moment you make it (a region in
+its new color, a split's line), and the page is made again with it a moment later; each edit is one step to undo.
 
 The edits are listed under the region, as **Region Edits**, in the order made; pointing at one outlines its region on
 the canvas (or rings where it was asked, if it isn't made), and picking one picks its region. An edit
