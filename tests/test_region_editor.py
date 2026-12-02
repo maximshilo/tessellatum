@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import Qt, QTimer  # noqa: E402
+from PySide6.QtCore import QEvent, Qt, QTimer  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -315,3 +315,45 @@ def test_a_region_the_analysis_flags_is_offered_its_fix(monkeypatch, tmp_path):
 def _largest(window):
     stats = measures.region_stats(window.current_page.model.region_id_map)
     return int(np.argmax(stats.areas))
+
+
+def test_a_merge_entry_hovered_points_its_region_out(window):
+    region = _region_of(window, COLORS[0])
+    window.select_region(region)
+    menu = window.region_inspector.merge_menu
+    menu.popup(window.mapToGlobal(window.rect().center()))
+    _app.processEvents()
+    actions = [action for action in menu.actions() if not action.isSeparator()]
+    assert len(actions) >= 2
+    for action in actions[:2]:
+        menu.setActiveAction(action)  # as the pointer or the arrow keys do
+        _app.processEvents()
+        assert window.hint() == (action.data(), 0)
+        assert window.hint()[0] != region
+    QTest.keyClick(menu, Qt.Key_Down)  # from the keyboard too
+    _app.processEvents()
+    assert window.hint()[0] == menu.activeAction().data()
+    menu.close()
+    _app.processEvents()
+    assert window.hint() == (None, 0)
+
+
+def test_an_edit_pointed_at_in_the_list_points_its_region_out(window):
+    window.select_region(_region_of(window, COLORS[3]))
+    _menu_actions(window.region_inspector.recolor_menu)[0].trigger()
+    _settle(window)
+    model = window.current_page.model
+    size = model.region_id_map.shape[::-1]
+    window.controls.add_edit(RegionEdit(MERGE, (point_of((2, 2), size), point_of((size[0] - 3, size[1] - 3), size))),
+                             "Merge Regions")  # two blocks that don't touch: not made
+    window.generate_preview()
+    _settle(window)
+    window.select_region(None)
+    edits = window.region_edits
+    made, missed = window.controls.edits()
+    edits.list.itemEntered.emit(edits.list.item(0))
+    assert window.hint() == (window._region_at_point(made.points[0]), 0)
+    edits.list.itemEntered.emit(edits.list.item(1))
+    assert window.hint() == (None, 2)  # where the merge was asked, ringed (a light pen under the accent)
+    QApplication.sendEvent(edits.list.viewport(), QEvent(QEvent.Leave))
+    assert window.hint() == (None, 0)
