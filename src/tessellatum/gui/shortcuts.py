@@ -74,8 +74,23 @@ def context_keys() -> tuple[tuple[str, str, str], ...]:
             translate("shortcuts", "Canvas"),
         ),
         (
-            translate("shortcuts", "Smaller, larger detail brush"),
+            translate("shortcuts", "Smaller, larger detail brush or eraser"),
             translate("shortcuts", "[, ]"),
+            translate("shortcuts", "Canvas"),
+        ),
+        (
+            translate("shortcuts", "Take a region's color, with Recolor on"),
+            translate("shortcuts", "Alt+click"),
+            translate("shortcuts", "Canvas"),
+        ),
+        (
+            translate("shortcuts", "Drop a drag or a line being drawn"),
+            translate("shortcuts", "Esc"),
+            translate("shortcuts", "Canvas"),
+        ),
+        (
+            translate("shortcuts", "See the page without its region edits"),
+            translate("shortcuts", "Hold \\"),
             translate("shortcuts", "Canvas"),
         ),
         (

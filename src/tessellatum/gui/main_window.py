@@ -45,6 +45,7 @@ from tessellatum.app import project as projects
 from tessellatum.app.document import Document
 from tessellatum.app.history import SETTINGS, History
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
+from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
 from tessellatum.app.jobs import (
     EXPORT, INSPECTION, PREVIEW, PRINT_LAYOUT, RECIPES, SAVE, Job, JobManager, page_task,
 )
@@ -88,7 +89,7 @@ from tessellatum.gui.notifications import (
 )
 from tessellatum.gui.preview_widget import (
     ANNOTATION, BRUSH_COLORS, COMPARE_OFF, DIAGNOSTICS, ERASE_EDITS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL,
-    SPLIT_VERTICAL,
+    SPLIT_VERTICAL, WITHOUT_EDITS,
     PreviewWidget, SideBySide, VersionBar, ZoomBar, view_name,
 )
 from tessellatum.gui.status import BUSY, CANCELLED, DONE, FAILED, IDLE, StatusBar
@@ -717,6 +718,11 @@ class MainWindow(QMainWindow):
         for command_id in BRUSH_ACTIONS.values():
             # The brush and the region tools take the left button: one at a time.
             commands[command_id].toggled.connect(lambda on: on and self.region_tools_off())
+        # The page without its region edits, while asked for: the view shown before it.
+        self._before_without = None  # a view (``Version``, or another of the canvas's)
+        commands["without_edits"].toggled.connect(self._on_without_edits)
+        for view in (self.preview, self.compare_view):
+            view.peek.connect(self._on_peek)
         # While a split line is drawn, the parts it would make, at most every SPLIT_PREVIEW_MS.
         self._split_drawn = None  # the line so far, as shares of the page
         self._split_boxes = None  # (the region map, its boxes), found once a page
@@ -2074,6 +2080,10 @@ class MainWindow(QMainWindow):
         elif job.kind == RECIPES:
             self._recipes_for = (job.context, result)
             self._show_legend()
+        elif job.kind == WITHOUT_EDITS_JOB:
+            self.results.put(job.context, result)  # kept with the results, until they let it go
+            if self.commands["without_edits"].isChecked() and job.context == self._without_edits_key():
+                self._show_without_edits(result)
         elif job.kind == ANALYSIS_JOB:
             if job.context is self.current_page:
                 self._analyzed = job.context
@@ -2417,6 +2427,8 @@ class MainWindow(QMainWindow):
             if page is None or page.model is None or tuple(page.model.handling.edits) == tuple(self.controls.edits()):
                 self._clear_pending()
             self._show_edit_marks()
+            self.commands["without_edits"].setChecked(False)  # a new page: with its edits, as made
+            self.commands["without_edits"].setEnabled(self._without_edits_key() is not None)
         if page is None or page.model is None:
             self.jobs.drop(INSPECTION)
             return
@@ -2910,6 +2922,69 @@ class MainWindow(QMainWindow):
     def split_preview_shown(self) -> bool:
         """Whether the parts a split line being drawn would make are shown."""
         return self.preview.overlay(ANNOTATION, "splitting") is not None
+
+    def _without_edits_key(self):
+        """The result key of the page shown made without its region edits; None with no edits on it."""
+        made = self.document.result_settings()
+        if made is None or not made.edits or self.current_page is None:
+            return None
+        return self._result_key(dataclasses.replace(made, edits=()))
+
+    def _on_peek(self, held: bool) -> None:
+        """\\ held on the canvas (or let go): the page without its edits shown while it is."""
+        if held and self._without_edits_key() is None:
+            return  # no edits: nothing to compare with
+        self.commands["without_edits"].setChecked(held)
+
+    def _on_without_edits(self, on: bool) -> None:
+        """Page Without Edits turned on: the page shown made without its region edits shown in its place, kept with
+        the results or made once (its regions are cached: only the numbers and the drawing run); off, the page
+        again."""
+        if not on:
+            self._hide_without_edits()
+            return
+        key = self._without_edits_key()
+        if key is None:
+            self._say(translate("main_window", "The page has no region edits to compare with."))
+            self.commands["without_edits"].setChecked(False)
+            return
+        entry = self.results.get(key)
+        if entry is not None:
+            self._show_without_edits(entry.page)
+            return
+        if self.jobs.is_running(WITHOUT_EDITS_JOB):
+            return  # it shows when made
+        made = dataclasses.replace(self.document.result_settings(), edits=())
+        image = self.current_image_bgr
+        params, style, handling = made.difficulty_params(), made.page_style(), made.handling()
+        long_edge = pipeline.working_long_edge(image, params, handling, style.paper_format)
+        shown = self._before_without_version()
+        self.jobs.start(WITHOUT_EDITS_JOB, page_task(image, params, long_edge, style, handling, versions=(shown,)),
+                        label=translate("main_window", "The page without its edits at {long_edge} px").format(
+                            long_edge=long_edge),
+                        context=key)
+        self._say(translate("main_window", "Making the page without its region edits…"))
+
+    def _before_without_version(self) -> Version:
+        shown = self.preview.view() if self._before_without is None else self._before_without
+        return shown if isinstance(shown, Version) else Version.PAGE
+
+    def _show_without_edits(self, page) -> None:
+        if self.preview.view() != WITHOUT_EDITS:
+            self._before_without = self.preview.view()
+        self.preview.set_view_image(WITHOUT_EDITS, page.image(self._before_without_version()))
+        self.preview.show_version(WITHOUT_EDITS)
+        self._say(translate("main_window", "The page without its region edits."))
+
+    def _hide_without_edits(self) -> None:
+        if self.preview.view() == WITHOUT_EDITS:
+            self.preview.show_version(self._before_without if self._before_without is not None else Version.PAGE)
+        self.preview.set_view_image(WITHOUT_EDITS, None)
+        self._before_without = None
+
+    def without_edits_shown(self) -> bool:
+        """Whether the canvas shows the page without its region edits."""
+        return self.preview.view() == WITHOUT_EDITS
 
     def split_along(self, points) -> None:
         """A line drawn with the split tool, its points as shares of the page: the region it cuts across split along

@@ -134,6 +134,8 @@ COMMANDS = (
     Command("grid", "&Grid", VIEW, "A grid over the page, every centimeter (or inch) on paper", None, ("Ctrl+'",),
             checkable=True),
     Command("page_bounds", "Page &Bounds", VIEW, "The sheet the page prints on, and its margins", checkable=True),
+    Command("without_edits", "Page &Without Edits", VIEW, "The page as it is without your region edits, to see what "
+            "they changed; holding \\ on the canvas shows it too, until you let go", checkable=True),
     Command("detail_areas", "&Detail Areas", VIEW, "Where the page has more detail (the faces and subject found, and "
             "the detail brush's strokes) and where it is simpler, tinted over the page", None, ("Ctrl+Shift+A",),
             checkable=True),

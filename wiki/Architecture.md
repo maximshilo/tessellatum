@@ -122,7 +122,8 @@ never draws the page again, and none of them but the artwork from the page's own
 - **Jobs.** The UI thread never runs the pipeline. Every slow step is a `Job` run by the window's `JobManager`
   (`app/jobs.py`) on a thread of its own: the preview (with its three versions), the preview laid out at print size
   (for the zoom and the export), a page made afresh to export, writing the file (the PDF, the PNG drawn in pixels with
-  QtPdf, a palette; not cancellable), and the legend's recipes. A job records the document's revision, picture and
+  QtPdf, a palette; not cancellable), the legend's recipes, and the page shown made without its region edits (for
+  Page Without Edits, kept with the results). A job records the document's revision, picture and
   settings when it starts; its task gets a progress callback and a cancel flag and never touches a widget. Its outcome
   comes back through a queued signal and is checked on the GUI thread: it is delivered only if the job is still the
   newest of its kind, wasn't cancelled, and is of the picture the document still holds (plus the job's own check,

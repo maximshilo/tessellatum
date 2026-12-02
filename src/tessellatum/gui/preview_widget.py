@@ -78,6 +78,9 @@ PREVIOUS = QT_TRANSLATE_NOOP("preview_widget", "Previous version")
 PREVIOUS_DESCRIPTION = QT_TRANSLATE_NOOP("preview_widget", "The page made before this one, kept with the results: to "
                                                            "see what a change did.")
 
+# The page shown made without its region edits: a view shown while it is asked for (``peek``), never compared.
+WITHOUT_EDITS = QT_TRANSLATE_NOOP("preview_widget", "Without edits")
+
 # How two views are compared: not at all; side by side, in two canvases that move together; or split, the second view
 # past a divider dragged across the page, up and down or across.
 COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL = "off", "side by side", "split vertical", "split horizontal"
@@ -198,6 +201,8 @@ class PreviewWidget(QGraphicsView):
     # With a region tool on (``set_region_tool``): the left button pressed on the page, where (an (x, y) share of its
     # width and height) and with which keys held; the pointer moved, where (None off the page) and whether the button
     # is held; the button let go, where (None off the page); and a press dropped (Esc, or the tool turned off).
+    # The \ key held on the canvas (True), and let go (False): the page without its edits asked for while it is held.
+    peek = Signal(bool)
     tool_pressed = Signal(object, object)
     tool_moved = Signal(object, bool)
     tool_released = Signal(object)
@@ -297,6 +302,7 @@ class PreviewWidget(QGraphicsView):
         self._tool_cursor: Qt.CursorShape | None = None  # a region tool's own cursor, where it says what a release does
         self._line: list[QPointF] | None = None
         self._line_refused = False
+        self._peeking = False  # \ held
         self._line_item = QGraphicsPathItem(self.layers[INTERACTION])
         line_pen = QPen(QColor(255, 255, 255), 2, Qt.DashLine, Qt.RoundCap, Qt.RoundJoin)
         line_pen.setCosmetic(True)
@@ -928,6 +934,12 @@ class PreviewWidget(QGraphicsView):
                 self._show_cursor()
             event.accept()
             return
+        if event.key() == Qt.Key_Backslash and not event.modifiers():
+            if not event.isAutoRepeat() and not self._peeking:
+                self._peeking = True
+                self.peek.emit(True)
+            event.accept()
+            return
         super().keyPressEvent(event)
 
     def keyReleaseEvent(self, event: QKeyEvent) -> None:
@@ -936,7 +948,20 @@ class PreviewWidget(QGraphicsView):
             self._show_cursor()
             event.accept()
             return
+        if event.key() == Qt.Key_Backslash and not event.isAutoRepeat():
+            self._end_peek()
+            event.accept()
+            return
         super().keyReleaseEvent(event)
+
+    def _end_peek(self) -> None:
+        if self._peeking:
+            self._peeking = False
+            self.peek.emit(False)
+
+    def focusOutEvent(self, event) -> None:
+        self._end_peek()  # its release goes elsewhere
+        super().focusOutEvent(event)
 
     def leaveEvent(self, event) -> None:
         self._brush_ring.hide()  # the brush is where the cursor is, on the canvas

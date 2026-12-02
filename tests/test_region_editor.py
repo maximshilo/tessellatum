@@ -667,3 +667,36 @@ def test_a_split_line_shows_the_parts_it_would_make_as_it_is_drawn(window):
     assert not window.split_preview_shown() and not view.line_refused()
     QTest.mouseRelease(view.viewport(), Qt.LeftButton, Qt.NoModifier, _on_canvas(window, end))
     assert window.controls.edits() == ()
+
+
+def test_holding_the_key_shows_the_page_without_its_edits(window):
+    from tessellatum.gui.preview_widget import WITHOUT_EDITS, pil_to_qimage
+
+    view, command = window.preview, window.commands["without_edits"]
+    QTest.keyPress(view, Qt.Key_Backslash)  # no edits: nothing happens
+    assert not command.isChecked() and not command.isEnabled() and view.view() != WITHOUT_EDITS
+    QTest.keyRelease(view, Qt.Key_Backslash)
+    window.select_region(_region_of(window, COLORS[0]))
+    next(a for a in _menu_actions(window.recolor_menu)[:-1] if a.isEnabled()).trigger()
+    _settle(window)
+    assert command.isEnabled()
+    edited = window.current_page
+    QTest.keyPress(view, Qt.Key_Backslash)
+    _settle(window)  # made once
+    assert command.isChecked() and window.without_edits_shown()
+    assert window.current_page is edited  # shown, not made the page
+    QTest.keyRelease(view, Qt.Key_Backslash)
+    assert not command.isChecked() and not window.without_edits_shown() and view.view() == main_window.Version.PAGE
+    assert WITHOUT_EDITS not in view.views()
+    # The second time it is kept with the results: shown at once. The command does the same.
+    command.setChecked(True)
+    assert window.without_edits_shown() and window.jobs.is_idle()
+    shown = view._previews[WITHOUT_EDITS].copy()
+    command.setChecked(False)
+    assert not window.without_edits_shown()
+    # The page without edits is the page made without them.
+    window.controls.set_edits((), "Clear Region Edits")
+    window.generate_preview()
+    _settle(window)
+    assert shown == pil_to_qimage(window.current_page.image(main_window.Version.PAGE))
+    assert not command.isEnabled()
