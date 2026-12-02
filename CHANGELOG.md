@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.33] - 2026-12-02
+
+### Added
+- **Eraser** on the region tools: paint over the page to take away the region edits made there, one step to undo for
+  the stroke, sized with [ and ] as the detail brush. An edit is found where it was made: a recolored region that
+  joined its neighbor isn't erased by painting over the neighbor.
+
+### Changed
+- On a canvas too narrow for the region tools on one row, even by their icons, the color, Clear and Done go on a
+  second row.
+
 ## [2.0.32] - 2026-12-02
 
 ### Added

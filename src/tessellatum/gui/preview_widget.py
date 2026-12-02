@@ -88,7 +88,9 @@ DIVIDER_GRAB_PX = 6
 
 # The detail brush's colors on the canvas, translucent: green where it asks for more detail, blue where for less, gray
 # where the eraser takes strokes away.
-BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128)}
+# The region tools' eraser (``gui.regions_island``): a brush that paints over region edits to take them away.
+ERASE_EDITS = "erase edits"
+BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128), ERASE_EDITS: (128, 128, 128)}
 BRUSH_ALPHA = 110
 # How long the pointer rests, with the brush on, before the canvas says what the detail is under it.
 LEVEL_TIP_DELAY_MS = 700
@@ -442,7 +444,8 @@ class PreviewWidget(QGraphicsView):
 
     def _show_level_tip(self) -> None:
         """The detail under the resting pointer, as a tooltip, while the brush is on and no stroke is painted."""
-        if self._brush is None or self._stroke is not None or self.level_text is None or not self._page_size:
+        if self._brush in (None, ERASE_EDITS) or self._stroke is not None or self.level_text is None \
+                or not self._page_size:
             return
         point = self.page_point(self._resting)
         w, h = self._page_size

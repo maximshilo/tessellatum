@@ -6,6 +6,7 @@ floating over the canvas while one of them is on, as the detail brush's are (``g
 - **Merge** joins a region to one beside it: a drag from the first into the second, which is outlined while the drag
   is over it.
 - **Split** cuts a region along a line drawn across it.
+- **Eraser** paints over the page to take away the edits made there (``[`` and ``]`` size it, as the detail brush).
 
 The tools are the Edit menu's own commands (Edit > Regions), so a button and the menu always agree on which tool is
 on. **Clear** takes every region edit away; **Done** turns the tools off, as the Regions button above the canvas does.
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor
-from PySide6.QtWidgets import QHBoxLayout, QMenu, QSizePolicy, QToolButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from tessellatum.core.color_names import hex_code
 from tessellatum.gui.brush_island import FloatingIsland, divider
@@ -23,7 +24,7 @@ from tessellatum.gui.i18n import translate
 from tessellatum.gui.palette_inspector import swatch
 
 # The region tools' commands, in the island's order (``gui.actions``).
-REGION_TOOL_COMMANDS = ("recolor_tool", "merge_tool", "split_region")
+REGION_TOOL_COMMANDS = ("recolor_tool", "merge_tool", "split_region", "erase_edits")
 
 SWATCH = 16
 
@@ -40,9 +41,12 @@ class RegionsIsland(FloatingIsland):
         super().__init__(parent)
         self.setObjectName("regionsIsland")
         self.setAccessibleName(translate("regions_island", "Region tools"))
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 4, 6, 4)
+        rows = QVBoxLayout(self)
+        rows.setContentsMargins(6, 4, 6, 4)
+        rows.setSpacing(4)
+        layout = QHBoxLayout()
         layout.setSpacing(2)
+        rows.addLayout(layout)
         for command_id in REGION_TOOL_COMMANDS:
             button = QToolButton()
             button.setObjectName("brushTool")
@@ -51,7 +55,18 @@ class RegionsIsland(FloatingIsland):
             button.setFocusPolicy(Qt.TabFocus)
             layout.addWidget(button)
             self.tool_buttons[command_id] = button
-        layout.addWidget(divider())
+        lead = divider()
+        layout.addWidget(lead)
+        # The color, Clear and Done: beside the tools, or below them where the island is too wide for one row.
+        rest = QWidget()
+        first, layout = layout, QHBoxLayout(rest)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        first.addWidget(rest)
+        second = QHBoxLayout()
+        second.setSpacing(2)
+        rows.addLayout(second)
+        self.wrap(rest, lead, first, second)
         self.color_menu = QMenu(self)
         self.color_button = QToolButton()
         self.color_button.setObjectName("regionsColor")

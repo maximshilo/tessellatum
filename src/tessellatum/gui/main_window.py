@@ -87,7 +87,8 @@ from tessellatum.gui.notifications import (
     show_in_folder,
 )
 from tessellatum.gui.preview_widget import (
-    ANNOTATION, BRUSH_COLORS, COMPARE_OFF, DIAGNOSTICS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL, SPLIT_VERTICAL,
+    ANNOTATION, BRUSH_COLORS, COMPARE_OFF, DIAGNOSTICS, ERASE_EDITS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL,
+    SPLIT_VERTICAL,
     PreviewWidget, SideBySide, VersionBar, ZoomBar, view_name,
 )
 from tessellatum.gui.status import BUSY, CANCELLED, DONE, FAILED, IDLE, StatusBar
@@ -669,6 +670,7 @@ class MainWindow(QMainWindow):
         commands["clear_edits"].triggered.connect(self.clear_edits)
         commands["recolor_tool"].setIconText(translate("main_window", "Recolor"))  # its button's, on the island
         commands["merge_tool"].setIconText(translate("main_window", "Merge"))
+        commands["erase_edits"].setIconText(translate("main_window", "Eraser"))
         commands["split_region"].setIconText(translate("main_window", "Split"))
         self.region_inspector.fix_button.setDefaultAction(commands["merge_into_neighbor"])
         commands["merge_into_neighbor"].triggered.connect(self.merge_into_neighbor)
@@ -2239,6 +2241,8 @@ class MainWindow(QMainWindow):
         self.brush_island.setVisible(kind is not None)
         self.brush_island.set_kind(kind)
         self.brush_island.set_radius(self._brush_radius)
+        if kind is None and hasattr(self, "regions_island") and self.region_tool() == "erase_edits":
+            kind = ERASE_EDITS  # the region tools' eraser, a brush on the canvas as the detail brush is
         for view in (self.preview, self.compare_view):
             view.set_brush(kind, self._brush_radius)
         self._show_detail_areas()
@@ -2279,8 +2283,12 @@ class MainWindow(QMainWindow):
         """The detail brush ``factor`` times as large, within its limits."""
         self._brush_radius = min(max(self._brush_radius * factor, MIN_BRUSH_RADIUS), MAX_BRUSH_RADIUS)
         self._show_brush()
-        size = translate("main_window", "Detail brush: {size:.1f}% of the picture across.").format(
-            size=200 * self._brush_radius)
+        if self.brush_kind() is None and self.region_tool() == "erase_edits":
+            size = translate("main_window", "Eraser: {size:.1f}% of the picture across.").format(
+                size=200 * self._brush_radius)
+        else:
+            size = translate("main_window", "Detail brush: {size:.1f}% of the picture across.").format(
+                size=200 * self._brush_radius)
         self._say(size)
 
     def set_brush_strengths(self, regions: int, smoothing: int) -> None:
@@ -2292,6 +2300,9 @@ class MainWindow(QMainWindow):
         return self._strengths
 
     def _on_stroke_painted(self, kind: str, radius: float, points) -> None:
+        if kind == ERASE_EDITS:
+            self.erase_edits(points, radius)
+            return
         regions, smoothing = self._strengths
         if kind != ERASE and regions == smoothing == 0:
             self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
@@ -2512,6 +2523,8 @@ class MainWindow(QMainWindow):
             elif command_id == "split_region":
                 self._say(translate("main_window", "Draw a line across a region to split it; Space or the middle "
                                                    "button pans."))
+            elif command_id == "erase_edits":
+                self._say(translate("main_window", "Paint over edits to take them away; [ and ] size the eraser."))
         self._show_region_tools()
 
     def _show_region_tools(self) -> None:
@@ -2521,6 +2534,7 @@ class MainWindow(QMainWindow):
         for view in (self.preview, self.compare_view):
             view.set_line_tool(tool == "split_region")
             view.set_region_tool(tool in ("recolor_tool", "merge_tool"))
+        self._show_brush()  # the eraser is a brush on the canvas
         if (tool != "recolor_tool" and self._painting is not None) or (tool != "merge_tool" and self._merging):
             self._on_tool_dropped()
 
@@ -2611,6 +2625,43 @@ class MainWindow(QMainWindow):
         self._show_painting()
         self._merging = self._merge_into = None
         self._show_merging()
+
+    def erase_edits(self, points, radius: float) -> None:
+        """The region tools' eraser painted along ``points`` (shares of the page), ``radius`` (a share of its long
+        edge) round: every edit whose footprint it touches taken away -- one made, the pixels it changed; one not made
+        (or not on the page shown yet), its point or line -- one step to undo, and the page made again."""
+        page = self.current_page
+        edits = tuple(self.controls.edits())
+        if page is None or page.model is None or not edits:
+            return
+        model = page.model
+        h, w = model.region_id_map.shape
+        stroke = np.zeros((h, w), dtype=np.uint8)
+        reach = max(1, round(radius * max(w, h)))
+        pixels = [region_edits.pixel_at(point, (w, h)) for point in points]
+        for x, y in pixels:
+            cv2.circle(stroke, (x, y), reach, 1, -1)
+        if len(pixels) > 1:
+            cv2.polylines(stroke, [np.array(pixels, dtype=np.int32).reshape(-1, 1, 2)], False, 1, 2 * reach)
+        stroke = stroke.astype(bool)
+        made = tuple(model.handling.edits)
+        known = edits[: len(made)] == made
+        kept = []
+        for index, edit in enumerate(edits):
+            footprint = model.edit_footprints[index] if known and index < len(model.edit_footprints) else None
+            if footprint is not None:
+                hit = footprint.touches(stroke)
+            elif edit.kind == SPLIT:
+                hit = bool((region_edits.split_line(edit.points, (w, h)) & stroke).any())
+            else:
+                hit = any(stroke[y, x] for x, y in (region_edits.pixel_at(p, (w, h)) for p in edit.points))
+            if not hit:
+                kept.append(edit)
+        if len(kept) == len(edits):
+            return  # no edit there: nothing to undo
+        self.controls.set_edits(tuple(kept), translate("main_window", "Erase Region Edits"))
+        self._sync_edit_commands()
+        self._generate_after_stroke()
 
     def _start_merge(self, point) -> None:
         """A Merge drag starts in the region at ``point``: the regions it may join are those it touches along an edge

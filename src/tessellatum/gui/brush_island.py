@@ -18,6 +18,7 @@ import math
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QPainter, QPen
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
@@ -86,6 +87,7 @@ class FloatingIsland(QFrame):
         self.tool_buttons: dict[str, QToolButton] = {}
         self._folding: list[tuple[QToolButton, Qt.ToolButtonStyle, str | None]] = []
         self._anchor: QWidget | None = None
+        self._wrap: tuple[QWidget, QWidget, QBoxLayout, QBoxLayout] | None = None
         manager = theme.current()
         if manager is not None:
             manager.changed.connect(self._on_scheme_changed)  # a method: it stops with the island
@@ -98,6 +100,26 @@ class FloatingIsland(QFrame):
         wide even with its tools by their icons; it keeps the style it has now otherwise."""
         self._folding.append((button, button.toolButtonStyle(), icon))
         self._show_icons()
+
+    def wrap(self, part: QWidget, lead: QWidget, first: QBoxLayout, second: QBoxLayout) -> None:
+        """Let ``part``, at the end of the ``first`` row after the divider ``lead``, move down to the ``second`` row
+        (and ``lead`` go), where the island is too wide even with every button by its icon."""
+        self._wrap = (part, lead, first, second)
+
+    def _set_wrapped(self, wrapped: bool) -> None:
+        if self._wrap is None:
+            return
+        part, lead, first, second = self._wrap
+        into = second if wrapped else first
+        if into.indexOf(part) < 0:
+            (first if wrapped else second).removeWidget(part)
+            into.addWidget(part)
+        lead.setVisible(not wrapped)
+        self.layout().activate()
+
+    def wrapped(self) -> bool:
+        """Whether the island is on two rows, too narrow a place for one."""
+        return self._wrap is not None and self._wrap[3].indexOf(self._wrap[0]) >= 0
 
     def _show_icons(self) -> None:
         manager = theme.current()
@@ -118,12 +140,14 @@ class FloatingIsland(QFrame):
         if self._anchor is None:
             return
         box = self._anchor.geometry()
-        for folded in range(3):  # names; the tools by their icons; every button that can, by its icon
+        # Names; the tools by their icons; every button that can, by its icon; and that on two rows.
+        for folded in range(4 if self._wrap is not None else 3):
             self._set_named(folded == 0)
             for button, style, _icon in self._folding:
-                wanted = Qt.ToolButtonIconOnly if folded == 2 else style
+                wanted = Qt.ToolButtonIconOnly if folded >= 2 else style
                 if button.toolButtonStyle() != wanted:
                     button.setToolButtonStyle(wanted)
+            self._set_wrapped(folded == 3)
             if self.sizeHint().width() <= box.width() - 16:
                 break
         self.adjustSize()
