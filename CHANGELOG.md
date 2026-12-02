@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.34] - 2026-12-02
+
+### Added
+- **Show Edits** on the region tools (on at first): every region edited is outlined on the canvas, and each edit
+  that couldn't be made on this page is ringed; rest the pointer on a ring to see why.
+
 ## [2.0.33] - 2026-12-02
 
 ### Added

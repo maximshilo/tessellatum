@@ -199,6 +199,9 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   paints: a recolor or a merge where its region was, a split where it cut, one step to undo for the stroke. It finds
   an edit where you made it: a region recolored to its neighbor's color joins the neighbor, but painting over the
   neighbor leaves the recolor be. [ and ] on the canvas size it.
+- **Show Edits** (on at first) outlines every region you've edited, and puts a dashed ring where an edit couldn't be
+  made on this page; rest the pointer on the ring to see why. It shows only while the region tools are on, and never
+  on an export.
 - **Clear** takes every region edit away.
 
 From the keyboard, pick a region (Enter on a color, then Up and Down) and use **Edit > Regions**: **Recolor Region…**

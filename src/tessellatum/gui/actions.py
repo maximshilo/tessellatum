@@ -106,6 +106,9 @@ COMMANDS = (
     Command("erase_edits", "&Eraser", EDIT, "Paint over the page to take away the region edits made there ([ and ] "
             "on the canvas size it); Space or the middle button still pans", "eraser", checkable=True,
             submenu=REGIONS_MENU),
+    Command("show_edits", "Sho&w Edits", EDIT, "While the region tools are on, outline the regions you've edited "
+            "and ring each edit not made; rest the pointer on a ring to see why", "show", checkable=True,
+            submenu=REGIONS_MENU),
     Command("recolor_region", "&Recolor Region…", EDIT, "Paint the region picked in another color: one of the "
             "legend's, or a color of your own", submenu=REGIONS_MENU),
     Command("merge_region", "&Merge Region…", EDIT, "Join the region picked to a region beside it, in that region's "
@@ -287,7 +290,7 @@ class Actions(QObject):
                     if command.id == COMPARE_WITH_ACTIONS[Version.PAGE]:
                         submenu.addSeparator()
                     submenu.addAction(action)
-                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger", "erase_edits",
+                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger", "show_edits",
                                       "merge_into_neighbor"):
                         submenu.addSeparator()
                     continue
