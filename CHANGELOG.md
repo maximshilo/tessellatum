@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.38] - 2026-12-02
+
+### Fixed
+- A test of the split preview waits for the preview to be worked out rather than a fixed time, which a slow CI
+  runner overran.
+
 ## [2.0.37] - 2026-12-02
 
 ### Changed
