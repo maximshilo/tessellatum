@@ -88,7 +88,10 @@ class FloatingIsland(QFrame):
         self._anchor: QWidget | None = None
         manager = theme.current()
         if manager is not None:
-            manager.changed.connect(lambda _scheme: self._show_icons())
+            manager.changed.connect(self._on_scheme_changed)  # a method: it stops with the island
+
+    def _on_scheme_changed(self, _scheme: str) -> None:
+        self._show_icons()
 
     def fold(self, button: QToolButton, icon: str | None = None) -> None:
         """Let ``button`` show ``icon`` (a key of ``icons.NAMES``; its own icon if None) alone, where the island is too
