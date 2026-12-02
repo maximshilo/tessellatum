@@ -519,11 +519,13 @@ def test_an_edit_shows_at_once_until_its_page_is_made(window):
 def test_the_eraser_takes_away_the_edits_it_paints_over(window):
     from tessellatum.gui.preview_widget import ERASE_EDITS
 
-    for rgb in (COLORS[0], COLORS[5]):
-        window.select_region(_region_of(window, rgb))
+    # Two blocks apart, found by where they are before any edit: a recolor may give a block another's color.
+    for point in (_middle(window, COLORS[0]), _middle(window, COLORS[5])):
+        window.select_region(window._region_at_point(point))
         next(a for a in _menu_actions(window.recolor_menu)[:-1] if a.isEnabled()).trigger()
         _settle(window)
     first, second = window.controls.edits()
+    assert first.points != second.points
     window.commands["erase_edits"].setChecked(True)
     view = window.preview
     assert view.brush()[0] == ERASE_EDITS and not view.region_tool() and window.brush_island.isHidden()
