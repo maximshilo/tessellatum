@@ -467,6 +467,13 @@ def _paints_bgr(paints: tuple[tuple[str, tuple[int, int, int]], ...]) -> np.ndar
     return np.array([rgb for _name, rgb in paints], dtype=np.uint8).reshape(-1, 3)[:, ::-1].copy()
 
 
+def paintable_limits(model: PageModel) -> tuple[int, float]:
+    """The smallest region and the narrowest part of one (in pixels) that ``model``'s page was held to, as the
+    edits on it are: what a split's parts must keep."""
+    h, w = model.region_id_map.shape
+    return _paintable_limits(model.params, (w, h), model.style.paper_format)
+
+
 def _paintable_limits(params: DifficultyParams, size: tuple[int, int], paper: PaperFormat = A4) -> tuple[int, float]:
     """The region stage's limits for a page of ``size`` (width, height) in pixels, made for ``paper``.
 

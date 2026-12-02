@@ -173,6 +173,16 @@ def highlight_image(mask: np.ndarray, accent: tuple[int, int, int], isolate: boo
     return argb_image(highlight_pixels(mask, accent, isolate, tint, edge))
 
 
+def _thinned(points) -> tuple:
+    """A split line's ``points``, at most ``SPLIT_LINE_POINTS`` of them: a long, slow drag's shape kept, its points
+    thinned."""
+    points = tuple(points)
+    if len(points) > SPLIT_LINE_POINTS:
+        step = len(points) / (SPLIT_LINE_POINTS - 1)
+        points = tuple(points[round(i * step)] for i in range(SPLIT_LINE_POINTS - 1)) + (points[-1],)
+    return points
+
+
 def argb_image(pixels: np.ndarray) -> QImage:
     """``pixels`` (HxW, Qt's ARGB32 each) as an image."""
     height, width = pixels.shape
@@ -246,6 +256,8 @@ HINT_ALPHA = 70  # the tint over a region pointed out (a merge's neighbor, an ed
 PAINT_ALPHA = 200  # the regions a Recolor drag has crossed, in the color they're painted, until the page shows them
 HINT_RING = 0.012  # the ring round where an edit not made was asked, as a share of the page's long edge
 EDITS_ALPHA = 40  # Show Edits' tint over a region edited, under its outline: light, so the page reads through
+SPLITTING_ALPHA = 120  # the tint over the parts a split line being drawn would make
+SPLIT_PREVIEW_MS = 60  # the most often the parts a split line being drawn would make are worked out
 
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
                                               "above the page, to bring them back.")
@@ -705,8 +717,16 @@ class MainWindow(QMainWindow):
         for command_id in BRUSH_ACTIONS.values():
             # The brush and the region tools take the left button: one at a time.
             commands[command_id].toggled.connect(lambda on: on and self.region_tools_off())
+        # While a split line is drawn, the parts it would make, at most every SPLIT_PREVIEW_MS.
+        self._split_drawn = None  # the line so far, as shares of the page
+        self._split_boxes = None  # (the region map, its boxes), found once a page
+        self._split_timer = QTimer(self)
+        self._split_timer.setSingleShot(True)
+        self._split_timer.setInterval(SPLIT_PREVIEW_MS)
+        self._split_timer.timeout.connect(self._show_split_preview)
         for view in (self.preview, self.compare_view):
             view.line_drawn.connect(self.split_along)
+            view.line_moved.connect(lambda points, v=view: self._on_line_moved(v, points))
             view.tool_pressed.connect(self._on_tool_pressed)
             view.tool_moved.connect(self._on_tool_moved)
             view.tool_released.connect(self._on_tool_released)
@@ -2842,13 +2862,59 @@ class MainWindow(QMainWindow):
         """The regions the Recolor drag under way has crossed, or None with no drag."""
         return None if self._painting is None else list(self._painting)
 
+    def _on_line_moved(self, view, points) -> None:
+        """A split line drawn so far (None once it ends): the parts it would make shown, soon."""
+        self._split_view = view
+        self._split_drawn = points
+        if points is None:
+            self._split_timer.stop()
+            self._show_split_preview()
+        elif not self._split_timer.isActive():
+            self._split_timer.start()
+
+    def _show_split_preview(self) -> None:
+        """The parts the split line being drawn would make, each tinted, the one after the other in another tint; a
+        line that would be refused shown red, its reason beside the pointer. Nothing once the line ends."""
+        page, points = self.current_page, self._split_drawn
+        image = rect = None
+        refused = None
+        if points is not None and page is not None and page.model is not None and len(points) >= 2:
+            model = page.model
+            ids = model.region_id_map
+            if self._split_boxes is None or self._split_boxes[0] is not ids:
+                self._split_boxes = (ids, region_edits.region_boxes(ids))
+            min_area_px, min_width_px = pipeline.paintable_limits(model)
+            preview = region_edits.split_preview(ids, _thinned(points), min_area_px, min_width_px,
+                                                 self._split_boxes[1])
+            if preview.region is not None:
+                accent = self.palette().color(QPalette.Highlight)
+                other = QColor.fromHsv((accent.hsvHue() + 180) % 360, accent.hsvSaturation(), accent.value())
+                tints = [np.uint32((SPLITTING_ALPHA << 24) | (c.red() << 16) | (c.green() << 8) | c.blue())
+                         for c in (accent, other)]
+                parts = preview.parts
+                pixels = np.zeros(parts.shape, dtype=np.uint32)
+                for number in range(1, int(parts.max()) + 1):
+                    pixels[parts == number] = tints[(number - 1) % 2]
+                image = argb_image(pixels)
+                ph, pw = parts.shape
+                rect = self._page_rect((preview.left, preview.top, preview.left + pw, preview.top + ph))
+            elif preview.reason != region_edits.NOT_DIVIDED:  # not across a region yet: nothing to say
+                refused = translate("main_window", "Can't split here: {reason}.").format(
+                    reason=region_reason_text(preview.reason))
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "splitting", image, rect=rect)
+        view = getattr(self, "_split_view", None)
+        if view is not None:
+            view.set_line_refused(refused)
+
+    def split_preview_shown(self) -> bool:
+        """Whether the parts a split line being drawn would make are shown."""
+        return self.preview.overlay(ANNOTATION, "splitting") is not None
+
     def split_along(self, points) -> None:
         """A line drawn with the split tool, its points as shares of the page: the region it cuts across split along
         it, an edit to undo, and the page made again."""
-        points = tuple(points)
-        if len(points) > SPLIT_LINE_POINTS:  # a long, slow drag: its shape kept, its points thinned
-            step = len(points) / (SPLIT_LINE_POINTS - 1)
-            points = tuple(points[round(i * step)] for i in range(SPLIT_LINE_POINTS - 1)) + (points[-1],)
+        points = _thinned(points)
         try:
             edit = RegionEdit(SPLIT, points)
         except ValueError:

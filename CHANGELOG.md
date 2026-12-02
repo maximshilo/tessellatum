@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.35] - 2026-12-02
+
+### Added
+- Split shows the parts a line would make while you draw it, in two tints; a line that would be refused (a part too
+  small or too thin) turns red, its reason beside the pointer.
+
 ## [2.0.34] - 2026-12-02
 
 ### Added

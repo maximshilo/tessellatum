@@ -507,3 +507,47 @@ def test_each_edit_made_has_its_footprint_the_pixels_it_changed_when_made():
     edited.footprints[0].paint(whole)
     np.testing.assert_array_equal(whole, band)
     assert apply_edits([], ids, colors, palette).footprints == ()
+
+
+@pytest.mark.parametrize("name", ["scene.png", "m-cartoon-bold-lines-girl.png",
+                                  "l-painting-face-girl-with-a-pearl-earring.jpg"])
+def test_a_split_s_preview_is_the_split_replay_makes(name):
+    picture = cv2.imread(f"tests/sample_images/{name}")
+    page = generate(picture, params_for_preset("Medium"), long_edge=600, collect_analysis=True)
+    model = page.model
+    ids = model.region_id_map
+    h, w = ids.shape
+    min_area_px, min_width_px = pipeline.paintable_limits(model)
+    boxes = edits.region_boxes(ids)
+    areas = np.bincount(ids[ids >= 0])
+    lines = []
+    for region in np.argsort(-areas)[:4].tolist():  # across the largest regions, each way, and a sliver off an edge
+        x, y = _middle_of(ids, region)
+        lines += [((x - 400, y), (x + 400, y)), ((x, y - 400), (x, y + 400)), ((x - 400, y - 2), (x + 400, y - 2))]
+    seen = set()
+    for (x0, y0), (x1, y1) in lines:
+        points = (point_of((min(max(x0, 0), w - 1), min(max(y0, 0), h - 1)), (w, h)),
+                  point_of((min(max(x1, 0), w - 1), min(max(y1, 0), h - 1)), (w, h)))
+        preview = edits.split_preview(ids, points, min_area_px, min_width_px, boxes)
+        edited = apply_edits([RegionEdit(SPLIT, points)], ids, model.region_color, model.palette_bgr,
+                             min_area_px=min_area_px, min_width_px=min_width_px)
+        outcome, = edited.outcomes
+        if preview.region is None:
+            assert not outcome.applied and outcome.reason == preview.reason
+            seen.add(preview.reason)
+            continue
+        assert outcome.applied
+        seen.add("made")
+        # The parts cover what the split changed, its footprint, and no more; and there are two or more.
+        whole = np.zeros((h, w), dtype=bool)
+        edited.footprints[0].paint(whole)
+        shown = np.zeros((h, w), dtype=bool)
+        ph, pw = preview.parts.shape
+        shown[preview.top: preview.top + ph, preview.left: preview.left + pw] = preview.parts > 0
+        np.testing.assert_array_equal(shown, whole)
+        assert preview.parts.max() >= 2
+    assert "made" in seen
+    # The map and the boxes given are left as they were.
+    np.testing.assert_array_equal(ids, model.region_id_map)
+    assert boxes.box(int(np.argmax(areas))) == edits._Boxes(ids).box(int(np.argmax(areas)))
+    assert edits.split_preview(ids, points[:1]).reason == NOT_DIVIDED

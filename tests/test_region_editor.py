@@ -628,3 +628,42 @@ def test_show_edits_outlines_the_edits_made_and_rings_those_not_made(window):
     assert window.edit_marks() == (1, 0)
     window.region_tools_off()
     assert shown() is None and window.preview.marks("edits") == []
+
+
+def test_a_split_line_shows_the_parts_it_would_make_as_it_is_drawn(window):
+    ids = window.current_page.model.region_id_map
+    size = ids.shape[::-1]
+    ys, xs = np.nonzero(ids == _region_of(window, COLORS[2]))
+    x, top, bottom = int(np.median(xs)), int(ys.min()), int(ys.max())
+    view = window.preview
+    window.commands["split_region"].setChecked(True)
+
+    def drawn(points):
+        view.line_moved.emit(points)
+        QTest.qWait(main_window.SPLIT_PREVIEW_MS + 40)
+
+    drawn([point_of((x, max(top - 3, 0)), size), point_of((x, (top + bottom) // 2), size)])
+    assert not window.split_preview_shown() and not view.line_refused()  # not across the region yet: nothing
+    drawn([point_of((x, max(top - 3, 0)), size), point_of((x, min(bottom + 3, size[1] - 1)), size)])
+    assert window.split_preview_shown() and not view.line_refused()
+    image = view.overlay(main_window.ANNOTATION, "splitting").pixmap().toImage()
+    assert image.width() <= int(xs.max() - xs.min()) + 1  # over the region's box alone
+    # A line just inside its edge would leave a sliver: refused, shown red, nothing tinted.
+    left, right = int(xs.min()), int(xs.max())
+    drawn([point_of((max(left - 3, 0), top + 1), size), point_of((min(right + 3, size[0] - 1), top + 1), size)])
+    assert not window.split_preview_shown() and view.line_refused()
+    view.line_moved.emit(None)  # the line ends: nothing left
+    assert not window.split_preview_shown() and not view.line_refused()
+    assert window.controls.edits() == ()  # drawing alone edits nothing
+    # Drawn on the canvas, then dropped with Esc: the parts showed, and nothing is left.
+    start, end = (x / size[0], 0.0), (x / size[0], min(bottom + 3, size[1] - 1) / size[1])
+    QTest.mousePress(view.viewport(), Qt.LeftButton, Qt.NoModifier, _on_canvas(window, start))
+    for step in range(1, 11):
+        at = (start[0], start[1] + (end[1] - start[1]) * step / 10)
+        QTest.mouseMove(view.viewport(), _on_canvas(window, at))
+    QTest.qWait(main_window.SPLIT_PREVIEW_MS + 40)
+    assert window.split_preview_shown()
+    QTest.keyClick(view.viewport(), Qt.Key_Escape)
+    assert not window.split_preview_shown() and not view.line_refused()
+    QTest.mouseRelease(view.viewport(), Qt.LeftButton, Qt.NoModifier, _on_canvas(window, end))
+    assert window.controls.edits() == ()
