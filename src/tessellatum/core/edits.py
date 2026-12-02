@@ -153,16 +153,17 @@ def apply_edits(
     palette = np.array(palette_bgr, dtype=np.uint8, copy=True).reshape(-1, 3)
     h, w = ids.shape
     free = None if printed is None else ~np.asarray(printed, dtype=bool)
+    boxes = _Boxes(ids)
     for edit in edits:
         if edit.kind == SPLIT:
-            split = _split(ids, edit.points, min_area_px, min_width_px)
+            split = _split(ids, boxes, edit.points, min_area_px, min_width_px)
             if isinstance(split, str):
                 outcomes.append(EditOutcome(False, split))
                 continue
             region, parts = split
-            colors = _colored_parts(ids, colors, palette, region, parts, picture_bgr)
+            colors = _colored_parts(ids, boxes, colors, palette, region, parts, picture_bgr)
             for part in parts:
-                _join_same_color(ids, colors, part, free, apart=set(parts))
+                _join_same_color(ids, boxes, colors, part, free, apart=set(parts))
             outcomes.append(EditOutcome(True))
             continue
         at = [ids[y, x] for x, y in (pixel_at(p, (w, h)) for p in edit.points)]
@@ -177,20 +178,18 @@ def apply_edits(
                 palette = np.vstack([palette, np.array(adding[::-1], dtype=np.uint8)[None]])
                 added.append(index)
             colors[region] = index
-            _join_same_color(ids, colors, region, free)
+            _join_same_color(ids, boxes, colors, region, free)
             outcomes.append(EditOutcome(True, new_color=is_new))
         elif edit.kind == MERGE:
             region, into = at
             if region == into:
                 outcomes.append(EditOutcome(False, SAME_REGION))
                 continue
-            if into not in _touching(ids, region, free):
+            if into not in _touching(ids, boxes.box(region, 1), region, free):
                 outcomes.append(EditOutcome(False, NOT_TOUCHING))
                 continue
-            box = _box(ids, region)
-            crop = ids[box]
-            crop[crop == region] = into
-            _join_same_color(ids, colors, into, free)
+            boxes.join(ids, into, region)
+            _join_same_color(ids, boxes, colors, into, free)
             outcomes.append(EditOutcome(True))
     return EditedRegions(ids, colors, palette, tuple(outcomes), added)
 
@@ -222,15 +221,73 @@ def _box(ids: np.ndarray, region: int, grow: int = 0) -> tuple[slice, slice]:
             slice(max(0, int(xs.min()) - grow), min(w, int(xs.max()) + 1 + grow)))
 
 
+class _Boxes:
+    """The box round each region of a region map, found once in one pass over it, then kept as the edits change the
+    map, so that an edit looks only at the pixels round the regions it changes, never the whole page (``_box`` for
+    each of them would, many times an edit)."""
+
+    def __init__(self, ids: np.ndarray):
+        self.shape = ids.shape
+        h, w = ids.shape
+        flat = ids.ravel()
+        inside = flat >= 0
+        labels = flat[inside]
+        self._boxes: dict[int, list[int]] = {}
+        if not labels.size:
+            return
+        count = int(labels.max()) + 1
+        where = np.flatnonzero(inside)
+        ys, xs = np.divmod(where, w)
+        top = np.full(count, h, dtype=np.int64)
+        bottom = np.full(count, -1, dtype=np.int64)
+        left = np.full(count, w, dtype=np.int64)
+        right = np.full(count, -1, dtype=np.int64)
+        np.minimum.at(top, labels, ys)
+        np.maximum.at(bottom, labels, ys)
+        np.minimum.at(left, labels, xs)
+        np.maximum.at(right, labels, xs)
+        for region in np.flatnonzero(bottom >= 0).tolist():
+            self._boxes[region] = [int(top[region]), int(bottom[region]) + 1, int(left[region]), int(right[region]) + 1]
+
+    def __contains__(self, region: int) -> bool:
+        return region in self._boxes
+
+    def next_id(self) -> int:
+        """An id after every region's: what a new region takes, as ``ids.max() + 1`` would give it."""
+        return max(self._boxes, default=-1) + 1
+
+    def box(self, region: int, grow: int = 0) -> tuple[slice, slice]:
+        """``_box`` of ``region``, from the boxes kept."""
+        top, bottom, left, right = self._boxes[region]
+        h, w = self.shape
+        return (slice(max(0, top - grow), min(h, bottom + grow)), slice(max(0, left - grow), min(w, right + grow)))
+
+    def join(self, ids: np.ndarray, into: int, region: int) -> None:
+        """``region`` made part of ``into``, in ``ids`` (in place) and in the boxes."""
+        rows, cols = self.box(region)
+        crop = ids[rows, cols]
+        crop[crop == region] = into
+        a, b = self._boxes[into], self._boxes.pop(region)
+        self._boxes[into] = [min(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), max(a[3], b[3])]
+
+    def fit(self, region: int, rows: slice, cols: slice, mask: np.ndarray) -> None:
+        """``region``'s box made the box round ``mask``: where it is in the crop ``rows``, ``cols``, which holds all
+        of it."""
+        ys, xs = np.nonzero(mask)
+        self._boxes[region] = [rows.start + int(ys.min()), rows.start + int(ys.max()) + 1,
+                               cols.start + int(xs.min()), cols.start + int(xs.max()) + 1]
+
+
 def touching(ids: np.ndarray, region: int, printed: np.ndarray | None = None) -> dict[int, int]:
     """The regions ``region`` shares an edge with (pixels side by side, not corner to corner), each with how many
     pixel edges they share: both pixels free of ``printed`` ink (HxW bool), if given. What a merge may join."""
-    return _touching(ids, region, None if printed is None else ~np.asarray(printed, dtype=bool))
+    return _touching(ids, _box(ids, region, 1), region, None if printed is None else ~np.asarray(printed, dtype=bool))
 
 
-def _touching(ids: np.ndarray, region: int, free: np.ndarray | None) -> dict[int, int]:
-    """``touching``, with ``free`` the pixels free of printed ink (or None for all)."""
-    rows, cols = _box(ids, region, 1)
+def _touching(ids: np.ndarray, box: tuple[slice, slice], region: int, free: np.ndarray | None) -> dict[int, int]:
+    """``touching``, with ``box`` the box round ``region`` a pixel larger, and ``free`` the pixels free of printed
+    ink (or None for all)."""
+    rows, cols = box
     crop = ids[rows, cols]
     ok = None if free is None else free[rows, cols]
     found: dict[int, int] = {}
@@ -262,20 +319,20 @@ def anchor(ids: np.ndarray, region: int) -> tuple[float, float]:
 
 
 def _join_same_color(
-    ids: np.ndarray, colors: np.ndarray, region: int, free: np.ndarray | None, apart: set[int] = frozenset()
+    ids: np.ndarray, boxes: _Boxes, colors: np.ndarray, region: int, free: np.ndarray | None,
+    apart: set[int] = frozenset(),
 ) -> None:
     """``region`` and every region of its color it touches (see ``_touching``) made one, in place, and so on from
     those, until none of its color touches it; never with those in ``apart``."""
-    if not (ids == region).any():
+    if region not in boxes:
         return  # joined into another already
     while True:
-        same = [r for r in _touching(ids, region, free) if colors[r] == colors[region] and r not in apart]
+        same = [r for r in _touching(ids, boxes.box(region, 1), region, free)
+                if colors[r] == colors[region] and r not in apart]
         if not same:
             return
         for other in same:
-            rows, cols = _box(ids, other)
-            crop = ids[rows, cols]
-            crop[crop == other] = region
+            boxes.join(ids, region, other)
 
 
 def split_line(points: Sequence[tuple[float, float]], size: tuple[int, int]) -> np.ndarray:
@@ -288,7 +345,7 @@ def split_line(points: Sequence[tuple[float, float]], size: tuple[int, int]) -> 
     return line.astype(bool)
 
 
-def _split(ids: np.ndarray, points, min_area_px: int, min_width_px: float):
+def _split(ids: np.ndarray, boxes: _Boxes, points, min_area_px: int, min_width_px: float):
     """The region ``points``' line cuts across, made two or more regions in ``ids`` (in place): (the region, its
     parts' ids, the region's own first), or why not (``NOT_DIVIDED``, ``TOO_SMALL``, ``TOO_THIN``), ``ids`` left as
     it was."""
@@ -301,7 +358,7 @@ def _split(ids: np.ndarray, points, min_area_px: int, min_width_px: float):
     values, counts = np.unique(under, return_counts=True)
     refused = None
     for region in values[np.argsort(-counts, kind="stable")].tolist():
-        rows, cols = _box(ids, region, 1)
+        rows, cols = boxes.box(region, 1)
         mine = ids[rows, cols] == region
         cut = line[rows, cols] & mine
         count, pieces = cv2.connectedComponents((mine & ~cut).astype(np.uint8), connectivity=4)
@@ -315,12 +372,14 @@ def _split(ids: np.ndarray, points, min_area_px: int, min_width_px: float):
         # The largest part keeps the region's id; the others take new ones, after every id there is.
         areas = np.bincount(pieces[mine], minlength=count)
         order = [int(i) for i in np.argsort(-areas[1:], kind="stable") + 1]
-        first_new = int(ids.max()) + 1
+        first_new = boxes.next_id()
         crop = ids[rows, cols]
         parts = [region]
         for offset, piece in enumerate(order[1:]):
             crop[pieces == piece] = first_new + offset
             parts.append(first_new + offset)
+        for part in parts:  # the region's own: its part, and any speck the line covered whole
+            boxes.fit(part, rows, cols, crop == part)
         return region, parts
     return refused or NOT_DIVIDED
 
@@ -367,7 +426,7 @@ def _unpaintable(pieces: np.ndarray, count: int, min_area_px: int, min_width_px:
     return None
 
 
-def _colored_parts(ids, colors, palette, region: int, parts: list[int], picture_bgr) -> np.ndarray:
+def _colored_parts(ids, boxes: _Boxes, colors, palette, region: int, parts: list[int], picture_bgr) -> np.ndarray:
     """``colors`` with a color for each of ``parts`` (new ids added at its end): the palette's nearest each part's
     own pixels in ``picture_bgr``, or the region's own without it."""
     colors = np.concatenate([colors, np.full(max(0, max(parts) + 1 - len(colors)), colors[region], dtype=colors.dtype)])
@@ -375,7 +434,7 @@ def _colored_parts(ids, colors, palette, region: int, parts: list[int], picture_
         return colors
     palette_lab = bgr_to_lab(palette)
     for part in parts:
-        rows, cols = _box(ids, part)
+        rows, cols = boxes.box(part)
         mask = ids[rows, cols] == part
         mean = picture_bgr[rows, cols][mask].reshape(-1, 3).mean(axis=0)
         lab = bgr_to_lab(np.clip(np.round(mean), 0, 255).astype(np.uint8)[None])

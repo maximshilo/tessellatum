@@ -5,6 +5,7 @@ import pytest
 from tessellatum.app.snapshot import EDITS, EDITS_LABEL, DocumentSettings
 from tessellatum.core import pipeline
 from tessellatum.core.difficulty import params_for_preset
+from tessellatum.core import edits
 from tessellatum.core.edits import (
     MERGE,
     NO_REGION,
@@ -455,3 +456,25 @@ def test_a_split_on_a_page_gives_two_paintable_regions_and_is_made_again(scene):
     # At print size, the same line cuts the same region.
     big = _made(picture, params, RegionEdit(SPLIT, line), long_edge=1800)
     assert big.model.edit_outcomes[0].applied
+
+
+def test_the_boxes_kept_through_joins_and_a_split_are_those_found_afresh():
+    # Replay keeps a box round every region, found once, so that no edit scans the whole page: after every join and
+    # split they are exactly the boxes the map has.
+    rng = np.random.default_rng(3)
+    ids = np.kron(np.arange(36, dtype=np.int32).reshape(6, 6), np.ones((8, 8), dtype=np.int32))
+    ids[20, :] = -1  # a printed line, in no region
+    colors = rng.integers(0, 3, 36).astype(np.int32)
+    boxes = edits._Boxes(ids)
+    assert boxes._boxes == edits._Boxes(ids)._boxes and boxes.next_id() == 36
+    for region in range(36):
+        edits._join_same_color(ids, boxes, colors, region, None)
+        assert boxes._boxes == edits._Boxes(ids)._boxes
+    largest = int(np.argmax(np.bincount(ids[ids >= 0])))
+    rows, cols = boxes.box(largest)
+    middle = (rows.start + rows.stop) // 2
+    line = (point_of((cols.start - 1, middle), (48, 48)), point_of((cols.stop, middle), (48, 48)))
+    split = edits._split(ids, boxes, line, 1, 1.0)
+    assert not isinstance(split, str), split
+    assert boxes._boxes == edits._Boxes(ids)._boxes
+    assert split[1][1:] == list(range(boxes.next_id() - len(split[1]) + 1, boxes.next_id()))  # new ids after all
