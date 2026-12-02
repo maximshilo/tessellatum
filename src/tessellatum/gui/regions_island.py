@@ -8,6 +8,8 @@ floating over the canvas while one of them is on, as the detail brush's are (``g
 - **Split** cuts a region along a line drawn across it.
 - **Eraser** paints over the page to take away the edits made there (``[`` and ``]`` size it, as the detail brush).
 
+**Show Edits** (on at first) outlines the regions edited and rings each edit not made, while the island is up.
+
 The tools are the Edit menu's own commands (Edit > Regions), so a button and the menu always agree on which tool is
 on. **Clear** takes every region edit away; **Done** turns the tools off, as the Regions button above the canvas does.
 """
@@ -81,6 +83,13 @@ class RegionsIsland(FloatingIsland):
         layout.addWidget(self.color_button)
         self.fold(self.color_button)
         layout.addWidget(divider())
+        self.show_button = QToolButton()
+        self.show_button.setObjectName("brushTool")
+        self.show_button.setDefaultAction(commands["show_edits"])
+        self.show_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.show_button.setFocusPolicy(Qt.TabFocus)
+        layout.addWidget(self.show_button)
+        self.fold(self.show_button)
         self._clear_command: QAction = commands["clear_edits"]
         self.clear_button = QToolButton()
         self.clear_button.setObjectName("brushClear")

@@ -306,8 +306,10 @@ class PreviewWidget(QGraphicsView):
         self._line_item.hide()
         self._line_shadow.hide()
         # With the brush on, the pointer resting a moment shows what the detail is under it: ``level_text`` says it,
-        # given the point as shares of the page's width and height (the window sets it; None says nothing).
+        # given the point as shares of the page's width and height (the window sets it; None says nothing). Without
+        # the brush, ``mark_text`` says what is there instead: a mark's explanation, if any.
         self.level_text = None
+        self.mark_text = None
         self._resting = QPointF()
         self._rest_timer = QTimer(self)
         self._rest_timer.setSingleShot(True)
@@ -443,15 +445,16 @@ class PreviewWidget(QGraphicsView):
         self._brush_ring.setVisible(viewport_point is not None or self._brush_ring.isVisible())
 
     def _show_level_tip(self) -> None:
-        """The detail under the resting pointer, as a tooltip, while the brush is on and no stroke is painted."""
-        if self._brush in (None, ERASE_EDITS) or self._stroke is not None or self.level_text is None \
-                or not self._page_size:
+        """The detail under the resting pointer, as a tooltip, while the brush is on and no stroke is painted; else
+        what a mark there says, if anything."""
+        say = self.level_text if self._brush not in (None, ERASE_EDITS) else self.mark_text
+        if say is None or self._stroke is not None or not self._page_size:
             return
         point = self.page_point(self._resting)
         w, h = self._page_size
         if not (0 <= point.x() < w and 0 <= point.y() < h):
             return
-        text = self.level_text(point.x() / w, point.y() / h)
+        text = say(point.x() / w, point.y() / h)
         if text:
             QToolTip.showText(self.viewport().mapToGlobal(self._resting.toPoint()), text, self.viewport())
 
@@ -966,6 +969,7 @@ class PreviewWidget(QGraphicsView):
             return
         if self._brush is not None:
             self._show_ring(event.position())
+        if self._brush is not None or self.mark_text is not None:
             QToolTip.hideText()
             self._resting = event.position()
             if self._stroke is None:

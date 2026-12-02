@@ -593,3 +593,38 @@ def test_the_region_tools_fold_to_icons_then_two_rows_on_a_narrow_canvas(window)
     finally:
         holder.close()
         holder.deleteLater()
+
+
+def test_show_edits_outlines_the_edits_made_and_rings_those_not_made(window):
+    def shown():
+        return window.preview.overlay(main_window.ANNOTATION, "edits")
+
+    window.select_region(_region_of(window, COLORS[0]))
+    next(a for a in _menu_actions(window.recolor_menu)[:-1] if a.isEnabled()).trigger()
+    _settle(window)
+    recolor, = window.controls.edits()
+    inside = _middle(window, COLORS[2])
+    window.controls.set_edits((recolor, RegionEdit(MERGE, (inside, inside))), "Merge Regions")  # one region: not made
+    window.generate_preview()
+    _settle(window)
+    assert window.edit_marks() == (0, 0) and shown() is None  # only while the region tools are on
+    window.region_tools_on()
+    assert window.commands["show_edits"].isChecked() and window.edit_marks() == (1, 1)
+    image = shown().pixmap().toImage()
+    w, h = window.current_page.model.region_id_map.shape[::-1]
+    footprint = window.current_page.model.edit_footprints[0]
+    whole = np.zeros((h, w), dtype=bool)
+    footprint.paint(whole)
+    ys, xs = np.nonzero(whole)
+    assert image.pixelColor(int(xs[len(xs) // 2]), int(ys[len(ys) // 2])).alpha() > 0  # the recolored region
+    x, y = (int(v * s) for v, s in zip(_middle(window, COLORS[3]), (w, h)))
+    assert image.pixelColor(x, y).alpha() == 0  # a region not edited
+    assert len(window.preview.marks("edits")) == 2  # the ring, light under the accent
+    assert "one region" in window.edit_mark_text(*inside) and window.edit_mark_text(*_middle(window, COLORS[3])) is None
+    window.commands["show_edits"].setChecked(False)
+    assert window.edit_marks() == (0, 0) and shown() is None and window.preview.marks("edits") == []
+    window.commands["show_edits"].setChecked(True)
+    window.undo()  # the merge not made goes; its ring with it
+    assert window.edit_marks() == (1, 0)
+    window.region_tools_off()
+    assert shown() is None and window.preview.marks("edits") == []

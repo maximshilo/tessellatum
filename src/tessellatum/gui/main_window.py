@@ -97,6 +97,7 @@ from tessellatum.gui.theme.tokens import COLORS, LIGHT
 from tessellatum.gui.palette_inspector import PaletteInspector
 from tessellatum.gui.region_inspector import RegionInspector, region_info
 from tessellatum.gui.region_edits import EditRow, RegionEdits
+from tessellatum.gui.region_edits import reason_text as region_reason_text
 from tessellatum.gui.paints_dialog import pick_color
 from tessellatum.gui.palette_inspector import swatch
 from tessellatum.core import edits as region_edits
@@ -244,6 +245,7 @@ REGION_ALPHA = 160  # the tint over the region picked, under its outline: darker
 HINT_ALPHA = 70  # the tint over a region pointed out (a merge's neighbor, an edit's region): lighter than a pick's
 PAINT_ALPHA = 200  # the regions a Recolor drag has crossed, in the color they're painted, until the page shows them
 HINT_RING = 0.012  # the ring round where an edit not made was asked, as a share of the page's long edge
+EDITS_ALPHA = 40  # Show Edits' tint over a region edited, under its outline: light, so the page reads through
 
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
                                               "above the page, to bring them back.")
@@ -671,6 +673,8 @@ class MainWindow(QMainWindow):
         commands["recolor_tool"].setIconText(translate("main_window", "Recolor"))  # its button's, on the island
         commands["merge_tool"].setIconText(translate("main_window", "Merge"))
         commands["erase_edits"].setIconText(translate("main_window", "Eraser"))
+        commands["show_edits"].setIconText(translate("main_window", "Show Edits"))
+        commands["show_edits"].setChecked(True)  # while the region tools are on
         commands["split_region"].setIconText(translate("main_window", "Split"))
         self.region_inspector.fix_button.setDefaultAction(commands["merge_into_neighbor"])
         commands["merge_into_neighbor"].triggered.connect(self.merge_into_neighbor)
@@ -693,6 +697,8 @@ class MainWindow(QMainWindow):
         self.regions_island.follow(self.canvas_stack)
         self.regions_island.done.connect(self.region_tools_off)
         self.regions_island.color_menu.aboutToShow.connect(self._fill_paint_menu)
+        commands["show_edits"].toggled.connect(lambda _on: self._show_edit_marks())
+        self.controls.settings_changed.connect(lambda _settings: self._show_edit_marks())
         self.regions_button.clicked.connect(lambda on: self.region_tools_on() if on else self.region_tools_off())
         for command_id in REGION_TOOL_COMMANDS:
             commands[command_id].toggled.connect(lambda on, c=command_id: self._on_region_tool(c, on))
@@ -708,6 +714,7 @@ class MainWindow(QMainWindow):
         commands["detail_areas"].toggled.connect(lambda _shown: self._show_detail_areas())
         for view in (self.preview, self.compare_view):
             view.level_text = self.detail_level_text
+            view.mark_text = self.edit_mark_text
             view.stroke_painted.connect(self._on_stroke_painted)
             view.brush_step.connect(lambda step: self.resize_brush(BRUSH_STEP ** step))
         # A page made again a moment after the last stroke, so that strokes painted in a row make one page.
@@ -2389,6 +2396,7 @@ class MainWindow(QMainWindow):
             self._show_paint()
             if page is None or page.model is None or tuple(page.model.handling.edits) == tuple(self.controls.edits()):
                 self._clear_pending()
+            self._show_edit_marks()
         if page is None or page.model is None:
             self.jobs.drop(INSPECTION)
             return
@@ -2535,6 +2543,7 @@ class MainWindow(QMainWindow):
             view.set_line_tool(tool == "split_region")
             view.set_region_tool(tool in ("recolor_tool", "merge_tool"))
         self._show_brush()  # the eraser is a brush on the canvas
+        self._show_edit_marks()
         if (tool != "recolor_tool" and self._painting is not None) or (tool != "merge_tool" and self._merging):
             self._on_tool_dropped()
 
@@ -2625,6 +2634,84 @@ class MainWindow(QMainWindow):
         self._show_painting()
         self._merging = self._merge_into = None
         self._show_merging()
+
+    def _edit_marks(self) -> tuple[list, list]:
+        """What Show Edits marks on the page shown: the footprints of the edits made (``edits.Footprint``) and, for
+        each edit not made, (its point, as shares of the page; the reason), of the edits the painter still has."""
+        page = self.current_page
+        if page is None or page.model is None or self.region_tool() is None \
+                or not self.commands["show_edits"].isChecked():
+            return [], []
+        model = page.model
+        kept = set(self.controls.edits())
+        made, missed = [], []
+        for index, edit in enumerate(model.handling.edits):
+            if edit not in kept or index >= len(model.edit_outcomes):
+                continue
+            outcome = model.edit_outcomes[index]
+            footprint = model.edit_footprints[index] if index < len(model.edit_footprints) else None
+            if outcome.applied and footprint is not None:
+                made.append(footprint)
+            elif not outcome.applied:
+                missed.append((edit.points[len(edit.points) // 2] if edit.kind == SPLIT else edit.points[0],
+                               outcome.reason))
+        return made, missed
+
+    def _show_edit_marks(self) -> None:
+        """Show Edits, while the region tools are on: each region edited outlined in the accent, and each edit not
+        made ringed at its point. Drawn over the page, never into it."""
+        if not hasattr(self, "regions_island"):
+            return  # not while the window is made
+        made, missed = self._edit_marks()
+        image, marks, size = None, [], (1, 1)
+        page = self.current_page
+        if page is not None and page.model is not None:
+            h, w = page.model.region_id_map.shape
+            size = (w, h)
+        accent = self.palette().color(QPalette.Highlight)
+        if made:
+            h, w = size[1], size[0]
+            inside = np.zeros((h, w), dtype=bool)
+            edge = np.zeros((h, w), dtype=bool)
+            for footprint in made:
+                mask = np.pad(footprint.mask, 1).astype(np.uint8)
+                rim = (mask - cv2.erode(mask, np.ones((3, 3), np.uint8)))[1:-1, 1:-1].astype(bool)
+                fh, fw = footprint.mask.shape
+                box = (slice(footprint.top, footprint.top + fh), slice(footprint.left, footprint.left + fw))
+                inside[box] |= footprint.mask
+                edge[box] |= rim
+            rgb = (accent.red(), accent.green(), accent.blue())
+            pixels = np.zeros((h, w), dtype=np.uint32)
+            pixels[inside] = np.uint32((EDITS_ALPHA << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2])
+            pixels[edge] = np.uint32((255 << 24) | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2])
+            image = argb_image(pixels)
+        if missed:
+            path = QPainterPath()
+            ring = max(4.0, HINT_RING * max(size))
+            for (x, y), _reason in missed:
+                path.addEllipse(QPointF(x * size[0], y * size[1]), ring, ring)
+            for color, width in ((QColor(255, 255, 255), 4), (accent, 2)):  # light under dark: seen on any page
+                pen = QPen(color, width, Qt.DashLine if color != QColor(255, 255, 255) else Qt.SolidLine)
+                pen.setCosmetic(True)
+                marks.append((path, pen, QBrush(Qt.NoBrush)))
+        self._missed_marks = (missed, size)
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "edits", image)
+            view.set_marks("edits", marks, size)
+
+    def edit_marks(self) -> tuple[int, int]:
+        """How many edits Show Edits outlines, made, and rings, not made, on the page shown."""
+        made, missed = self._edit_marks()
+        return len(made), len(missed)
+
+    def edit_mark_text(self, x: float, y: float) -> str | None:
+        """Why the edit ringed at (``x``, ``y``), shares of the page, wasn't made: Show Edits' tip."""
+        missed, size = getattr(self, "_missed_marks", ([], (1, 1)))
+        ring = max(4.0, HINT_RING * max(size))
+        for (px, py), reason in missed:
+            if math.hypot((px - x) * size[0], (py - y) * size[1]) <= ring * 1.5:
+                return translate("main_window", "Not made: {reason}.").format(reason=region_reason_text(reason))
+        return None
 
     def erase_edits(self, points, radius: float) -> None:
         """The region tools' eraser painted along ``points`` (shares of the page), ``radius`` (a share of its long
