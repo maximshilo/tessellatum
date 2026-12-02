@@ -69,6 +69,7 @@ from tessellatum.core.strokes import (
     smoothing_with_strokes,
 )
 from tessellatum.gui.brush_island import BrushIsland
+from tessellatum.gui.regions_island import REGION_TOOL_COMMANDS, RegionsIsland
 from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
 from tessellatum.core import settings as registry
@@ -227,6 +228,7 @@ MERGE_MENU_REGIONS = 12  # the most regions Merge's menu lists, those sharing mo
 SPLIT_LINE_POINTS = 512  # the most points a split's line keeps
 REGION_ALPHA = 160  # the tint over the region picked, under its outline: darker than its color's other regions
 HINT_ALPHA = 70  # the tint over a region pointed out (a merge's neighbor, an edit's region): lighter than a pick's
+PAINT_ALPHA = 200  # the regions a Recolor drag has crossed, in the color they're painted, until the page shows them
 HINT_RING = 0.012  # the ring round where an edit not made was asked, as a share of the page's long edge
 
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
@@ -300,6 +302,17 @@ class MainWindow(QMainWindow):
         self.brush_button.setToolTip(self._brush_button_tip)
         self.brush_button.setCheckable(True)
         self.canvas_bar.addWidget(self.brush_button)
+        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off; their tools float
+        # over the canvas while one is on (see ``gui.regions_island``).
+        self.regions_button = QToolButton()
+        self.regions_button.setObjectName("regionsButton")
+        self.regions_button.setText(translate("main_window", "Regions"))
+        self.regions_button.setAccessibleName(translate("main_window", "Region tools"))
+        self._regions_button_tip = translate("main_window", "Recolor or split the page's regions by hand: the region "
+                                                            "tools show over the canvas")
+        self.regions_button.setToolTip(self._regions_button_tip)
+        self.regions_button.setCheckable(True)
+        self.canvas_bar.addWidget(self.regions_button)
         # Whether the page shown is what the settings make (see ``gui.freshness``).
         self.freshness = freshness.FreshnessBadge()
         self.canvas_bar.addWidget(self.freshness)
@@ -493,10 +506,13 @@ class MainWindow(QMainWindow):
         self.inspector.regions_requested.connect(self.list_regions)
         self.region_inspector.region_chosen.connect(lambda region: self.select_region(region, center=True))
         self.region_inspector.back.connect(self.inspector.list.setFocus)
-        self.region_inspector.recolor_menu.aboutToShow.connect(self._fill_recolor_menu)
-        self.region_inspector.merge_menu.aboutToShow.connect(self._fill_merge_menu)
-        self.region_inspector.merge_menu.hovered.connect(self._hint_merge)
-        self.region_inspector.merge_menu.aboutToHide.connect(self.show_hint)
+        # The region picked, recolored or merged from the keyboard (Edit > Regions): menus opened over it.
+        self.recolor_menu = QMenu(self)
+        self.merge_menu = QMenu(self)
+        self.recolor_menu.aboutToShow.connect(self._fill_recolor_menu)
+        self.merge_menu.aboutToShow.connect(self._fill_merge_menu)
+        self.merge_menu.hovered.connect(self._hint_merge)
+        self.merge_menu.aboutToHide.connect(self.show_hint)
         self.region_edits.edit_chosen.connect(self._pick_edit)
         self.region_edits.remove_requested.connect(self.remove_edit)
         self.region_edits.clear_requested.connect(self.clear_edits)
@@ -634,22 +650,35 @@ class MainWindow(QMainWindow):
         commands["brush_smaller"].triggered.connect(lambda: self.resize_brush(1 / BRUSH_STEP))
         commands["brush_larger"].triggered.connect(lambda: self.resize_brush(BRUSH_STEP))
         commands["clear_strokes"].triggered.connect(self.clear_strokes)
-        commands["recolor_region"].triggered.connect(
-            lambda: self._open_region_menu(self.region_inspector.recolor_button))
-        commands["merge_region"].triggered.connect(lambda: self._open_region_menu(self.region_inspector.merge_button))
+        commands["recolor_region"].triggered.connect(lambda: self._popup_region_menu(self.recolor_menu))
+        commands["merge_region"].triggered.connect(lambda: self._popup_region_menu(self.merge_menu))
         commands["clear_edits"].triggered.connect(self.clear_edits)
-        commands["split_region"].setIconText(translate("main_window", "Split"))  # its button's, beside Recolor
-        self.region_inspector.split_button.setDefaultAction(commands["split_region"])
+        commands["recolor_tool"].setIconText(translate("main_window", "Recolor"))  # its button's, on the island
+        commands["split_region"].setIconText(translate("main_window", "Split"))
         self.region_inspector.fix_button.setDefaultAction(commands["merge_into_neighbor"])
         commands["merge_into_neighbor"].triggered.connect(self.merge_into_neighbor)
-        commands["split_region"].toggled.connect(self._show_split_tool)
+        # The region tools.
+        self._last_region_tool = REGION_TOOL_COMMANDS[0]  # the tool the Regions button turns on: the last one used
+        self._paint: tuple[int, int, int] | None = None  # the color Recolor paints with
+        self._painting: list[int] | None = None  # the regions a Recolor drag has crossed, while it lasts
+        self._painted_at: tuple[float, float] | None = None  # where the drag was last
+        self.regions_island = RegionsIsland(commands, self._canvas_pane)
+        self.regions_island.hide()
+        self.regions_island.follow(self.canvas_stack)
+        self.regions_island.done.connect(self.region_tools_off)
+        self.regions_island.color_menu.aboutToShow.connect(self._fill_paint_menu)
+        self.regions_button.clicked.connect(lambda on: self.region_tools_on() if on else self.region_tools_off())
+        for command_id in REGION_TOOL_COMMANDS:
+            commands[command_id].toggled.connect(lambda on, c=command_id: self._on_region_tool(c, on))
         for command_id in BRUSH_ACTIONS.values():
-            # The brush and the split's line take the left button: one at a time.
-            commands[command_id].toggled.connect(
-                lambda on: on and self.commands["split_region"].isChecked()
-                and self.commands["split_region"].setChecked(False))
+            # The brush and the region tools take the left button: one at a time.
+            commands[command_id].toggled.connect(lambda on: on and self.region_tools_off())
         for view in (self.preview, self.compare_view):
             view.line_drawn.connect(self.split_along)
+            view.tool_pressed.connect(self._on_tool_pressed)
+            view.tool_moved.connect(self._on_tool_moved)
+            view.tool_released.connect(self._on_tool_released)
+            view.tool_dropped.connect(self._on_tool_dropped)
         commands["detail_areas"].toggled.connect(lambda _shown: self._show_detail_areas())
         for view in (self.preview, self.compare_view):
             view.level_text = self.detail_level_text
@@ -714,10 +743,8 @@ class MainWindow(QMainWindow):
             commands[command_id].setEnabled(self.zoom_bar.isEnabled())
         if hasattr(self, "_brush_tips"):
             self._sync_brush_commands()
-        if hasattr(self, "region_edits") and all(
-            isValid(button) for button in (self.region_inspector.recolor_button, self.region_inspector.merge_button)
-        ):  # not while the window is torn down: the inspector's buttons are deleted before it
-            self._sync_edit_commands()
+        if hasattr(self, "regions_island") and isValid(self.regions_button):
+            self._sync_edit_commands()  # not while the window is torn down: its buttons are deleted before it
         # One button starts the page or stops it, whichever can be done.
         if hasattr(self, "run_button"):
             busy = not c.progress_row.isHidden()
@@ -2321,6 +2348,10 @@ class MainWindow(QMainWindow):
         self._show_color_highlight()
         self._show_region_highlight()
         self.show_hint()
+        if hasattr(self, "regions_island"):  # not while the window is made
+            if self._painting is None:
+                self._show_painting()
+            self._show_paint()
         if page is None or page.model is None:
             self.jobs.drop(INSPECTION)
             return
@@ -2373,14 +2404,16 @@ class MainWindow(QMainWindow):
         reason = self._edit_reason()
         for command_id in ("recolor_region", "merge_region", "merge_into_neighbor"):
             self.commands[command_id].setEnabled(reason is None)
-        for button in (self.region_inspector.recolor_button, self.region_inspector.merge_button):
-            button.setEnabled(reason is None)
         self.commands["clear_edits"].setEnabled(bool(self.controls.edits()))
         page = self.current_page is not None and self.current_page.model is not None
-        split = self.commands["split_region"]
-        split.setEnabled(page)
-        if not page and split.isChecked():
-            split.setChecked(False)
+        if not page and self.region_tool() is not None:
+            self.region_tools_off()
+        for command_id in REGION_TOOL_COMMANDS:
+            self.commands[command_id].setEnabled(page)
+        self.regions_button.setEnabled(page)
+        tip = self._regions_button_tip
+        self.regions_button.setToolTip(tip if page else translate("main_window", "Make a page first: the edits "
+                                                                                 "change its regions.") + " " + tip)
 
     def _neighbor_to_merge(self, region: int) -> int | None:
         """The region beside ``region`` it shares the most edge with, free of printed lines (the lowest id of those
@@ -2416,14 +2449,164 @@ class MainWindow(QMainWindow):
                 problem = translate("main_window", "It has no number.")
         self.region_inspector.show_fix(problem)
 
-    def _show_split_tool(self, on: bool) -> None:
-        """The split's line tool on the canvas (the detail brush off while it is), or off."""
+    # -- The region tools (``gui.regions_island``) ------------------------------------------------------
+    def region_tool(self) -> str | None:
+        """The region tool on (its command's id), or None while they are off."""
+        return next((command_id for command_id in REGION_TOOL_COMMANDS if self.commands[command_id].isChecked()), None)
+
+    def region_tools_on(self) -> None:
+        """Turn the region tools on, the one used last (Recolor at first), if they can be."""
+        command = self.commands[self._last_region_tool]
+        if command.isEnabled():
+            command.setChecked(True)
+        self._show_region_tools()
+
+    def region_tools_off(self) -> None:
+        """Turn the region tools off: the left button picks a region and moves the page again."""
+        for command_id in REGION_TOOL_COMMANDS:
+            if self.commands[command_id].isChecked():
+                self.commands[command_id].setChecked(False)
+        self._show_region_tools()
+
+    def _on_region_tool(self, command_id: str, on: bool) -> None:
+        """Region tool ``command_id`` turned on (the others and the detail brush off) or off."""
         if on:
+            for other in REGION_TOOL_COMMANDS:
+                if other != command_id and self.commands[other].isChecked():
+                    self.commands[other].setChecked(False)
             self.brush_off()
-            self._say(translate("main_window", "Draw a line across a region to split it; Space or the middle button "
-                                               "pans."))
+            self._last_region_tool = command_id
+            if command_id == "recolor_tool":
+                if self._paint is None:
+                    self._choose_paint()
+                self._say(translate("main_window", "Click a region, or drag across several, to paint them; Alt+click "
+                                                   "takes a region's color."))
+            elif command_id == "split_region":
+                self._say(translate("main_window", "Draw a line across a region to split it; Space or the middle "
+                                                   "button pans."))
+        self._show_region_tools()
+
+    def _show_region_tools(self) -> None:
+        tool = self.region_tool()
+        self.regions_button.setChecked(tool is not None)
+        self.regions_island.setVisible(tool is not None)
         for view in (self.preview, self.compare_view):
-            view.set_line_tool(on)
+            view.set_line_tool(tool == "split_region")
+            view.set_region_tool(tool == "recolor_tool")
+        if tool != "recolor_tool" and self._painting is not None:
+            self._on_tool_dropped()
+
+    def _choose_paint(self) -> None:
+        """The color Recolor paints with at first: the color picked in the palette, else the legend's first."""
+        page = self.current_page
+        if page is None or not len(page.palette_rgb):
+            return
+        index = self.inspector.selected()
+        self.set_paint(page.palette_rgb[index if index is not None and index < len(page.palette_rgb) else 0])
+
+    def set_paint(self, rgb) -> None:
+        """Recolor paints with ``rgb`` from now on."""
+        self._paint = tuple(int(v) for v in rgb)
+        self._show_paint()
+
+    def paint(self) -> tuple[int, int, int] | None:
+        return self._paint
+
+    def _show_paint(self) -> None:
+        """The color Recolor paints with, on the island: by its legend number on the page shown, if it has one."""
+        page = self.current_page
+        number = None
+        if self._paint is not None and page is not None:
+            number = next((index + 1 for index, rgb in enumerate(page.palette_rgb) if tuple(rgb) == self._paint), None)
+        self.regions_island.set_color(self._paint, number)
+
+    def _fill_paint_menu(self) -> None:
+        """The island's Color menu, as it opens: the legend's colors (the one painted with checked), then a color of
+        one's own, or the paints the legend doesn't have."""
+        self._fill_color_menu(self.regions_island.color_menu, self._paint, self.set_paint, False,
+                              translate("main_window", "Color to Paint With"))
+
+    def _on_tool_pressed(self, point, modifiers) -> None:
+        """The left button pressed on the page with Recolor on: a drag starts painting the regions it crosses; with
+        Alt, the region's color is taken to paint with instead."""
+        page = self.current_page
+        if self.region_tool() != "recolor_tool" or page is None or page.model is None:
+            return
+        region = self._region_at_point(point)
+        if modifiers & Qt.AltModifier:
+            if region is not None:
+                self.set_paint(page.model.palette_rgb[int(page.model.region_color[region])])
+            return
+        if self._paint is None:
+            self._choose_paint()
+        self._painting, self._painted_at = [], point
+        self._paint_over(point)
+
+    def _on_tool_moved(self, point, pressed: bool) -> None:
+        if pressed and self._painting is not None and point is not None:
+            self._paint_over(point)
+
+    def _on_tool_released(self, point) -> None:
+        """A Recolor drag ends: every region it crossed is recolored, one step to undo, and the page made again."""
+        if self._painting is None:
+            return
+        if point is not None:
+            self._paint_over(point)
+        regions, self._painting = self._painting, None
+        page = self.current_page
+        if regions and page is not None and page.model is not None and self._paint is not None:
+            ids = page.model.region_id_map
+            edits = tuple(RegionEdit(RECOLOR, (region_edits.anchor(ids, region),), self._paint) for region in regions)
+            label = (translate("main_window", "Recolor Region") if len(edits) == 1
+                     else translate("main_window", "Recolor Regions"))
+            self._repick = None
+            self.controls.set_edits((*self.controls.edits(), *edits), label)
+            self._sync_edit_commands()
+            self._generate_after_stroke()
+        else:
+            self._show_painting()
+
+    def _on_tool_dropped(self) -> None:
+        """A Recolor drag dropped (Esc): nothing is painted."""
+        self._painting = None
+        self._show_painting()
+
+    def _paint_over(self, point) -> None:
+        """The regions from where the drag was to ``point`` added to those it paints: every one the way crosses, but
+        those of the color painted with already."""
+        page = self.current_page
+        ids = page.model.region_id_map
+        h, w = ids.shape
+        (x0, y0), (x1, y1) = (region_edits.pixel_at(p, (w, h)) for p in (self._painted_at or point, point))
+        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+        xs = np.rint(np.linspace(x0, x1, steps + 1)).astype(int)
+        ys = np.rint(np.linspace(y0, y1, steps + 1)).astype(int)
+        self._painted_at = point
+        added = False
+        colors = page.model.region_color
+        for region in dict.fromkeys(ids[ys, xs].tolist()):
+            if region < 0 or region in self._painting:
+                continue
+            if tuple(page.model.palette_rgb[int(colors[region])]) == self._paint:
+                continue
+            self._painting.append(region)
+            added = True
+        if added:
+            self._show_painting()
+
+    def _show_painting(self) -> None:
+        """The regions a Recolor drag has crossed, tinted in the color they're painted, over the page."""
+        page = self.current_page
+        image = None
+        if self._painting and page is not None and page.model is not None and self._paint is not None:
+            mask = np.isin(page.model.region_id_map, self._painting)
+            image = highlight_image(mask, self._paint, False, tint=PAINT_ALPHA, edge=1)
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "painting", image)
+
+    def painting(self) -> list[int] | None:
+        """The regions the Recolor drag under way has crossed, or None with no drag."""
+        return None if self._painting is None else list(self._painting)
 
     def split_along(self, points) -> None:
         """A line drawn with the split tool, its points as shares of the page: the region it cuts across split along
@@ -2438,29 +2621,38 @@ class MainWindow(QMainWindow):
             return
         self._add_edit(edit, None, translate("main_window", "Split Region"))
 
-    def _open_region_menu(self, button) -> None:
-        if button.isEnabled() and button.isVisible():
-            button.setFocus()
-            button.showMenu()
-
-    def _fill_recolor_menu(self) -> None:
-        """Recolor's menu, as it opens: the legend's colors (the region's own checked), then a color of one's own,
-        or the paints the legend doesn't have when the colors are the paints alone, unmixed."""
-        menu = self.region_inspector.recolor_menu
-        menu.clear()
-        page, region = self.current_page, self._region
-        if page is None or page.model is None or region is None:
+    def _popup_region_menu(self, menu: QMenu) -> None:
+        """Open ``menu``, of the region picked, over that region on the canvas (or the canvas's middle)."""
+        if self._region is None or self.current_page is None:
             return
-        own = int(page.model.region_color[region])
+        view = self.preview
+        viewport = view.viewport()
+        at = viewport.rect().center()
+        stats = self._region_stats()
+        if stats is not None and view.has_page():
+            center = view.mapFromScene(self._page_rect(stats.box(self._region)).center())
+            if viewport.rect().contains(center):
+                at = center
+        menu.popup(viewport.mapToGlobal(at))
+
+    def _fill_color_menu(self, menu: QMenu, current, chosen, own_disabled: bool, title: str) -> None:
+        """Fill ``menu`` with the legend's colors (``current``, an RGB, checked; with ``own_disabled``, not to be
+        chosen), then a color of one's own, or the paints the legend doesn't have when the colors are the paints alone,
+        unmixed: each calls ``chosen`` with its RGB. ``title`` names the color dialog."""
+        menu.clear()
+        page = self.current_page
+        if page is None or page.model is None:
+            return
         names = list(page.color_names)
         for index, rgb in enumerate(page.palette_rgb):
             name = names[index] if index < len(names) else ""
             text = translate("main_window", "Color {0}").format(index + 1) + (f", {name}" if name else "")
             action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), text)
             action.setCheckable(True)
-            action.setChecked(index == own)
-            action.setEnabled(index != own)
-            action.triggered.connect(lambda _checked=False, c=tuple(rgb): self.recolor_region(c))
+            mine = current is not None and tuple(rgb) == tuple(current)
+            action.setChecked(mine)
+            action.setEnabled(not (mine and own_disabled))
+            action.triggered.connect(lambda _checked=False, c=tuple(rgb): chosen(c))
         menu.addSeparator()
         snapshot = self.controls.snapshot()
         paints = snapshot.paints_used()
@@ -2470,27 +2662,35 @@ class MainWindow(QMainWindow):
             others = [(name, rgb) for name, rgb in paints if tuple(rgb) not in shown]
             for name, rgb in others:
                 action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), name or hex_code(rgb))
-                action.triggered.connect(lambda _checked=False, c=tuple(rgb): self.recolor_region(c))
+                action.triggered.connect(lambda _checked=False, c=tuple(rgb): chosen(c))
             if not others:
                 menu.addAction(translate("main_window", "Every paint is in the legend")).setEnabled(False)
         else:
             other = menu.addAction(translate("main_window", "Other Color…"))
             other.setToolTip(translate("main_window", "A color of your own, added to the legend"))
-            other.triggered.connect(self._recolor_to_picked)
 
-    def _recolor_to_picked(self) -> None:
+            def pick() -> None:
+                rgb = pick_color(self, tuple(current) if current is not None else (128, 128, 128), title)
+                if rgb is not None:
+                    chosen(rgb)
+
+            other.triggered.connect(pick)
+
+    def _fill_recolor_menu(self) -> None:
+        """Recolor's menu, as it opens: the legend's colors (the region's own checked), then a color of one's own,
+        or the paints the legend doesn't have when the colors are the paints alone, unmixed."""
         page, region = self.current_page, self._region
         if page is None or page.model is None or region is None:
+            self.recolor_menu.clear()
             return
-        initial = page.model.palette_rgb[int(page.model.region_color[region])]
-        rgb = pick_color(self, tuple(initial), translate("main_window", "Recolor Region"))
-        if rgb is not None:
-            self.recolor_region(rgb)
+        own = page.model.palette_rgb[int(page.model.region_color[region])]
+        self._fill_color_menu(self.recolor_menu, own, self.recolor_region, True,
+                              translate("main_window", "Recolor Region"))
 
     def _fill_merge_menu(self) -> None:
         """Merge's menu, as it opens: the regions beside the one picked, those it shares most edge with first; never
         across a printed line."""
-        menu = self.region_inspector.merge_menu
+        menu = self.merge_menu
         menu.clear()
         page, region = self.current_page, self._region
         if page is None or page.model is None or region is None:
@@ -2843,6 +3043,10 @@ class MainWindow(QMainWindow):
             self.region_inspector.list.setFocus()
 
     def _on_color_selected(self, index) -> None:
+        page = self.current_page
+        if (self.region_tool() == "recolor_tool" and index is not None and page is not None
+                and index < len(page.palette_rgb)):
+            self.set_paint(page.palette_rgb[index])
         if not self._picking_color and self._region is not None and self.current_page is not None:
             if index is None or int(self.current_page.model.region_color[self._region]) != index:
                 self.select_region(None)  # another color picked: the region goes

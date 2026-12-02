@@ -9,8 +9,8 @@ Run from the repository root on a desktop session (Qt's offscreen platform has n
 For each interface scale (``QT_SCALE_FACTOR``, as Preferences > Interface scale sets it), a process of its own opens
 the window off screen, makes the lion's page, and at each window size (in logical pixels at that scale) grabs:
 - the window on each of the sidebar's pages, in the light and the dark theme;
-- the window with a region picked, its inspector's edit buttons and a fix shown, and the list of region edits (one
-  recolor, made before the sizes);
+- the window with a region picked, a fix shown in its inspector, the list of region edits (one recolor, made before
+  the sizes) and the region tools on, over the canvas;
 - the export dialog and the Preferences' pages.
 In each, a label or button narrower than the least its text needs (its ``minimumSizeHint``), or cut at the side by
 the panel it is in, is reported: its text is cut. A window size smaller than the window's own minimum there is
@@ -134,16 +134,18 @@ def child(args: argparse.Namespace) -> int:
                 window.grab().save(str(args.out / name))
                 shots.append(name)
                 cut += [{**c, "where": category} for c in _cut(window)]
-            # A region picked: its edit buttons, the longest fix the inspector says, and the list of edits.
+            # A region picked: the longest fix the inspector says, the list of edits, and the region tools on.
             window.show_activity(settings.CATEGORIES[0])
             window.select_region(window._region_at_point(point))
             window.region_inspector.show_fix(i18n.translate("main_window", "Smaller than the page's smallest "
                                                                           "region."))
+            window.region_tools_on()
             _settle(app, 10)
             name = f"window_{scale}x_{size}_{mode}_region.png"
             window.grab().save(str(args.out / name))
             shots.append(name)
             cut += [{**c, "where": "region picked"} for c in _cut(window)]
+            window.region_tools_off()
             window.select_region(None)
             window.commands["export"].trigger()
             _settle(app, 10)

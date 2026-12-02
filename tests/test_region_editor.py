@@ -1,4 +1,5 @@
-"""The region edits in the window: Recolor and Merge on the region picked, the list of edits, undo."""
+"""The region edits in the window: the region tools on the canvas, Recolor and Merge on the region picked, the list of
+edits, undo."""
 
 import dataclasses
 import time
@@ -9,12 +10,12 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QEvent, Qt, QTimer  # noqa: E402
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.core import measures, pipeline  # noqa: E402
-from tessellatum.core.edits import MERGE, NOT_TOUCHING, RECOLOR, RegionEdit, point_of  # noqa: E402
+from tessellatum.core.edits import MERGE, NOT_TOUCHING, RECOLOR, RegionEdit, anchor, point_of  # noqa: E402
 from tessellatum.gui import main_window  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 
@@ -91,7 +92,7 @@ def test_the_edits_wait_for_a_region_picked(window):
     assert not window.commands["clear_edits"].isEnabled() and window.region_edits.isHidden()
     window.select_region(_region_of(window, COLORS[0]))
     assert window.commands["recolor_region"].isEnabled() and window.commands["merge_region"].isEnabled()
-    assert inspector.recolor_button.isVisible() and inspector.merge_button.isVisible()
+    assert window.regions_button.isEnabled() and window.commands["recolor_tool"].isEnabled()
     window.select_region(None)
     assert not window.commands["recolor_region"].isEnabled()
 
@@ -99,7 +100,7 @@ def test_the_edits_wait_for_a_region_picked(window):
 def test_recolor_to_a_legend_color_one_step_to_undo(window):
     region = _region_of(window, COLORS[0])
     window.select_region(region)
-    actions = _menu_actions(window.region_inspector.recolor_menu)
+    actions = _menu_actions(window.recolor_menu)
     legend = window.current_page.palette_rgb
     assert len(actions) == len(legend) + 1 and actions[-1].text() == "Other Color…"
     own = int(window.current_page.model.region_color[region])
@@ -125,7 +126,7 @@ def test_recolor_to_a_legend_color_one_step_to_undo(window):
 def test_recolor_to_a_color_of_one_s_own(window, monkeypatch):
     monkeypatch.setattr(main_window, "pick_color", lambda parent, initial, title: (255, 0, 255))
     window.select_region(_region_of(window, COLORS[2]))
-    _menu_actions(window.region_inspector.recolor_menu)[-1].trigger()
+    _menu_actions(window.recolor_menu)[-1].trigger()
     _settle(window)
     assert (255, 0, 255) in window.current_page.palette_rgb
     assert _color_at(window, window.controls.edits()[0].points[0]) == (255, 0, 255)
@@ -135,7 +136,7 @@ def test_merge_into_a_region_beside_it(window):
     region = _region_of(window, COLORS[0])
     window.select_region(region)
     before = window.current_page.num_regions
-    actions = _menu_actions(window.region_inspector.merge_menu)
+    actions = _menu_actions(window.merge_menu)
     # The blocks beside the top left one: the top middle and the bottom left at least.
     assert len(actions) >= 2 and all(action.text().startswith("Region ") for action in actions)
     actions[0].trigger()
@@ -166,7 +167,7 @@ def test_an_edit_not_made_says_why_and_stays(window):
 def test_remove_and_clear_the_edits_each_one_step_to_undo(window):
     for rgb in (COLORS[0], COLORS[4]):
         window.select_region(_region_of(window, rgb))
-        actions = _menu_actions(window.region_inspector.recolor_menu)
+        actions = _menu_actions(window.recolor_menu)
         next(a for a in actions[:-1] if a.isEnabled()).trigger()
         _settle(window)
     assert len(window.controls.edits()) == 2
@@ -187,7 +188,7 @@ def test_remove_and_clear_the_edits_each_one_step_to_undo(window):
 def test_picking_an_edit_picks_its_region(window):
     region = _region_of(window, COLORS[3])
     window.select_region(region)
-    _menu_actions(window.region_inspector.recolor_menu)[0].trigger()
+    _menu_actions(window.recolor_menu)[0].trigger()
     _settle(window)
     window.select_region(None)
     window.region_edits.list.setCurrentRow(0)
@@ -201,7 +202,7 @@ def test_with_the_paints_alone_a_recolor_is_to_a_paint(window):
     window.generate_preview()
     _settle(window)
     window.select_region(_region_of(window, COLORS[0]))
-    texts = [action.text() for action in _menu_actions(window.region_inspector.recolor_menu)]
+    texts = [action.text() for action in _menu_actions(window.recolor_menu)]
     assert "Other Color…" not in texts
     if (10, 10, 10) not in window.current_page.palette_rgb:
         assert texts[-1] == "Black"
@@ -210,7 +211,7 @@ def test_with_the_paints_alone_a_recolor_is_to_a_paint(window):
 def test_the_commands_open_the_menus_from_the_keyboard(window):
     window.select_region(_region_of(window, COLORS[1]))
     shown = []
-    menu = window.region_inspector.merge_menu
+    menu = window.merge_menu
     menu.aboutToShow.connect(lambda: shown.append(True))
     menu.aboutToShow.connect(lambda: QTimer.singleShot(0, menu.close))
     window.commands["merge_region"].trigger()
@@ -222,7 +223,7 @@ def test_the_split_tool_cuts_a_region_along_the_line_drawn(window):
 
     split = window.commands["split_region"]
     assert split.isEnabled() and not split.isChecked()
-    assert window.region_inspector.split_button.text() == "Split"
+    assert window.regions_island.tool_buttons["split_region"].text() == "Split"
     split.setChecked(True)
     assert window.preview.line_tool() and window.brush_kind() is None
     region = _region_of(window, COLORS[0])
@@ -320,7 +321,7 @@ def _largest(window):
 def test_a_merge_entry_hovered_points_its_region_out(window):
     region = _region_of(window, COLORS[0])
     window.select_region(region)
-    menu = window.region_inspector.merge_menu
+    menu = window.merge_menu
     menu.popup(window.mapToGlobal(window.rect().center()))
     _app.processEvents()
     actions = [action for action in menu.actions() if not action.isSeparator()]
@@ -340,7 +341,7 @@ def test_a_merge_entry_hovered_points_its_region_out(window):
 
 def test_an_edit_pointed_at_in_the_list_points_its_region_out(window):
     window.select_region(_region_of(window, COLORS[3]))
-    _menu_actions(window.region_inspector.recolor_menu)[0].trigger()
+    _menu_actions(window.recolor_menu)[0].trigger()
     _settle(window)
     model = window.current_page.model
     size = model.region_id_map.shape[::-1]
@@ -357,3 +358,92 @@ def test_an_edit_pointed_at_in_the_list_points_its_region_out(window):
     assert window.hint() == (None, 2)  # where the merge was asked, ringed (a light pen under the accent)
     QApplication.sendEvent(edits.list.viewport(), QEvent(QEvent.Leave))
     assert window.hint() == (None, 0)
+
+
+def _on_canvas(window, point):
+    """Where ``point``, a share of the page, is on the canvas's viewport."""
+    view = window.preview
+    w, h = view.page_size()
+    return view.mapFromScene(QPointF(point[0] * w, point[1] * h))
+
+
+def _middle(window, rgb):
+    """The middle of the block colored ``rgb``, as a share of the page."""
+    return anchor(window.current_page.model.region_id_map, _region_of(window, rgb))
+
+
+def test_the_regions_button_turns_the_region_tools_on_and_off(window):
+    island, button = window.regions_island, window.regions_button
+    assert button.isEnabled() and island.isHidden() and window.region_tool() is None
+    button.click()
+    assert window.region_tool() == "recolor_tool" and island.isVisible() and button.isChecked()
+    assert window.preview.region_tool() and not window.preview.line_tool()
+    assert window.paint() == tuple(window.current_page.palette_rgb[0])  # no color picked: the legend's first
+    assert island.color_button.text() == "Color 1"
+    assert set(island.tool_buttons) == {"recolor_tool", "split_region"}
+    window.commands["split_region"].setChecked(True)  # one tool at a time
+    assert window.region_tool() == "split_region" and window.preview.line_tool() and not window.preview.region_tool()
+    window.brush_on()  # the brush and the region tools take turns
+    assert window.region_tool() is None and island.isHidden() and window.brush_kind() is not None
+    button.click()
+    assert window.region_tool() == "split_region" and window.brush_kind() is None  # the tool used last
+    island.done_button.click()
+    assert window.region_tool() is None and island.isHidden() and not button.isChecked()
+    assert not window.preview.region_tool() and not window.preview.line_tool()
+
+
+def test_recolor_paints_a_region_clicked_and_every_region_a_drag_crosses(window):
+    legend = window.current_page.palette_rgb
+    window.commands["recolor_tool"].setChecked(True)
+    blue = tuple(legend[int(np.argmin([sum((a - b) ** 2 for a, b in zip(c, COLORS[1])) for c in legend]))])
+    window.set_paint(blue)
+    viewport = window.preview.viewport()
+    QTest.mouseClick(viewport, Qt.LeftButton, Qt.NoModifier, _on_canvas(window, _middle(window, COLORS[0])))
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == RECOLOR and edit.rgb == blue and window.history.undo_text() == "Recolor Region"
+    assert tuple(_color_at(window, edit.points[0])) == blue
+    # A drag across the bottom row: three regions, one step to undo.
+    window.set_paint((200, 30, 160))
+    points = [_on_canvas(window, _middle(window, rgb)) for rgb in (COLORS[3], COLORS[4], COLORS[5])]
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, points[0])
+    for point in points[1:]:
+        QTest.mouseMove(viewport, point)
+    assert len(window.painting()) == 3 and window.preview.overlay(main_window.ANNOTATION, "painting") is not None
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, points[-1])
+    _settle(window)
+    assert len(window.controls.edits()) == 4 and window.history.undo_text() == "Recolor Regions"
+    for edit in window.controls.edits()[1:]:
+        assert tuple(_color_at(window, edit.points[0])) == (200, 30, 160)
+    assert window.preview.overlay(main_window.ANNOTATION, "painting") is None  # the page shows them now
+    window.undo()
+    _settle(window)
+    assert len(window.controls.edits()) == 1
+
+
+def test_alt_click_takes_a_region_s_color_and_esc_drops_a_drag(window):
+    window.commands["recolor_tool"].setChecked(True)
+    viewport = window.preview.viewport()
+    green = _on_canvas(window, _middle(window, COLORS[3]))
+    QTest.mouseClick(viewport, Qt.LeftButton, Qt.AltModifier, green)
+    model = window.current_page.model
+    assert window.paint() == tuple(model.palette_rgb[int(model.region_color[_region_of(window, COLORS[3])])])
+    assert window.controls.edits() == ()
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, _on_canvas(window, _middle(window, COLORS[0])))
+    assert window.painting()
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert window.painting() is None
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, green)
+    _settle(window)
+    assert window.controls.edits() == ()
+
+
+def test_a_color_picked_in_the_palette_is_painted_with(window):
+    window.commands["recolor_tool"].setChecked(True)
+    window.inspector.select(2)
+    assert window.paint() == tuple(window.current_page.palette_rgb[2])
+    assert window.regions_island.color_button.text() == "Color 3"
+    actions = _menu_actions(window.regions_island.color_menu)
+    assert actions[2].isChecked() and actions[-1].text() == "Other Color…"
+    actions[4].trigger()
+    assert window.paint() == tuple(window.current_page.palette_rgb[4])

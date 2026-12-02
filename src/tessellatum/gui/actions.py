@@ -92,16 +92,20 @@ COMMANDS = (
             "Make the detail brush larger (the right bracket key on the canvas)", submenu=BRUSH_MENU),
     Command("clear_strokes", "&Clear Detail Strokes", EDIT, "Take away every stroke of the detail brush",
             submenu=BRUSH_MENU),
-    # The region edits: the region picked on the canvas, changed by hand (see ``core.edits``).
+    # The region edits (see ``core.edits``): the region tools, on the canvas (their island: ``gui.regions_island``),
+    # then the region picked, changed from the keyboard.
+    Command("recolor_tool", "Recolor &Tool", EDIT, "Click a region, or drag across several, to paint them in the "
+            "color chosen on the region tools; Alt+click a region to take its color; Space or the middle button still "
+            "pans", "recolor", checkable=True, submenu=REGIONS_MENU),
+    Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
+            "it needs a mouse, pen or touch); Space or the middle button still pans", "split", checkable=True,
+            submenu=REGIONS_MENU),
     Command("recolor_region", "&Recolor Region…", EDIT, "Paint the region picked in another color: one of the "
             "legend's, or a color of your own", submenu=REGIONS_MENU),
     Command("merge_region", "&Merge Region…", EDIT, "Join the region picked to a region beside it, in that region's "
             "color", submenu=REGIONS_MENU),
     Command("merge_into_neighbor", "Merge into &Neighbor", EDIT, "Join the region picked to the region beside it "
             "that it shares the most edge with, in that region's color", submenu=REGIONS_MENU),
-    Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
-            "it needs a mouse, pen or touch); Space or the middle button still pans", checkable=True,
-            submenu=REGIONS_MENU),
     Command("clear_edits", "&Clear Region Edits", EDIT, "Take away every edit of the regions", submenu=REGIONS_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
@@ -277,7 +281,8 @@ class Actions(QObject):
                     if command.id == COMPARE_WITH_ACTIONS[Version.PAGE]:
                         submenu.addSeparator()
                     submenu.addAction(action)
-                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger"):
+                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger", "split_region",
+                                      "merge_into_neighbor"):
                         submenu.addSeparator()
                     continue
                 if command.id.startswith("theme_"):

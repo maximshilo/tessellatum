@@ -7,11 +7,8 @@
   lines may cross it, at what size in points, and on how many other sides of the region.
 - From the keyboard: Enter on a color in the palette lists its regions here, largest first, and picks the first; Up
   and Down go through them, each centered on the canvas; Esc goes back to the palette.
-- **Recolor** and **Merge** edit the region picked (see ``core.edits``): Recolor's menu holds the legend's colors and
-  another of the painter's choosing, Merge's the regions beside it, those it shares most edge with first. The window
-  fills the menus as they open (``recolor_menu``, ``merge_menu``). **Split** turns on the line tool, to draw a line
-  across a region on the canvas. A region the Analysis page found an issue with (too thin, too small, or no number)
-  says so, beside **Merge into Neighbor**, its fix.
+- A region the Analysis page found an issue with (too thin, too small, or no number) says so, beside **Merge into
+  Neighbor**, its fix. The region tools that change regions are on the canvas (``gui.regions_island``).
 """
 
 from __future__ import annotations
@@ -23,12 +20,10 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
-    QMenu,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
-from tessellatum.gui.fields import Reflow
 from tessellatum.gui.i18n import translate
 
 MM_PER_POINT = 25.4 / 72.0
@@ -120,29 +115,6 @@ class RegionInspector(QWidget):
         self.list.setAccessibleName(translate("region_inspector", "Regions of the color"))
         self.list.setMaximumHeight(140)
         self.list.installEventFilter(self)
-        # The edits of the region picked.
-        self.recolor_button = QToolButton()
-        self.recolor_button.setText(translate("region_inspector", "Recolor"))
-        self.recolor_button.setToolTip(translate("region_inspector", "Paint this region in another color: one of the "
-                                                                     "legend's, or a color of your own"))
-        self.recolor_menu = QMenu(self.recolor_button)
-        self.merge_button = QToolButton()
-        self.merge_button.setText(translate("region_inspector", "Merge"))
-        self.merge_button.setToolTip(translate("region_inspector", "Join this region to a region beside it, in that "
-                                                                   "region's color"))
-        self.merge_menu = QMenu(self.merge_button)
-        for button, menu in ((self.recolor_button, self.recolor_menu), (self.merge_button, self.merge_menu)):
-            button.setMenu(menu)
-            button.setPopupMode(QToolButton.InstantPopup)
-            button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            button.setFocusPolicy(Qt.StrongFocus)
-        self.split_button = QToolButton()  # the window gives it its command (``set_split_command``)
-        self.split_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.split_button.setFocusPolicy(Qt.StrongFocus)
-        # Buttons side by side, one under another where a longer language doesn't fit them.
-        self.actions_row = Reflow()
-        for button in (self.recolor_button, self.merge_button, self.split_button):
-            self.actions_row.addWidget(button)
         # What the Analysis page found wrong with the region, and its fix (the window shows it: ``show_fix``).
         self.fix_label = QLabel()
         self.fix_label.setWordWrap(True)
@@ -159,7 +131,7 @@ class RegionInspector(QWidget):
         self.fix_row.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)
-        for widget in (self.title, self.details, self.fix_row, self.actions_row, self.list_title, self.list):
+        for widget in (self.title, self.details, self.fix_row, self.list_title, self.list):
             layout.addWidget(widget)
         self.list.currentItemChanged.connect(self._on_current)
         self._info: RegionInfo | None = None
@@ -172,7 +144,6 @@ class RegionInspector(QWidget):
     def show_region(self, info: RegionInfo | None) -> None:
         """Show ``info``, or hide (with no list either) when there is none."""
         self._info = info
-        self.actions_row.setVisible(info is not None)
         if info is None:
             self.show_fix(None)
         if info is None:

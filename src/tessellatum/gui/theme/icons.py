@@ -32,7 +32,8 @@ NAMES = {
     "info": "info", "warning": "triangle-alert", "error": "circle-x", "success": "circle-check", "done": "check",
     "close": "x", "add": "plus", "remove": "minus", "busy": "loader-circle", "window": "app-window", "quit": "log-out",
     "shortcuts": "keyboard", "expand": "chevron-down", "collapse": "chevron-right", "up": "chevron-up",
-    "down": "chevron-down", "brush": "brush", "eraser": "eraser",
+    "down": "chevron-down", "brush": "brush", "eraser": "eraser", "recolor": "paint-bucket", "merge": "squares-unite",
+    "split": "scissors",
     "detail_more": "circle-plus", "detail_simpler": "circle-minus",
 }
 
