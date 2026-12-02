@@ -4,6 +4,22 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.30] - 2026-12-02
+
+### Added
+- **Regions**, beside Brush above the canvas: the region tools float over the canvas, as the detail brush's do.
+  **Recolor** paints a region with a click, or every region a drag crosses (one step to undo), in the color chosen
+  beside the tools: one of the legend's, a color of your own, the color picked in the palette, or a region's, taken
+  with Alt+click. **Split** moves there too; **Clear** and **Done** as on the brush.
+
+### Changed
+- The region inspector no longer has Recolor, Merge and Split buttons: it shows the region, its fix and the list of
+  edits, and the tools are on the canvas. Edit > Regions keeps Recolor Region… and Merge Region… for the region
+  picked, their menus opening over it.
+- The status bar's words end in an ellipsis where they're longer than the room there is (the whole of them in a
+  tooltip), rather than make the window wider than the screen; the brush's and the region tools' islands show Clear
+  and Done by their icons on a canvas too narrow for their names.
+
 ## [2.0.29] - 2026-12-02
 
 ### Added

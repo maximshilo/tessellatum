@@ -3,12 +3,15 @@
 From the left: the state (an icon and its words: "Generating preview…", "Preview ready.", "Cancelled.") with its
 progress, measured or, for a step that can't say, indeterminate; then, on the right, the page's colors and regions,
 its size in pixels and on paper, the zoom, and a button that counts the diagnostics' warnings and errors and opens
-them. The state is a widget of its own, not a status message, so a menu's tip passing over it doesn't wipe it.
+them. The state is a widget of its own, not a status message, so a menu's tip passing over it doesn't wipe it; words
+longer than the room the bar has end in an ellipsis, the whole of them in its tooltip, rather than make the window
+wider than the screen.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QLabel, QProgressBar, QStatusBar, QToolButton, QWidget
 
 from tessellatum.gui import theme
@@ -27,6 +30,39 @@ def _colors():
     return manager.colors() if manager is not None else COLORS[LIGHT]
 
 
+STATE_MIN_CHARS = 12  # the least room the state's words take, in characters: past it they end in an ellipsis
+
+
+class _ElidedLabel(QLabel):
+    """A one-line label that never asks for more room than ``STATE_MIN_CHARS`` characters: words longer than it is
+    wide end in an ellipsis, and its tooltip holds the whole of them."""
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), self.fontMetrics().averageCharWidth() * STATE_MIN_CHARS), hint.height())
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._sync_tip()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_tip()
+
+    def elided(self) -> str:
+        """The words as shown: the label's text, ended in an ellipsis where it is too narrow for them."""
+        return self.fontMetrics().elidedText(self.text(), Qt.ElideRight, self.contentsRect().width())
+
+    def _sync_tip(self) -> None:
+        self.setToolTip(self.text() if self.elided() != self.text() else "")
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(painter, self.contentsRect(), int(self.alignment()), self.palette(), self.isEnabled(),
+                                  self.elided(), self.foregroundRole())
+        painter.end()
+
+
 class StatusBar(QStatusBar):
     diagnostics_requested = Signal()
 
@@ -34,7 +70,7 @@ class StatusBar(QStatusBar):
         super().__init__(parent)
         self.setObjectName("statusBar")
         self.state_icon = QLabel()
-        self.state_label = QLabel()
+        self.state_label = _ElidedLabel()
         self.state_label.setObjectName("statusText")
         self.state_label.setAccessibleName(translate("status", "Status"))
         self.state_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
