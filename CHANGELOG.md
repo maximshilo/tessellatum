@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.32] - 2026-12-02
+
+### Added
+- An edit shows on the canvas the moment it's made, before its page is made: a recolored or merged region in its new
+  color, a split's line. Edits made in a row all show; undo takes away what showed for the edit undone.
+
 ## [2.0.31] - 2026-12-02
 
 ### Added

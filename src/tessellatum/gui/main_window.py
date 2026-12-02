@@ -168,6 +168,19 @@ def highlight_image(mask: np.ndarray, accent: tuple[int, int, int], isolate: boo
     """An image over the page (ARGB, its size) that highlights the pixels of ``mask``: tinted in ``accent`` (at
     ``tint``'s alpha) and outlined in it ``edge`` pixels in, so the regions show on any page; with ``isolate``, every
     other pixel dimmed toward white."""
+    return argb_image(highlight_pixels(mask, accent, isolate, tint, edge))
+
+
+def argb_image(pixels: np.ndarray) -> QImage:
+    """``pixels`` (HxW, Qt's ARGB32 each) as an image."""
+    height, width = pixels.shape
+    pixels = np.ascontiguousarray(pixels, dtype=np.uint32)
+    return QImage(pixels.data, width, height, width * 4, QImage.Format_ARGB32).copy()
+
+
+def highlight_pixels(mask: np.ndarray, accent: tuple[int, int, int], isolate: bool, tint: int | None = None,
+                     edge: int = 1) -> np.ndarray:
+    """``highlight_image``'s pixels (HxW, Qt's ARGB32 each; 0 where it is clear)."""
     height, width = mask.shape
 
     def argb(rgb, alpha) -> np.uint32:  # a pixel of Qt's ARGB32: a native 32-bit 0xAARRGGBB
@@ -188,7 +201,7 @@ def highlight_image(mask: np.ndarray, accent: tuple[int, int, int], isolate: boo
     pixels[mask & ~inner] = argb(accent, 255)
     if isolate:
         pixels[~mask] = argb((255, 255, 255), ISOLATE_ALPHA)
-    return QImage(pixels.data, width, height, width * 4, QImage.Format_ARGB32).copy()
+    return pixels
 
 
 def diagnostic_image(mask: np.ndarray, color: str, alpha: int, outline: bool = False) -> QImage:
@@ -519,6 +532,7 @@ class MainWindow(QMainWindow):
         self.region_edits.edit_hovered.connect(self._hint_edit)
         self.region_edits.back.connect(self.inspector.list.setFocus)
         self.controls.settings_changed.connect(lambda _settings: self._show_edits())
+        self.controls.settings_changed.connect(lambda _settings: self._drop_stale_pending())
         for view in (self.preview, self.compare_view):
             view.clicked.connect(self.pick_at)
         self.inspector.isolate_changed.connect(lambda _isolated: self._show_color_highlight())
@@ -667,6 +681,11 @@ class MainWindow(QMainWindow):
         # ink), and the one it would join now, under the pointer.
         self._merging: tuple[int, set[int]] | None = None
         self._merge_into: int | None = None
+        # The edits made that the page shown doesn't have yet, shown at once over it (``_show_pending``): what they
+        # change, its pixels, the split lines, and the edits they were shown for.
+        self._pending_pixels: np.ndarray | None = None
+        self._pending_lines: list = []
+        self._pending_edits: tuple | None = None
         self.regions_island = RegionsIsland(commands, self._canvas_pane)
         self.regions_island.hide()
         self.regions_island.follow(self.canvas_stack)
@@ -2357,6 +2376,8 @@ class MainWindow(QMainWindow):
             if self._painting is None:
                 self._show_painting()
             self._show_paint()
+            if page is None or page.model is None or tuple(page.model.handling.edits) == tuple(self.controls.edits()):
+                self._clear_pending()
         if page is None or page.model is None:
             self.jobs.drop(INSPECTION)
             return
@@ -2579,10 +2600,10 @@ class MainWindow(QMainWindow):
                      else translate("main_window", "Recolor Regions"))
             self._repick = None
             self.controls.set_edits((*self.controls.edits(), *edits), label)
+            self._show_pending(regions, self._paint)
             self._sync_edit_commands()
             self._generate_after_stroke()
-        else:
-            self._show_painting()
+        self._show_painting()
 
     def _on_tool_dropped(self) -> None:
         """A drag dropped (Esc): nothing is painted or merged."""
@@ -2628,7 +2649,7 @@ class MainWindow(QMainWindow):
         ids = self.current_page.model.region_id_map
         target = region_edits.anchor(ids, into)
         self._add_edit(RegionEdit(MERGE, (region_edits.anchor(ids, region), target)), None,
-                       translate("main_window", "Merge Regions"))
+                       translate("main_window", "Merge Regions"), ([region], self._region_rgb(into)))
 
     def _show_merging(self) -> None:
         """The region a Merge drag started in, tinted as the region picked is; nothing once the drag ends."""
@@ -2694,7 +2715,7 @@ class MainWindow(QMainWindow):
             edit = RegionEdit(SPLIT, points)
         except ValueError:
             return
-        self._add_edit(edit, None, translate("main_window", "Split Region"))
+        self._add_edit(edit, None, translate("main_window", "Split Region"), ((), None, points))
 
     def _popup_region_menu(self, menu: QMenu) -> None:
         """Open ``menu``, of the region picked, over that region on the canvas (or the canvas's middle)."""
@@ -2791,8 +2812,9 @@ class MainWindow(QMainWindow):
         if page is None or page.model is None or region is None:
             return
         point = region_edits.anchor(page.model.region_id_map, region)
-        self._add_edit(RegionEdit(RECOLOR, (point,), tuple(int(v) for v in rgb)), point,
-                       translate("main_window", "Recolor Region"))
+        rgb = tuple(int(v) for v in rgb)
+        self._add_edit(RegionEdit(RECOLOR, (point,), rgb), point, translate("main_window", "Recolor Region"),
+                       ([region], rgb))
 
     def merge_region(self, into: int) -> None:
         """Join the region picked to ``into``, a region beside it: an edit to undo, and the page made again."""
@@ -2802,13 +2824,72 @@ class MainWindow(QMainWindow):
         ids = page.model.region_id_map
         target = region_edits.anchor(ids, into)
         self._add_edit(RegionEdit(MERGE, (region_edits.anchor(ids, region), target)), target,
-                       translate("main_window", "Merge Regions"))
+                       translate("main_window", "Merge Regions"), ([region], self._region_rgb(into)))
 
-    def _add_edit(self, edit: RegionEdit, repick, label: str) -> None:
+    def _add_edit(self, edit: RegionEdit, repick, label: str, shown: tuple = ()) -> None:
+        """Add ``edit`` (``label`` to undo), shown at once as ``shown`` says (``_show_pending``'s arguments), and
+        make the page again, the region at ``repick`` picked on it."""
         self._repick = repick
         self.controls.add_edit(edit, label)
+        if shown:
+            self._show_pending(*shown)
         self._sync_edit_commands()
         self._generate_after_stroke()
+
+    def _region_rgb(self, region: int) -> tuple[int, int, int]:
+        model = self.current_page.model
+        return tuple(int(v) for v in model.palette_rgb[int(model.region_color[region])])
+
+    def _show_pending(self, regions=(), rgb=None, line=None) -> None:
+        """Show what an edit just made changes, over the page shown, until the page made with it is shown:
+        ``regions`` (of the page shown) tinted in ``rgb``, what they become, or a split's ``line`` (shares of the
+        page). Added to what edits made before it, still waiting, show."""
+        page = self.current_page
+        if page is None or page.model is None:
+            return
+        ids = page.model.region_id_map
+        if self._pending_pixels is None or self._pending_pixels.shape != ids.shape:
+            self._pending_pixels = np.zeros(ids.shape, dtype=np.uint32)
+        if len(regions) and rgb is not None:
+            pixels = highlight_pixels(np.isin(ids, list(regions)), tuple(rgb), False, tint=PAINT_ALPHA, edge=1)
+            shown = pixels != 0
+            self._pending_pixels[shown] = pixels[shown]
+        if line:
+            self._pending_lines.append(tuple(line))
+        self._pending_edits = tuple(self.controls.edits())
+        image = argb_image(self._pending_pixels) if self._pending_pixels.any() else None
+        size = (ids.shape[1], ids.shape[0])
+        marks = []
+        for points in self._pending_lines:
+            path = QPainterPath(QPointF(points[0][0] * size[0], points[0][1] * size[1]))
+            for x, y in points[1:]:
+                path.lineTo(QPointF(x * size[0], y * size[1]))
+            for color, width in ((QColor(255, 255, 255), 4), (QColor(0, 0, 0), 2)):  # as the line was drawn
+                pen = QPen(color, width)
+                pen.setCosmetic(True)
+                marks.append((path, pen, QBrush(Qt.NoBrush)))
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "pending", image)
+            view.set_marks("pending", marks, size)
+
+    def pending(self) -> bool:
+        """Whether edits the page shown doesn't have yet are shown over it."""
+        return self._pending_edits is not None
+
+    def _clear_pending(self) -> None:
+        self._pending_pixels, self._pending_lines, self._pending_edits = None, [], None
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "pending", None)
+            view.set_marks("pending", [], (1, 1))
+
+    def _drop_stale_pending(self) -> None:
+        """The edits changed otherwise than by adding to them (undo, remove, clear, erase): what was shown at once for
+        them goes."""
+        if self._pending_edits is None:
+            return
+        edits = tuple(self.controls.edits())
+        if edits[: len(self._pending_edits)] != self._pending_edits:
+            self._clear_pending()
 
     def remove_edit(self, index: int) -> None:
         """Take region edit ``index`` away: one step to undo, and the page made again."""
