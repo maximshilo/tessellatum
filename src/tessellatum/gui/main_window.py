@@ -226,6 +226,8 @@ ISOLATE_ALPHA = 190  # how far the other regions are dimmed toward white, with I
 MERGE_MENU_REGIONS = 12  # the most regions Merge's menu lists, those sharing most edge
 SPLIT_LINE_POINTS = 512  # the most points a split's line keeps
 REGION_ALPHA = 160  # the tint over the region picked, under its outline: darker than its color's other regions
+HINT_ALPHA = 70  # the tint over a region pointed out (a merge's neighbor, an edit's region): lighter than a pick's
+HINT_RING = 0.012  # the ring round where an edit not made was asked, as a share of the page's long edge
 
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
                                               "above the page, to bring them back.")
@@ -493,9 +495,12 @@ class MainWindow(QMainWindow):
         self.region_inspector.back.connect(self.inspector.list.setFocus)
         self.region_inspector.recolor_menu.aboutToShow.connect(self._fill_recolor_menu)
         self.region_inspector.merge_menu.aboutToShow.connect(self._fill_merge_menu)
+        self.region_inspector.merge_menu.hovered.connect(self._hint_merge)
+        self.region_inspector.merge_menu.aboutToHide.connect(self.show_hint)
         self.region_edits.edit_chosen.connect(self._pick_edit)
         self.region_edits.remove_requested.connect(self.remove_edit)
         self.region_edits.clear_requested.connect(self.clear_edits)
+        self.region_edits.edit_hovered.connect(self._hint_edit)
         self.region_edits.back.connect(self.inspector.list.setFocus)
         self.controls.settings_changed.connect(lambda _settings: self._show_edits())
         for view in (self.preview, self.compare_view):
@@ -2315,6 +2320,7 @@ class MainWindow(QMainWindow):
         self.region_inspector.show_region(None)
         self._show_color_highlight()
         self._show_region_highlight()
+        self.show_hint()
         if page is None or page.model is None:
             self.jobs.drop(INSPECTION)
             return
@@ -2498,6 +2504,7 @@ class MainWindow(QMainWindow):
             text = translate("main_window", "Region {0}: color {1}").format(other, color + 1) + (
                 f", {name}" if name else "")
             action = menu.addAction(swatch(QColor(*model.palette_rgb[color]), 16, QColor(0, 0, 0, 80)), text)
+            action.setData(int(other))  # the region it names, pointed out on the canvas as the entry is hovered
             action.triggered.connect(lambda _checked=False, r=other: self.merge_region(r))
         if not beside:
             menu.addAction(translate("main_window", "No region beside it shares an edge free of printed "
@@ -2545,6 +2552,67 @@ class MainWindow(QMainWindow):
         self.controls.set_edits((), translate("main_window", "Clear Region Edits"))
         self._sync_edit_commands()
         self._generate_after_stroke()
+
+    def _hint_merge(self, action) -> None:
+        """An entry of Merge's menu hovered (or moved to with the arrow keys): its region pointed out."""
+        region = action.data()
+        self.show_hint(region if isinstance(region, int) else None)
+
+    def _hint_edit(self, index: int) -> None:
+        """Edit ``index`` pointed at in the list (-1 for none): the region it made pointed out on the canvas, a
+        split's line drawn, or, for an edit not made, where it was asked marked."""
+        edits = self.controls.edits()
+        if not 0 <= index < len(edits):
+            self.show_hint()
+            return
+        edit = edits[index]
+        rows = self.region_edits.rows()
+        made = index < len(rows) and bool(rows[index].applied)
+        split = edit.kind == SPLIT
+        region = None
+        if made:
+            region = self._region_at_point(edit.points[len(edit.points) // 2] if split else edit.points[-1])
+        self.show_hint(region, edit.points if split or not made else (), line=split)
+
+    def show_hint(self, region: int | None = None, points=(), line: bool = False) -> None:
+        """Point out ``region`` (its id) on the canvas, lighter than the region picked, and mark ``points`` (shares of
+        the picture): a ring round each, or with ``line`` the line through them. Nothing given takes the hint away.
+        Drawn over the page, never into it."""
+        page = self.current_page
+        image = rect = None
+        marks = []
+        size = (1, 1)
+        self._hinted = None
+        if page is not None and page.model is not None:
+            ids = page.model.region_id_map
+            size = (ids.shape[1], ids.shape[0])
+            stats = self._region_stats()
+            if region is not None and stats is not None and 0 <= region < len(stats.areas) and stats.areas[region]:
+                image, rect = self._region_overlay(region, HINT_ALPHA)
+                self._hinted = region
+            if points:
+                accent = self.palette().color(QPalette.Highlight)
+                path = QPainterPath()
+                at = [QPointF(x * size[0], y * size[1]) for x, y in points]
+                if line:
+                    path.moveTo(at[0])
+                    for point in at[1:]:
+                        path.lineTo(point)
+                else:
+                    ring = max(4.0, HINT_RING * max(size))
+                    for point in at:
+                        path.addEllipse(point, ring, ring)
+                for color, width in ((QColor(255, 255, 255), 4), (accent, 2)):  # light under dark: seen on any page
+                    pen = QPen(color, width)
+                    pen.setCosmetic(True)
+                    marks.append((path, pen, QBrush(Qt.NoBrush)))
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "hint", image, rect=rect)
+            view.set_marks("hint", marks, size)
+
+    def hint(self) -> tuple[int | None, int]:
+        """The region pointed out on the canvas (None for none), and how many marks are drawn with it."""
+        return getattr(self, "_hinted", None), len(self.preview.marks("hint"))
 
     def _pick_edit(self, index: int) -> None:
         """A row of the edits picked: its region picked on the canvas, centered."""
@@ -2782,22 +2850,25 @@ class MainWindow(QMainWindow):
                 self.region_inspector.show_regions(None, [])
         self._show_color_highlight()
 
+    def _region_overlay(self, region: int, tint: int) -> tuple[QImage, QRectF]:
+        """``region`` of the page shown tinted at ``tint`` and outlined in the accent, and where on the page that
+        goes: drawn over the region's box alone (a pixel more round it, for its outline), not a page-sized image."""
+        ids = self.current_page.model.region_id_map
+        x0, y0, x1, y1 = self._region_stats().box(region)
+        x0, y0 = max(x0 - 1, 0), max(y0 - 1, 0)
+        x1, y1 = min(x1 + 1, ids.shape[1]), min(y1 + 1, ids.shape[0])
+        mask = measures.region_mask(ids[y0:y1, x0:x1], region)
+        accent = self.palette().color(QPalette.Highlight)
+        image = highlight_image(mask, (accent.red(), accent.green(), accent.blue()), False, tint=tint, edge=2)
+        return image, self._page_rect((x0, y0, x1, y1))
+
     def _show_region_highlight(self) -> None:
         """Outline the region picked on the canvas (and the one compared with), over the color's highlight."""
         page = self.current_page
         image = None
         rect = None
         if self._region is not None and page is not None and page.model is not None:
-            # Drawn over the region's box alone (a pixel more round it, for its outline): a pick builds no page-sized image.
-            ids = page.model.region_id_map
-            x0, y0, x1, y1 = self._region_stats().box(self._region)
-            x0, y0 = max(x0 - 1, 0), max(y0 - 1, 0)
-            x1, y1 = min(x1 + 1, ids.shape[1]), min(y1 + 1, ids.shape[0])
-            mask = measures.region_mask(ids[y0:y1, x0:x1], self._region)
-            accent = self.palette().color(QPalette.Highlight)
-            image = highlight_image(mask, (accent.red(), accent.green(), accent.blue()), False,
-                                    tint=REGION_ALPHA, edge=2)
-            rect = self._page_rect((x0, y0, x1, y1))
+            image, rect = self._region_overlay(self._region, REGION_ALPHA)
         for view in (self.preview, self.compare_view):
             view.set_overlay(ANNOTATION, "region", image, rect=rect)
 

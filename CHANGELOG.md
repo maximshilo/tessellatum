@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.29] - 2026-12-02
+
+### Added
+- Merge's menu outlines on the canvas the region each entry names as the pointer (or the arrow keys) reach it, so
+  it's clear which neighbor a merge joins before choosing it. Pointing at an edit in Region Edits outlines its region,
+  or rings where it was asked if the page couldn't make it.
+
 ## [2.0.28] - 2026-12-02
 
 ### Changed

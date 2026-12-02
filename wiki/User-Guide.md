@@ -184,7 +184,8 @@ measures (also **Edit > Regions**):
   it, with its recipe on the legend; with your paints alone, unmixed, the menu offers the paints the legend doesn't
   have instead.
 - **Merge** joins the region to one beside it, in that region's color. Its menu lists the regions it touches, those
-  it shares most edge with first. On line art, two areas its ink parts are never merged.
+  it shares most edge with first; the one under the pointer (or moved to with the arrow keys) is outlined on the
+  canvas, so you see which it is before you choose. On line art, two areas its ink parts are never merged.
 - **Merge into Neighbor** (Edit > Regions) merges it at once into the region beside it that it shares the most edge
   with: the fix the inspector offers for a region the Analysis page found too thin, too small or with no number.
 - **Split** turns on a line tool: drag a line across a region on the canvas to cut it in two along it (Esc drops the
@@ -197,7 +198,8 @@ A recolored or merged region also joins the regions of its new color that it tou
 areas of one number, and the numbers are placed again. The page is made again at once, the region stays picked, and
 each edit is one step to undo.
 
-The edits are listed under the region, as **Region Edits**, in the order made; picking one picks its region. An edit
+The edits are listed under the region, as **Region Edits**, in the order made; pointing at one outlines its region on
+the canvas (or rings where it was asked, if it isn't made), and picking one picks its region. An edit
 remembers the part of the picture it was made on, not the region's number, so it is made again when the page is:
 with other settings, at print size, in every export and in a project. Where the page made again has no such region
 any more (two regions merged that no longer touch, say), the edit isn't made, the list says why and the app tells
