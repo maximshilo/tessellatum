@@ -200,6 +200,10 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   paints: a recolor or a merge where its region was, a split where it cut, one step to undo for the stroke. It finds
   an edit where you made it: a region recolored to its neighbor's color joins the neighbor, but painting over the
   neighbor leaves the recolor be. [ and ] on the canvas size it.
+
+To see what your edits changed, hold **\\** on the canvas: the page shows as it is without them until you let go.
+**View > Page Without Edits** does the same, on until you turn it off. The page without edits is made once, the first
+time (its regions are already made, so only its numbers and drawing are), and kept with the results.
 - **Show Edits** (on at first) outlines every region you've edited, and puts a dashed ring where an edit couldn't be
   made on this page; rest the pointer on the ring to see why. It shows only while the region tools are on, and never
   on an export.
@@ -263,6 +267,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Recolor: take a region's color | Alt+click it on the canvas |
 | Edit > Regions > Eraser: its size | [ and ] on the canvas |
+| View > Page Without Edits, while held | \\ on the canvas |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |

@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.36] - 2026-12-02
+
+### Added
+- Before and after: hold \\ on the canvas to see the page without its region edits, until you let go; **View > Page
+  Without Edits** does the same for the keyboard and screen readers. It is made once and kept with the results.
+- The Keyboard Shortcuts list names the region tools' canvas keys: Alt+click, Esc, [ and ], and \\.
+
 ## [2.0.35] - 2026-12-02
 
 ### Added
