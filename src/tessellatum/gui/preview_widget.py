@@ -290,6 +290,7 @@ class PreviewWidget(QGraphicsView):
         self._line_tool = False
         self._region_tool = False
         self._tool_down = False  # the left button held with a region tool on
+        self._tool_cursor: Qt.CursorShape | None = None  # a region tool's own cursor, where it says what a release does
         self._line: list[QPointF] | None = None
         self._line_item = QGraphicsPathItem(self.layers[INTERACTION])
         line_pen = QPen(QColor(255, 255, 255), 2, Qt.DashLine, Qt.RoundCap, Qt.RoundJoin)
@@ -374,6 +375,15 @@ class PreviewWidget(QGraphicsView):
 
     def region_tool(self) -> bool:
         return self._region_tool
+
+    def set_tool_cursor(self, shape: Qt.CursorShape | None) -> None:
+        """The cursor while a region tool is on: ``shape``, or the cross (None)."""
+        if shape != self._tool_cursor:
+            self._tool_cursor = shape
+            self._show_cursor()
+
+    def tool_cursor(self) -> Qt.CursorShape | None:
+        return self._tool_cursor
 
     def _drop_tool(self) -> None:
         if self._tool_down:
@@ -1037,6 +1047,8 @@ class PreviewWidget(QGraphicsView):
             self.viewport().setCursor(QCursor(Qt.OpenHandCursor))
         elif self._near or self._dividing:
             self.viewport().setCursor(QCursor(Qt.SplitVCursor if self._split_horizontal else Qt.SplitHCursor))
+        elif self._region_tool and self._tool_cursor is not None:
+            self.viewport().setCursor(QCursor(self._tool_cursor))
         elif self._brush is not None or self._line_tool or self._region_tool:
             self.viewport().setCursor(QCursor(Qt.CrossCursor))
         else:
