@@ -102,16 +102,17 @@ never draws the page again, and none of them but the artwork from the page's own
   revision count, the picture (with a content hash worked out off the GUI thread) and the page made of it, with the
   settings it was made with, so it knows whether the page is still what the settings would make: the legend and the
   export options don't count, as changing them doesn't make the page again.
-- **Settings registry.** `core/settings.py` describes every setting once, Qt-free: the 30 sliders (`Setting`: the
-  pipeline field it sets, range, step, unit) and the 11 choices (`Choice`: the difficulty, paper, Coloring on, Colors
-  from, paints, mixing, tone, legend and the three handling switches), each with its category and section, level
-  (intent, precise, advanced), unit kind, aliases for search, update policy (`update_policy`: the legend applies at
+- **Settings registry.** `core/settings.py` describes every setting once, Qt-free: the 38 sliders (`Setting`: the
+  field it sets, range, step, unit; six of them the page facts' assumptions, `page_facts.FactsSettings`, which change
+  nothing about the page) and the 12 choices (`Choice`: the difficulty, paper, Coloring on, Colors from, paints,
+  mixing, tone, legend, background and the three handling switches), each with its category and section, level
+  (intent, precise, advanced), unit kind, aliases for search, update policy (`update_policy`: the legend and the page facts' settings apply at
   once; the page's style but for its paper, the lines, numbers and tone, a moment after the last change, as the stage
   cache keeps the regions and only the drawing runs again; the rest with Generate, or a second after the last change
   if Preferences > Generate automatically says so: always, or while the picture's last page made afresh took under
   2 s, timed from its job), an enablement predicate over the document's choices that returns the reason to show, and its
   persistence key (unchanged from earlier versions). Validation (`check`) refuses a value with a reason and never
-  clamps. Tests check that every field of `DifficultyParams`, `PageStyle` and `Handling` is covered once (two
+  clamps. Tests check that every field of `DifficultyParams`, `PageStyle`, `Handling` and `FactsSettings` is covered once (two
   internal fields named as such), that the presets' values match `difficulty.py`, that every entry has a control in
   the panel, and that a settings file written by earlier versions loads.
 - **Commands.** `gui/actions.py` defines each command once; the window builds the menu bar from it, the panel's

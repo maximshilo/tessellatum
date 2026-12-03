@@ -119,7 +119,7 @@ ADVANCED_SECTIONS = {
         "Faces and subject", "Line art", "Text", "Advanced · Edges", "Advanced · Corners", "Advanced · Resolution",
     ),
     settings.COLORS: ("Mixing",),
-    settings.DOCUMENT: ("Tone", "Advanced · Lines", "Advanced · Numbers"),
+    settings.DOCUMENT: ("Tone", "Advanced · Lines", "Advanced · Numbers", "Advanced · Page facts"),
 }
 
 

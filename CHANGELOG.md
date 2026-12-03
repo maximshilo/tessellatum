@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.40] - 2026-12-03
+
+### Added
+- A page's painting time, as a range from a quick painter to a slow one (45 to 90 seconds a region, and 5 minutes
+  for every 100 cm² of paint), fitted to kit makers' stated hours: a standard 40 × 50 cm kit 20 to 40 hours, a
+  detailed one 40 to 80, a 30 × 40 cm one 10 to 20. And the paint each color takes on paper, in milliliters (its area in 2 coats at 100 cm² a
+  milliliter, with 20% to spare), split among the paints a mixed color is mixed from by its recipe's parts. Worked
+  out in the core (`core/page_facts.py`) for the page facts to come.
+- Six settings for them, under Document > Advanced > Page facts: Time per region (quick and slow), Time to brush on
+  paint, Paint coverage, Coats and Paint to spare. They change nothing about the page, and apply at once.
+
 ## [2.0.39] - 2026-12-03
 
 ### Added

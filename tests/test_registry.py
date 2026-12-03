@@ -9,11 +9,14 @@ import pytest
 
 from tessellatum.core import difficulty, settings
 from tessellatum.core.difficulty import DifficultyParams
+from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.pipeline import Handling
 from tessellatum.core.render import TONE_FIELDS, TONES, PageStyle
 
-OWNERS = {"DifficultyParams": DifficultyParams, "PageStyle": PageStyle, "Handling": Handling}
-OWNER_NAMES = {settings.DIFFICULTY: "DifficultyParams", settings.STYLE: "PageStyle", settings.HANDLING: "Handling"}
+OWNERS = {"DifficultyParams": DifficultyParams, "PageStyle": PageStyle, "Handling": Handling,
+          "FactsSettings": FactsSettings}
+OWNER_NAMES = {settings.DIFFICULTY: "DifficultyParams", settings.STYLE: "PageStyle", settings.HANDLING: "Handling",
+               settings.FACTS: "FactsSettings"}
 
 # Every key the app kept between runs up to 1.0.21 (plans' FEATURE_PARITY, table 6): each must still load.
 KEPT_KEYS = (
@@ -96,8 +99,9 @@ def test_search_finds_by_label_and_alias():
     assert settings.find("  ") == []
 
 
-def test_only_the_legend_applies_at_once():
-    assert [e.name for e in settings.entries() if e.policy == settings.IMMEDIATE] == ["legend_detail"]
+def test_only_the_legend_and_the_page_facts_apply_at_once():
+    facts = [s.name for s in settings.SETTINGS if s.owner == settings.FACTS]
+    assert [e.name for e in settings.entries() if e.policy == settings.IMMEDIATE] == [*facts, "legend_detail"]
 
 
 # -- Parity with the panel ---------------------------------------------------------------------------------------

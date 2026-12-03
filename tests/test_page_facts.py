@@ -94,3 +94,87 @@ def test_the_module_needs_numpy_only():
     imported = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
     assert imported <= {"__future__", "math", "collections", "dataclasses", "numpy"}
+
+
+# -- Painting time and paint -------------------------------------------------------------------------------------------
+from tessellatum.core.page_facts import (  # noqa: E402
+    FactsSettings, paint_ml, painting_hours, paints_ml, recipe_parts, shown_hours, shown_ml,
+)
+
+
+def test_time_grows_with_regions_and_area():
+    facts = FactsSettings(region_seconds_low=30, region_seconds_high=60, fill_minutes_dm2=1)
+    low, high = painting_hours(1000, 100_000.0, facts)  # 10 dm²: 10 minutes of fill
+    assert (low, high) == (pytest.approx((30_000 + 600) / 3600), pytest.approx((60_000 + 600) / 3600))
+    assert painting_hours(2000, 100_000.0, facts)[0] > low
+    assert painting_hours(1000, 200_000.0, facts)[1] > high
+
+
+def test_the_time_range_is_quick_to_slow_whichever_way_it_is_set():
+    assert painting_hours(100, 0.0, FactsSettings(region_seconds_low=60, region_seconds_high=30)) == (
+        pytest.approx(100 * 30 / 3600), pytest.approx(100 * 60 / 3600))
+
+
+def test_paint_scales_with_area_and_coats_and_falls_with_coverage():
+    facts = FactsSettings(coverage_cm2_ml=100, coats=2, spare_pct=0)
+    assert paint_ml(10_000.0, facts) == pytest.approx(2.0)  # 100 cm², two coats, 100 cm² a ml
+    assert paint_ml(20_000.0, facts) == pytest.approx(4.0)
+    assert paint_ml(10_000.0, FactsSettings(coverage_cm2_ml=100, coats=3, spare_pct=0)) == pytest.approx(3.0)
+    assert paint_ml(10_000.0, FactsSettings(coverage_cm2_ml=200, coats=2, spare_pct=0)) == pytest.approx(1.0)
+    assert paint_ml(10_000.0, FactsSettings(coverage_cm2_ml=100, coats=2, spare_pct=25)) == pytest.approx(2.5)
+
+
+def test_recipe_lines_give_their_parts():
+    assert recipe_parts(["3 Titanium white", "1 Ivory black", "closest mix, 9 dE00 off"]) == [
+        (3, "Titanium white"), (1, "Ivory black")]
+    assert recipe_parts(None) == []
+
+
+def test_a_recipe_s_parts_split_its_color_exactly():
+    names = ["Titanium white", "Ivory black", "Mix"]
+    mixes = [None, None, ["3 Titanium white", "1 Ivory black"]]
+    paints = dict(paints_ml([1.0, 2.0, 8.0], names, mixes))
+    assert paints == {"Titanium white": pytest.approx(7.0), "Ivory black": pytest.approx(4.0)}
+    assert sum(paints.values()) == pytest.approx(11.0)
+
+
+def test_a_paint_only_mixed_in_is_listed_after_the_legend_s():
+    paints = paints_ml([1.0, 4.0], ["Red", "Pink"], [None, ["1 Red", "1 Titanium white"]])
+    assert [name for name, _ml in paints] == ["Red", "Titanium white"]
+
+
+def test_no_mixed_colors_lists_no_paints():
+    assert paints_ml([1.0, 2.0], ["A", "B"], [None, None]) == []
+    assert paints_ml([1.0, 2.0], ["A", "B"], None) == []
+
+
+def test_page_facts_reads_the_page():
+    ids = np.zeros((100, 200), dtype=np.int32)
+    ids[:, 100:] = 1
+    ids[:10, :10] = -1
+    facts = page_facts.page_facts(ids, np.array([0, 1]), [], 2, px_per_mm=1.0,
+                                  facts=FactsSettings(coverage_cm2_ml=100, coats=1, spare_pct=0, fill_minutes_dm2=0))
+    assert facts.color_ml == (pytest.approx(0.99), pytest.approx(1.0))  # 9,900 and 10,000 mm²
+    assert facts.total_ml == pytest.approx(1.99)
+    assert facts.hours == (pytest.approx(2 * page_facts.REGION_SECONDS[0] / 3600),
+                           pytest.approx(2 * page_facts.REGION_SECONDS[1] / 3600))
+    assert facts.paints == ()
+
+
+def test_shown_hours_round_outwards():
+    assert shown_hours((0.2, 0.8)) == (0, 1)
+    assert shown_hours((1.4, 2.2)) == (1, 3)
+    assert shown_hours((3.0, 3.0)) == (3, 4)
+    assert shown_hours((18.2, 36.4)) == (15, 40)
+    assert page_facts.hours_text((0.2, 0.8)) == "under an hour"
+    assert page_facts.hours_text((18.2, 36.4)) == "about 15–40 hours"
+
+
+def test_shown_ml_rounds_up():
+    assert shown_ml(0.1) == 0.5
+    assert shown_ml(2.01) == 2.5
+    assert shown_ml(2.5) == 2.5
+    assert shown_ml(12.2) == 13
+    assert shown_ml(101) == 105
+    assert page_facts.ml_text(2.01) == "about 2.5 ml"
+    assert page_facts.ml_text(12.2) == "about 13 ml"

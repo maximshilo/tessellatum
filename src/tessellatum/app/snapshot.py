@@ -17,6 +17,7 @@ from typing import Mapping
 
 from tessellatum.core import difficulty, settings, swatches
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
+from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import AS_IS, Handling
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -151,6 +152,10 @@ class DocumentSettings:
     def page_style(self) -> PageStyle:
         return PageStyle(**self._owned(settings.STYLE), paper=self.paper, legend_detail=self.legend)
 
+    def facts_settings(self) -> FactsSettings:
+        """What the page facts' painting time and paint are worked out from: nothing about the page."""
+        return FactsSettings(**self._owned(settings.FACTS))
+
     def paints_used(self) -> tuple:
         """The paints the page takes its colors from: none unless Colors from is My paints."""
         return self.paints if self.colors_from == MY_PAINTS else ()
@@ -176,6 +181,7 @@ class DocumentSettings:
         names += [
             s.name for s in settings.SETTINGS
             if made.values[s.name] != self.values[s.name] and not (preset and s.owner == settings.DIFFICULTY)
+            and s.owner != settings.FACTS  # the page facts' assumptions change nothing about the page
         ]
         for name, entry in _CHOICE_FIELDS.items():
             if entry not in ("legend_detail", "preset") and getattr(made, name) != getattr(self, name):

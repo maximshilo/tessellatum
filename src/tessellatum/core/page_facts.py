@@ -1,4 +1,14 @@
-"""Page facts: how hard a page is to paint, as a score from 1 to 10 with what makes it so.
+"""Page facts: how hard a page is to paint, roughly how long it takes, and how much paint each color needs.
+
+- **Difficulty**, a score from 1 to 10 with what makes it so (see ``difficulty``).
+- **Painting time**, a range of hours: a time for each region, from a quick painter's to a slow one's, and a time to
+  brush the paint on over the whole area (see ``painting_hours``). An estimate, never a measurement.
+- **Paint**, in milliliters for each color: its area on paper in coats, at the paint's coverage, with some to spare
+  (see ``paint_ml``); for a color mixed from the painter's paints, each paint's share of it by the recipe's parts
+  (see ``paints_ml``).
+
+Each number the time and the paint are worked out from is a setting (``FactsSettings``, ``core.settings``), its
+default from published figures or stated as an assumption.
 
 The score is built from what the page is made of, measured on paper: how many colors it has, how small its regions
 are, and how many of its numbers are written outside their region, on a leader line. Each is a part from 0 to 1
@@ -99,12 +109,191 @@ def page_difficulty(region_id_map, labels, colors: int, px_per_mm: float) -> Dif
     return difficulty(colors, areas / (px_per_mm * px_per_mm), leaders)
 
 
+# -- Painting time and paint ----------------------------------------------------------------------------------------
+# The defaults of ``FactsSettings``; ``plans/page-facts``' RESEARCH.md and the wiki's How-It-Works give the sources.
+# - Seconds a region takes, a quick painter's and a slow one's: fitted to kit makers' stated hours for their canvases
+#   (a standard 40 x 50 cm kit 20-40 hours, a detailed one 40-80, a 30 x 40 cm one 10-20), with the benchmark's 22
+#   pictures made for those canvases at Medium, at Realistic and at Medium standing for their kits: the median page
+#   takes the stated hours at 50-103, 43-88 and 32-66 s a region (with the brushing time below). 45-90 s is near their
+#   median: 18-35, 41-82 and 14-27 hours.
+# - Minutes a square decimeter (100 cm², both coats) takes to brush the paint on, over and above the regions: an
+#   assumption, which only tells on a page of few, large regions (a 40 x 50 cm canvas's paint, about 1.3 hours).
+# - Paint covers 100 cm² a milliliter in a coat: an artists' acrylic of soft body, brushed (Liquitex states about 400
+#   square feet a US gallon, 98 cm²/ml; Golden 250-400, 61-98 cm²/ml).
+# - 2 coats: kit makers say the light colors take two over the printed lines and numbers.
+# - 20% to spare, for the brush, the palette and the pot: the top of the 10-20% commonly advised.
+REGION_SECONDS = (45.0, 90.0)
+FILL_MINUTES_DM2 = 5.0
+COVERAGE_CM2_ML = 100.0
+COATS = 2.0
+SPARE_PCT = 20.0
+
+
+@dataclass(frozen=True)
+class FactsSettings:
+    """What the painting time and the paint are worked out from, each a setting (see ``core.settings``):
+    ``region_seconds_low`` to ``region_seconds_high`` a region takes, ``fill_minutes_dm2`` for each 100 cm² painted;
+    ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare."""
+
+    region_seconds_low: float = REGION_SECONDS[0]
+    region_seconds_high: float = REGION_SECONDS[1]
+    fill_minutes_dm2: float = FILL_MINUTES_DM2
+    coverage_cm2_ml: float = COVERAGE_CM2_ML
+    coats: float = COATS
+    spare_pct: float = SPARE_PCT
+
+
+def painting_hours(regions: int, painted_mm2: float, facts: FactsSettings = FactsSettings()) -> tuple[float, float]:
+    """How long a page of ``regions`` regions over ``painted_mm2`` on paper takes to paint, in hours, quick to slow."""
+    fill = painted_mm2 / 10_000.0 * facts.fill_minutes_dm2 * 60.0
+    low, high = sorted((facts.region_seconds_low, facts.region_seconds_high))
+    return ((regions * low + fill) / 3600.0, (regions * high + fill) / 3600.0)
+
+
+def paint_ml(area_mm2, facts: FactsSettings = FactsSettings()):
+    """The paint an area of ``area_mm2`` on paper takes, in milliliters (a number, or an array of them)."""
+    return np.asarray(area_mm2, dtype=np.float64) / 100.0 * facts.coats / facts.coverage_cm2_ml * (
+        1.0 + facts.spare_pct / 100.0)
+
+
+def recipe_parts(lines) -> list[tuple[int, str]]:
+    """A recipe as the legend writes it ("3 Titanium white" a line, see ``mixing.recipe_lines``) as (parts, paint)
+    each; a line that names no parts (how far off a closest mix is) is left out."""
+    found = []
+    for line in lines or ():
+        count, _, paint = str(line).partition(" ")
+        if count.isdigit() and paint:
+            found.append((int(count), paint))
+    return found
+
+
+def paints_ml(color_ml, names, mixes) -> list[tuple[str, float]]:
+    """Each paint the colors ``color_ml`` (milliliters, in legend order) are painted with, and how much of it: a color
+    that is a paint (its recipe in ``mixes`` None, its name in ``names``) takes its own; a mixed one, each paint of its
+    recipe its share by parts. In legend order, then the paints only mixed in, as their recipes first name them. Empty
+    with no mixed color: every color is then its own paint."""
+    mixes = list(mixes or ())
+    if not any(mixes):
+        return []
+    totals: dict[str, float] = {}
+    for index, ml in enumerate(color_ml):
+        recipe = mixes[index] if index < len(mixes) else None
+        if recipe is None:
+            name = names[index] if index < len(names) else ""
+            totals[name] = totals.get(name, 0.0) + float(ml)
+            continue
+        parts = recipe_parts(recipe)
+        whole = sum(count for count, _paint in parts)
+        for count, paint in parts:
+            totals[paint] = totals.get(paint, 0.0) + float(ml) * count / whole
+    return list(totals.items())
+
+
+@dataclass(frozen=True)
+class PageBasis:
+    """What a page's facts are worked out from, measured once a page (see ``page_basis``): its ``difficulty``, its
+    ``regions``, the area they paint on paper (``painted_mm2``) and each legend color's (``color_mm2``)."""
+
+    difficulty: Difficulty
+    regions: int
+    painted_mm2: float
+    color_mm2: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class PageFacts:
+    """What ``page_facts`` tells of a page: its ``difficulty``, its painting time in ``hours`` (quick, slow), the paint
+    each legend color takes (``color_ml``, milliliters) and, with mixed colors, each paint (``paints``, name and
+    milliliters)."""
+
+    difficulty: Difficulty
+    hours: tuple[float, float]
+    color_ml: tuple[float, ...]
+    paints: tuple[tuple[str, float], ...] = ()
+
+    @property
+    def total_ml(self) -> float:
+        return float(sum(self.color_ml))
+
+
+def page_basis(region_id_map, region_color, labels, colors: int, px_per_mm: float) -> PageBasis:
+    """The page of ``region_id_map`` (each region's color ``region_color[id]``, -1 in no region) and its numbers
+    ``labels``, with ``colors`` legend colors, measured on paper at ``px_per_mm`` for its facts: one pass over the
+    region map, off the interface's thread."""
+    ids = np.asarray(region_id_map)
+    inside = ids >= 0
+    areas = np.bincount(ids[inside].ravel()) if inside.any() else np.zeros(0, dtype=np.int64)
+    present = np.flatnonzero(areas)
+    mm2 = px_per_mm * px_per_mm
+    leaders = sum(getattr(label, "leader", None) is not None for label in labels)
+    color_of = np.asarray(region_color, dtype=np.int64)[present]
+    count = max(int(colors), int(color_of.max()) + 1 if color_of.size else 0)
+    color_mm2 = np.bincount(color_of, weights=areas[present], minlength=count)[:colors] / mm2
+    return PageBasis(
+        difficulty=difficulty(colors, areas[present] / mm2, leaders), regions=int(present.size),
+        painted_mm2=float(areas.sum()) / mm2, color_mm2=tuple(float(area) for area in color_mm2),
+    )
+
+
+def facts_of(basis: PageBasis, mixes=None, names=None, facts: FactsSettings = FactsSettings()) -> PageFacts:
+    """The facts of the page measured as ``basis``, its colors called ``names`` and mixed as ``mixes`` say (each
+    color's recipe lines, None for a paint), worked out with ``facts``: arithmetic only, quick enough for any thread."""
+    color_ml = tuple(float(ml) for ml in paint_ml(np.asarray(basis.color_mm2, dtype=np.float64), facts))
+    return PageFacts(
+        difficulty=basis.difficulty, hours=painting_hours(basis.regions, basis.painted_mm2, facts), color_ml=color_ml,
+        paints=tuple(paints_ml(color_ml, list(names or ()), mixes)),
+    )
+
+
+def page_facts(region_id_map, region_color, labels, colors: int, px_per_mm: float, mixes=None, names=None,
+               facts: FactsSettings = FactsSettings()) -> PageFacts:
+    """The facts of a page at once: ``facts_of`` its ``page_basis``."""
+    return facts_of(page_basis(region_id_map, region_color, labels, colors, px_per_mm), mixes, names, facts)
+
+
+def shown_hours(hours: tuple[float, float]) -> tuple[int, int]:
+    """A time range as shown: whole hours, the quick end rounded down and the slow end up, at least an hour apart; past
+    20 hours, to fives. (0, 1) is under an hour."""
+    low, high = hours
+    if high < 1.0:
+        return (0, 1)
+    low, high = max(1, math.floor(low)), max(math.ceil(high), 1)
+    if high > 20:
+        low, high = max(5, 5 * math.floor(low / 5)), 5 * math.ceil(high / 5)
+    return (low, max(high, low + 1))
+
+
+def shown_ml(ml: float) -> float:
+    """An amount of paint as shown, rounded up: to half a milliliter under 10, to whole ones under 100, then to fives;
+    at least half a milliliter."""
+    if ml < 10:
+        return max(0.5, math.ceil(ml * 2 - 1e-9) / 2)
+    if ml < 100:
+        return float(math.ceil(ml - 1e-9))
+    return float(5 * math.ceil(ml / 5 - 1e-9))
+
+
+# ``hours_text``, ``ml_text``, ``driver_text`` and ``difficulty_text`` phrase their words through ``tr``: the interface
+# passes its translation (the core has no Qt), and ``packaging/update_translations.py`` collects every ``tr("...")``
+# here.
 def _same(text: str) -> str:
     return text
 
 
-# ``difficulty_text`` and ``driver_text`` phrase their words through ``tr``: the interface passes its translation (the
-# core has no Qt), and ``packaging/update_translations.py`` collects every ``tr("...")`` here.
+def hours_text(hours: tuple[float, float], tr: Callable[[str], str] = _same) -> str:
+    """A time range in words: "about 20–40 hours", "under an hour"."""
+    low, high = shown_hours(hours)
+    if (low, high) == (0, 1):
+        return tr("under an hour")
+    return tr("about {low}–{high} hours").format(low=low, high=high)
+
+
+def ml_text(ml: float, tr: Callable[[str], str] = _same) -> str:
+    """An amount of paint in words: "about 2.5 ml"."""
+    shown = shown_ml(ml)
+    return tr("about {ml} ml").format(ml=f"{shown:g}")
+
+
 def driver_text(part: str, found: Difficulty, tr: Callable[[str], str] = _same) -> str:
     """What ``part`` of ``found`` says of the page, in words: "32 colors", "small regions (half under 4 mm²)"."""
     if part == COLORS:

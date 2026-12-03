@@ -59,10 +59,12 @@ def _other(setting) -> float:
 
 
 def _changes():
-    """Every change that makes another page: each slider moved, each choice switched."""
+    """Every change that makes another page: each slider moved (but the page facts' assumptions), each choice
+    switched."""
     base = DocumentSettings(preset=CUSTOM)  # every difficulty value is the page's
     for s in settings.SETTINGS:
-        yield s.name, base, base.with_values(**{s.name: _other(s)})
+        if s.owner != settings.FACTS:
+            yield s.name, base, base.with_values(**{s.name: _other(s)})
     yield "preset", DocumentSettings(), DocumentSettings(preset="Hard")
     yield "paper", base, base.replace(paper="A3")
     yield "medium", base, base.replace(medium="Screen")
@@ -79,6 +81,14 @@ def _changes():
 def test_every_change_that_makes_another_page_has_another_key(name, before, after):
     assert after.changed_entries(before), name  # the panel says it changes the page...
     assert ResultKey.of("abc", after) != ResultKey.of("abc", before)  # ...and the cache agrees
+
+
+@pytest.mark.parametrize("name", [s.name for s in settings.SETTINGS if s.owner == settings.FACTS])
+def test_the_page_facts_settings_keep_the_page_and_its_key(name):
+    before = DocumentSettings(preset=CUSTOM)
+    after = before.with_values(**{name: _other(settings.setting(name))})
+    assert after.changed_entries(before) == ()
+    assert ResultKey.of("abc", after) == ResultKey.of("abc", before)
 
 
 def test_another_picture_or_another_build_has_another_key(monkeypatch):
