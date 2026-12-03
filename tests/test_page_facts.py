@@ -98,21 +98,47 @@ def test_the_module_needs_numpy_only():
 
 # -- Painting time and paint -------------------------------------------------------------------------------------------
 from tessellatum.core.page_facts import (  # noqa: E402
-    FactsSettings, paint_ml, painting_hours, paints_ml, recipe_parts, shown_hours, shown_ml,
+    FactsSettings, outline_mm, paint_ml, painting_hours, paints_ml, recipe_parts, shown_hours, shown_ml,
 )
 
 
-def test_time_grows_with_regions_and_area():
-    facts = FactsSettings(region_seconds_low=30, region_seconds_high=60, fill_minutes_dm2=1)
-    low, high = painting_hours(1000, 100_000.0, facts)  # 10 dm²: 10 minutes of fill
-    assert (low, high) == (pytest.approx((30_000 + 600) / 3600), pytest.approx((60_000 + 600) / 3600))
-    assert painting_hours(2000, 100_000.0, facts)[0] > low
-    assert painting_hours(1000, 200_000.0, facts)[1] > high
+def test_on_paper_the_time_is_each_region_its_outline_and_its_area_coat_by_coat():
+    facts = FactsSettings(region_seconds=5, outline_cm_min=10, fill_cm2_min=20, coats=2, slow_factor=2)
+    # 100 regions: 500 s; 10 m of outline at 10 cm a minute: 6,000 s; 1,000 cm² twice at 20 cm² a minute: 6,000 s.
+    low, high = painting_hours(100, 10_000.0, 100_000.0, facts)
+    assert (low, high) == (pytest.approx(12_500 / 3600), pytest.approx(25_000 / 3600))
+    assert painting_hours(200, 10_000.0, 100_000.0, facts)[0] > low
+    assert painting_hours(100, 20_000.0, 100_000.0, facts)[0] > low
+    assert painting_hours(100, 10_000.0, 200_000.0, facts)[0] > low
 
 
-def test_the_time_range_is_quick_to_slow_whichever_way_it_is_set():
-    assert painting_hours(100, 0.0, FactsSettings(region_seconds_low=60, region_seconds_high=30)) == (
-        pytest.approx(100 * 30 / 3600), pytest.approx(100 * 60 / 3600))
+def test_a_larger_sheet_of_the_same_regions_takes_longer():
+    # The same page drawn twice as large: the same regions, twice the outline, four times the area.
+    small = painting_hours(500, 20_000.0, 50_000.0)
+    large = painting_hours(500, 40_000.0, 200_000.0)
+    assert large[0] > 1.5 * small[0] and large[1] > 1.5 * small[1]
+
+
+def test_on_a_screen_the_time_is_each_region_s_whatever_the_sheet():
+    facts = FactsSettings(screen_region_seconds=12, slow_factor=2)
+    assert painting_hours(300, 20_000.0, 50_000.0, facts, screen=True) == (pytest.approx(1.0), pytest.approx(2.0))
+    assert painting_hours(300, 80_000.0, 800_000.0, facts, screen=True) == painting_hours(
+        300, 20_000.0, 50_000.0, facts, screen=True)
+
+
+def test_the_slow_end_is_never_quicker_than_the_quick_one():
+    low, high = painting_hours(100, 1000.0, 1000.0, FactsSettings(slow_factor=0.5))
+    assert high == pytest.approx(low)
+
+
+def test_outlines_count_each_region_s_own():
+    ids = np.zeros((10, 20), dtype=np.int32)
+    ids[:, 10:] = 1
+    # Two 10 x 10 squares side by side: each its 40 px outline, the shared side in both, times pi/4.
+    assert outline_mm(ids, 1.0) == pytest.approx(80 * np.pi / 4)
+    assert outline_mm(ids, 2.0) == pytest.approx(40 * np.pi / 4)  # on paper: half as long at twice the pixels
+    ids[:, 10:] = -1  # no region beyond: the line counts once
+    assert outline_mm(ids, 1.0) == pytest.approx(40 * np.pi / 4)
 
 
 def test_paint_scales_with_area_and_coats_and_falls_with_coverage():
@@ -152,13 +178,16 @@ def test_page_facts_reads_the_page():
     ids = np.zeros((100, 200), dtype=np.int32)
     ids[:, 100:] = 1
     ids[:10, :10] = -1
-    facts = page_facts.page_facts(ids, np.array([0, 1]), [], 2, px_per_mm=1.0,
-                                  facts=FactsSettings(coverage_cm2_ml=100, coats=1, spare_pct=0, fill_minutes_dm2=0))
+    settings = FactsSettings(coverage_cm2_ml=100, coats=1, spare_pct=0, outline_cm_min=60, fill_cm2_min=100)
+    facts = page_facts.page_facts(ids, np.array([0, 1]), [], 2, px_per_mm=1.0, facts=settings)
     assert facts.color_ml == (pytest.approx(0.99), pytest.approx(1.0))  # 9,900 and 10,000 mm²
     assert facts.total_ml == pytest.approx(1.99)
-    assert facts.hours == (pytest.approx(2 * page_facts.REGION_SECONDS[0] / 3600),
-                           pytest.approx(2 * page_facts.REGION_SECONDS[1] / 3600))
+    outline = outline_mm(ids, 1.0)
+    quick = 2 * page_facts.REGION_SECONDS + outline / 10 + 199.0 / 100 * 60
+    assert facts.hours == (pytest.approx(quick / 3600), pytest.approx(quick * page_facts.SLOW_FACTOR / 3600))
     assert facts.paints == ()
+    on_screen = page_facts.page_facts(ids, np.array([0, 1]), [], 2, px_per_mm=1.0, facts=settings, screen=True)
+    assert on_screen.hours[0] == pytest.approx(2 * page_facts.SCREEN_REGION_SECONDS / 3600)
 
 
 def test_shown_hours_round_outwards():

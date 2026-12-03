@@ -1,8 +1,10 @@
 """Page facts: how hard a page is to paint, roughly how long it takes, and how much paint each color needs.
 
 - **Difficulty**, a score from 1 to 10 with what makes it so (see ``difficulty``).
-- **Painting time**, a range of hours: a time for each region, from a quick painter's to a slow one's, and a time to
-  brush the paint on over the whole area (see ``painting_hours``). An estimate, never a measurement.
+- **Painting time**, a range of hours, a quick painter's to a slow one's, from the page as it is on its sheet: a moment
+  for each region, its outline traced at a pace, and its area filled in at another, coat by coat (see
+  ``painting_hours``); so a larger sheet, with larger regions, takes longer. Colored on a screen with a brush (no fill
+  tool), a time for each region alone, as the painter zooms in to work. An estimate, never a measurement.
 - **Paint**, in milliliters for each color: its area on paper in coats, at the paint's coverage, with some to spare
   (see ``paint_ml``); for a color mixed from the painter's paints, each paint's share of it by the recipe's parts
   (see ``paints_ml``).
@@ -111,19 +113,25 @@ def page_difficulty(region_id_map, labels, colors: int, px_per_mm: float) -> Dif
 
 # -- Painting time and paint ----------------------------------------------------------------------------------------
 # The defaults of ``FactsSettings``; ``plans/page-facts``' RESEARCH.md and the wiki's How-It-Works give the sources.
-# - Seconds a region takes, a quick painter's and a slow one's: fitted to kit makers' stated hours for their canvases
-#   (a standard 40 x 50 cm kit 20-40 hours, a detailed one 40-80, a 30 x 40 cm one 10-20), with the benchmark's 22
-#   pictures made for those canvases at Medium, at Realistic and at Medium standing for their kits: the median page
-#   takes the stated hours at 50-103, 43-88 and 32-66 s a region (with the brushing time below). 45-90 s is near their
-#   median: 18-35, 41-82 and 14-27 hours.
-# - Minutes a square decimeter (100 cm², both coats) takes to brush the paint on, over and above the regions: an
-#   assumption, which only tells on a page of few, large regions (a 40 x 50 cm canvas's paint, about 1.3 hours).
+# - On paper, a quick painter's time: 5 s a region (finding its number, loading the brush: an assumption), its outline
+#   traced at 11 cm a minute, both sides of every boundary, and its area filled in at 11 cm² a minute a coat; a slow
+#   painter takes twice as long. The two paces are fitted, by least squares on the log of the hours, to what kit makers
+#   state: 500-800 numbered sections 15-25 hours and 1,200-1,800 sections 30-50 hours on a 40 x 50 cm kit (their
+#   outline from the shape of the benchmark's regions), and 2-6 hours for a 20 x 25 cm kit (the benchmark's 22 pictures
+#   made at Beginner on that sheet standing for it). The claims disagree with each other by about a third either way,
+#   which no choice of paces removes.
+# - On a screen, with a brush and no fill tool, a quick painter's 12 s a region (picking its color, zooming to it,
+#   tracing and filling it with a stylus; no paint to load or brush to rinse): an assumption, as nothing is published.
+#   The sheet's size tells only through how many regions the page has, as the painter zooms in to work.
 # - Paint covers 100 cm² a milliliter in a coat: an artists' acrylic of soft body, brushed (Liquitex states about 400
 #   square feet a US gallon, 98 cm²/ml; Golden 250-400, 61-98 cm²/ml).
 # - 2 coats: kit makers say the light colors take two over the printed lines and numbers.
 # - 20% to spare, for the brush, the palette and the pot: the top of the 10-20% commonly advised.
-REGION_SECONDS = (45.0, 90.0)
-FILL_MINUTES_DM2 = 5.0
+REGION_SECONDS = 5.0
+OUTLINE_CM_MIN = 11.0
+FILL_CM2_MIN = 11.0
+SLOW_FACTOR = 2.0
+SCREEN_REGION_SECONDS = 12.0
 COVERAGE_CM2_ML = 100.0
 COATS = 2.0
 SPARE_PCT = 20.0
@@ -131,25 +139,35 @@ SPARE_PCT = 20.0
 
 @dataclass(frozen=True)
 class FactsSettings:
-    """What the painting time and the paint are worked out from, each a setting (see ``core.settings``):
-    ``region_seconds_low`` to ``region_seconds_high`` a region takes, ``fill_minutes_dm2`` for each 100 cm² painted;
-    ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare; and
-    whether the legend prints the facts (``on_legend``, see ``legend_text``)."""
+    """What the painting time and the paint are worked out from, each a setting (see ``core.settings``): on paper,
+    ``region_seconds`` a region takes, its outline traced at ``outline_cm_min`` and its area filled in at
+    ``fill_cm2_min`` a coat; on a screen, ``screen_region_seconds`` a region; a slow painter ``slow_factor`` times as
+    long; ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare;
+    and whether the legend prints the facts (``on_legend``, see ``legend_text``)."""
 
-    region_seconds_low: float = REGION_SECONDS[0]
-    region_seconds_high: float = REGION_SECONDS[1]
-    fill_minutes_dm2: float = FILL_MINUTES_DM2
+    region_seconds: float = REGION_SECONDS
+    outline_cm_min: float = OUTLINE_CM_MIN
+    fill_cm2_min: float = FILL_CM2_MIN
+    slow_factor: float = SLOW_FACTOR
+    screen_region_seconds: float = SCREEN_REGION_SECONDS
     coverage_cm2_ml: float = COVERAGE_CM2_ML
     coats: float = COATS
     spare_pct: float = SPARE_PCT
     on_legend: bool = False
 
 
-def painting_hours(regions: int, painted_mm2: float, facts: FactsSettings = FactsSettings()) -> tuple[float, float]:
-    """How long a page of ``regions`` regions over ``painted_mm2`` on paper takes to paint, in hours, quick to slow."""
-    fill = painted_mm2 / 10_000.0 * facts.fill_minutes_dm2 * 60.0
-    low, high = sorted((facts.region_seconds_low, facts.region_seconds_high))
-    return ((regions * low + fill) / 3600.0, (regions * high + fill) / 3600.0)
+def painting_hours(regions: int, outline_mm: float, painted_mm2: float, facts: FactsSettings = FactsSettings(),
+                   screen: bool = False) -> tuple[float, float]:
+    """How long a page of ``regions`` regions takes to paint, in hours, quick to slow: on paper, with ``outline_mm`` of
+    outline to trace (every region's, so both sides of a boundary) and ``painted_mm2`` to fill in, coat by coat; on a
+    ``screen``, region by region."""
+    if screen:
+        quick = regions * facts.screen_region_seconds
+    else:
+        outline = outline_mm / 10.0 / max(facts.outline_cm_min, 1e-9) * 60.0
+        fill = painted_mm2 / 100.0 * facts.coats / max(facts.fill_cm2_min, 1e-9) * 60.0
+        quick = regions * facts.region_seconds + outline + fill
+    return (quick / 3600.0, quick * max(facts.slow_factor, 1.0) / 3600.0)
 
 
 def paint_ml(area_mm2, facts: FactsSettings = FactsSettings()):
@@ -194,12 +212,14 @@ def paints_ml(color_ml, names, mixes) -> list[tuple[str, float]]:
 @dataclass(frozen=True)
 class PageBasis:
     """What a page's facts are worked out from, measured once a page (see ``page_basis``): its ``difficulty``, its
-    ``regions``, the area they paint on paper (``painted_mm2``) and each legend color's (``color_mm2``)."""
+    ``regions``, their outlines' length on paper (``outline_mm``, every region's, so both sides of a boundary), the
+    area they paint (``painted_mm2``) and each legend color's (``color_mm2``)."""
 
     difficulty: Difficulty
     regions: int
     painted_mm2: float
     color_mm2: tuple[float, ...]
+    outline_mm: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -234,23 +254,44 @@ def page_basis(region_id_map, region_color, labels, colors: int, px_per_mm: floa
     return PageBasis(
         difficulty=difficulty(colors, areas[present] / mm2, leaders), regions=int(present.size),
         painted_mm2=float(areas.sum()) / mm2, color_mm2=tuple(float(area) for area in color_mm2),
+        outline_mm=outline_mm(ids, px_per_mm),
     )
 
 
-def facts_of(basis: PageBasis, mixes=None, names=None, facts: FactsSettings = FactsSettings()) -> PageFacts:
+def outline_mm(region_id_map, px_per_mm: float) -> float:
+    """How long the outlines of the regions of ``region_id_map`` (-1 in no region) are on paper, every region's: a
+    boundary between two regions counts twice, as each is painted up to it, one with no region beyond it (the page's
+    edge, a printed line) once. Counted along the pixels' sides, times pi/4, the mean ratio of a curve's length to its
+    staircase's on a grid."""
+    ids = np.asarray(region_id_map)
+    sides = 0
+    for first, second in ((ids[:, :-1], ids[:, 1:]), (ids[:-1], ids[1:])):
+        differ = first != second
+        sides += int(np.count_nonzero(differ & (first >= 0))) + int(np.count_nonzero(differ & (second >= 0)))
+    inside = ids >= 0
+    sides += int(np.count_nonzero(inside[0])) + int(np.count_nonzero(inside[-1]))
+    sides += int(np.count_nonzero(inside[:, 0])) + int(np.count_nonzero(inside[:, -1]))
+    return sides * (np.pi / 4) / px_per_mm
+
+
+def facts_of(basis: PageBasis, mixes=None, names=None, facts: FactsSettings = FactsSettings(),
+             screen: bool = False) -> PageFacts:
     """The facts of the page measured as ``basis``, its colors called ``names`` and mixed as ``mixes`` say (each
-    color's recipe lines, None for a paint), worked out with ``facts``: arithmetic only, quick enough for any thread."""
+    color's recipe lines, None for a paint), worked out with ``facts``, colored on paper or on a ``screen``: arithmetic
+    only, quick enough for any thread."""
     color_ml = tuple(float(ml) for ml in paint_ml(np.asarray(basis.color_mm2, dtype=np.float64), facts))
+    hours = painting_hours(basis.regions, basis.outline_mm, basis.painted_mm2, facts, screen)
     return PageFacts(
-        difficulty=basis.difficulty, hours=painting_hours(basis.regions, basis.painted_mm2, facts), color_ml=color_ml,
+        difficulty=basis.difficulty, hours=hours, color_ml=color_ml,
         paints=tuple(paints_ml(color_ml, list(names or ()), mixes)),
     )
 
 
 def page_facts(region_id_map, region_color, labels, colors: int, px_per_mm: float, mixes=None, names=None,
-               facts: FactsSettings = FactsSettings()) -> PageFacts:
+               facts: FactsSettings = FactsSettings(), screen: bool = False) -> PageFacts:
     """The facts of a page at once: ``facts_of`` its ``page_basis``."""
-    return facts_of(page_basis(region_id_map, region_color, labels, colors, px_per_mm), mixes, names, facts)
+    basis = page_basis(region_id_map, region_color, labels, colors, px_per_mm)
+    return facts_of(basis, mixes, names, facts, screen)
 
 
 def shown_hours(hours: tuple[float, float]) -> tuple[int, int]:
@@ -321,11 +362,12 @@ def _ascii(text: str) -> str:
 
 
 def legend_text(facts: PageFacts, names=(), paint: bool = True) -> str:
-    """The facts as the legend prints them above its swatches, one paragraph: the difficulty and, on ``paint``, the
-    painting time, the paint in all, and the paints that are only mixed into the legend's colors (named ``names``)."""
+    """The facts as the legend prints them above its swatches, one paragraph: the difficulty, the painting time (the
+    coloring time on a screen) and, on ``paint`` (on paper), the paint in all, and the paints that are only mixed into
+    the legend's colors (named ``names``)."""
     sentences = [f"Difficulty {difficulty_text(facts.difficulty)}."]
+    sentences.append(f"{'Painting' if paint else 'Coloring'} time {hours_text(facts.hours)} (an estimate).")
     if paint:
-        sentences.append(f"Painting time {hours_text(facts.hours)} (an estimate).")
         sentences.append(f"Paint {ml_text(facts.total_ml)} in all; each color's beside it.")
         listed = set(names or ())
         extra = [f"{name} ({ml_text(ml)})" for name, ml in facts.paints if name not in listed]

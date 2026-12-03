@@ -356,18 +356,31 @@ SETTINGS: tuple[Setting, ...] = (
     # -- Page facts: what the painting time and the paint are worked out from (see ``page_facts``); none changes the
     # page. The sources are in the wiki's How-It-Works.
     Setting(
-        "region_seconds_low", FACTS, FACTS_GROUP, "Time per region, quick", "s", 5.0, 300.0, 5.0,
-        "How long a quick painter takes over a region, on average: the short end of the painting time. With the slow "
-        "end, fitted to kit makers' stated hours for their canvases (a standard 40 × 50 cm kit 20 to 40 hours).",
+        "region_seconds", FACTS, FACTS_GROUP, "Time per region", "s", 0.0, 60.0, 1.0,
+        "On paper, the moment each region takes before its outline and its area: finding its number, loading the "
+        "brush. An assumption. With the two paces below, a quick painter's time; the paces are fitted to kit makers' "
+        "stated hours, which they match to within about a third.",
     ),
     Setting(
-        "region_seconds_high", FACTS, FACTS_GROUP, "Time per region, slow", "s", 5.0, 300.0, 5.0,
-        "How long a slow, careful painter takes over a region, on average: the long end of the painting time.",
+        "outline_cm_min", FACTS, FACTS_GROUP, "Edge pace", "cm/min", 1.0, 60.0, 0.5,
+        "On paper, how fast a quick painter paints along a region's outline, carefully up to its line. Every region "
+        "is painted to its own outline, so a line between two regions is painted along twice. Measured on the sheet: "
+        "a larger sheet has longer outlines.",
     ),
     Setting(
-        "fill_minutes_dm2", FACTS, FACTS_GROUP, "Time to brush on paint", "min/dm²", 0.0, 30.0, 0.5,
-        "How long the paint takes to brush on, for every 100 cm² painted, over and above the time per region: it "
-        "tells on a page of few, large regions. An assumption.",
+        "fill_cm2_min", FACTS, FACTS_GROUP, "Fill pace", "cm²/min", 1.0, 100.0, 0.5,
+        "On paper, how fast a quick painter fills in a region's area, inside its outline, for each coat.",
+    ),
+    Setting(
+        "screen_region_seconds", FACTS, FACTS_GROUP, "Screen time per region", "s", 1.0, 120.0, 1.0,
+        "Coloring on a screen with a brush (not a fill tool), how long a quick painter takes over a region: picking "
+        "its color, zooming to it, tracing and filling it. An assumption. The sheet's size tells only through how "
+        "many regions the page has, as you zoom in to work.",
+    ),
+    Setting(
+        "slow_factor", FACTS, FACTS_GROUP, "A slow painter takes", "×", 1.0, 5.0, 0.1,
+        "How many times as long a slow, careful painter takes as a quick one: the long end of the time shown. Kit "
+        "makers' stated hours run from one to about twice the other.",
     ),
     Setting(
         "coverage_cm2_ml", FACTS, FACTS_GROUP, "Paint coverage", "cm²/ml", 20.0, 400.0, 5.0,
@@ -404,8 +417,10 @@ IMMEDIATE, DEBOUNCED, EXPLICIT = "immediate", "debounced", "explicit"
 POLICIES = (IMMEDIATE, DEBOUNCED, EXPLICIT)
 LENGTH, AREA, COLOR_DIFFERENCE, LIGHTNESS, ANGLE = "length", "area", "color difference", "lightness", "angle"
 PERCENT, RATIO, COUNT, POINTS, PIXELS = "percent", "ratio", "count", "points", "pixels"
-TIME, COVERAGE = "time", "coverage"
-UNIT_KINDS = (LENGTH, AREA, COLOR_DIFFERENCE, LIGHTNESS, ANGLE, PERCENT, RATIO, COUNT, POINTS, PIXELS, TIME, COVERAGE)
+TIME, COVERAGE, SPEED = "time", "coverage", "speed"
+UNIT_KINDS = (
+    LENGTH, AREA, COLOR_DIFFERENCE, LIGHTNESS, ANGLE, PERCENT, RATIO, COUNT, POINTS, PIXELS, TIME, COVERAGE, SPEED,
+)
 
 # The document's choices (the values of the entries in CHOICES) that settings depend on.
 CUSTOM = "Custom"  # the difficulty set by hand, and the grays set by hand (the tone)
@@ -438,6 +453,18 @@ def _on_paper(chosen: Mapping) -> str | None:
 def _painted(chosen: Mapping) -> str | None:
     if chosen.get("medium") == difficulty.SCREEN_MEDIUM:
         return "Coloring on a screen: no paint to measure."
+    return None
+
+
+def _painted_time(chosen: Mapping) -> str | None:
+    if chosen.get("medium") == difficulty.SCREEN_MEDIUM:
+        return "Coloring on a screen: the time per region on a screen counts instead."
+    return None
+
+
+def _on_screen(chosen: Mapping) -> str | None:
+    if chosen.get("medium") != difficulty.SCREEN_MEDIUM:
+        return "Only coloring on a screen."
     return None
 
 
@@ -504,12 +531,16 @@ _SLIDER_META: dict[str, tuple] = {
                         _custom_only),
     "custom_height_mm": (DOCUMENT, "Page", INTENT, LENGTH, ("custom size", "sheet height", "canvas", "paper height"),
                          _custom_only),
-    "region_seconds_low": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME,
-                           ("painting time", "how long", "hours", "speed", "pace"), None),
-    "region_seconds_high": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME,
-                            ("painting time", "how long", "hours", "speed", "pace"), None),
-    "fill_minutes_dm2": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME, ("painting time", "how long", "fill"),
-                         None),
+    "region_seconds": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME,
+                       ("painting time", "how long", "hours", "speed", "pace"), _painted_time),
+    "outline_cm_min": (DOCUMENT, "Advanced · Page facts", ADVANCED, SPEED,
+                       ("painting time", "how long", "edges", "speed"), _painted_time),
+    "fill_cm2_min": (DOCUMENT, "Advanced · Page facts", ADVANCED, SPEED,
+                     ("painting time", "how long", "fill", "speed"), _painted_time),
+    "screen_region_seconds": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME,
+                              ("coloring time", "how long", "procreate", "tablet", "digital"), _on_screen),
+    "slow_factor": (DOCUMENT, "Advanced · Page facts", ADVANCED, RATIO,
+                    ("painting time", "coloring time", "how long", "slow", "careful"), None),
     "coverage_cm2_ml": (DOCUMENT, "Advanced · Page facts", ADVANCED, COVERAGE,
                         ("paint needed", "how much paint", "ml", "spreading rate"), _painted),
     "coats": (DOCUMENT, "Advanced · Page facts", ADVANCED, COUNT, ("paint needed", "how much paint", "layers"),
@@ -581,7 +612,7 @@ LEGEND_TOOLTIPS = {
 LEGEND_FACTS_TOOLTIP = (
     "Print the page's facts over its legend, on an export and on the preview: how hard it is to paint, roughly how "
     "long it takes and how much paint in all; and each color's paint beside its swatch. Coloring on a screen, the "
-    "difficulty alone."
+    "difficulty and the coloring time."
 )
 LEGEND_TOOLTIP = "What the legend writes beside each color's swatch, to find, buy or mix it by. " + " ".join(
     f"{name}: {tip}" for name, tip in LEGEND_TOOLTIPS.items()

@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.43] - 2026-12-03
+
+### Changed
+- The painting time follows the sheet: it is worked out from the page as it is on paper, a moment for each region,
+  the length of the regions' outlines painted along at 11 cm a minute and their area filled in at 11 cm² a minute a
+  coat, so the same picture takes longer on a larger sheet (the cat at Medium: about 3-8 hours on 20 × 25 cm, 9-19 on
+  A3, 15-40 on A2). The paces are fitted to kit makers' stated hours for their numbered sections and for small kits.
+- Coloring on a screen, the page facts give a coloring time too, for a brush rather than a fill tool: 12 seconds a
+  region for a quick painter, an assumption, on the Analysis page and on the legend.
+- The time's settings are Time per region, Edge pace, Fill pace, Screen time per region and A slow painter takes,
+  in place of Time per region (quick and slow) and Time to brush on paint.
+
 ## [2.0.42] - 2026-12-03
 
 ### Added

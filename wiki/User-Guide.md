@@ -261,17 +261,21 @@ answers, for the page as made (its region edits included):
   under a size), and how many of its numbers are written beside their regions on a leader line. The presets score
   about 4 (Beginner) to 7 (Realistic) on most pictures; a larger sheet makes the same picture's regions larger, and
   the page easier.
-- **Painting time**, a range from a quick painter to a slow one: 45 to 90 seconds a region, and 5 minutes for every
-  100 cm² of paint. It is an estimate, fitted to what kit makers state for their kits (a standard 40 × 50 cm kit 20
-  to 40 hours), not a measurement.
+- **Painting time**, a range from a quick painter to a slow one, from the page on its sheet: a moment for each
+  region, the length of the regions' outlines to paint along, and their area to fill in, coat by coat. A larger sheet
+  takes longer: the cat in the samples at Medium, about 3 to 8 hours on 20 × 25 cm, 15 to 40 on A2. It is
+  an estimate, fitted to what kit makers state for their kits (500 to 800 sections 15 to 25 hours, a small kit 2 to 6
+  hours), not a measurement.
 - **Paint**, in milliliters in all: each color's area on paper in 2 coats, at 100 cm² a milliliter (an artists'
   acrylic brushed on), with 20% to spare. Each color's own is in the palette inspector. With colors mixed from your
   paints, **Paints to have** lists how much of each paint the page takes, as itself and in the colors mixed from it,
   by the recipes' parts.
 
-Coloring on a screen, the page facts are the difficulty alone. Every number the time and the paint come from is a
-setting, under Document > Advanced > **Page facts**: Time per region (quick and slow), Time to brush on paint, Paint
-coverage, Coats and Paint to spare. They change nothing about the page, and the facts follow them at once.
+Coloring on a screen, the page facts are the difficulty and the **coloring time**: 12 seconds a region for a quick
+painter with a brush (not a fill tool), twice as long for a slow one; there is no paint to work out. Every number the
+time and the paint come from is a setting, under Document > Advanced > **Page facts**: Time per region, Edge pace
+and Fill pace on paper, Screen time per region, A slow painter takes, Paint coverage, Coats and Paint to spare. They
+change nothing about the page, and the facts follow them at once.
 
 ## Menus and shortcuts
 
@@ -583,7 +587,7 @@ group lists them by name):
 |---|---|
 | Generation | Faces and subject (dark marks, face tones), Line art, Text, Edges, Corners, Resolution |
 | Colors | Mixing |
-| Document | Tone (the three grays), Lines (line smoothing), Numbers (leaders, gap beside text, necks), Page facts (time per region, brushing time, paint coverage, coats, paint to spare) |
+| Document | Tone (the three grays), Lines (line smoothing), Numbers (leaders, gap beside text, necks), Page facts (time per region, outline and fill paces, screen time per region, a slow painter's time, paint coverage, coats, paint to spare) |
 
 Open a picture, pick a difficulty, generate and export: none of it takes an Advanced setting. Every section, the
 Advanced groups and their parts included, shows **Reset** in its header while something under it is changed: it puts the sliders
@@ -664,7 +668,8 @@ preset again. A setting that does nothing with the other choices as they are is 
   each color's beside it."), and each color's paint beside its swatch, right-aligned on its name's line ("1.5 ml"; a
   paint that colors mixed from your paints use too, all of it: "7 ml in all"). With Number only, each swatch gets a
   narrow column for it. Paints that are only mixed into the legend's colors are named at the end of the paragraph.
-  Coloring on a screen, the paragraph is the difficulty alone. The legend prints in English, as the rest of it does.
+  Coloring on a screen, the paragraph is the difficulty and the coloring time. The legend prints in English, as the
+  rest of it does.
   Off, the legend and every export are exactly as before.
 - **Leader width**: 0.1 mm by default, half the default line, so a leader doesn't read as a boundary. Numbers keep as
   clear of a leader as of a line however thin it is drawn.

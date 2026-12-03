@@ -231,11 +231,24 @@ Once a page is made, it is measured once more, off the interface's thread, for w
   spread over 1 to 10; the two parts adding most are named. The region count is left out, as it grows with the sheet.
   On the benchmark's 22 pictures on A4 the presets' medians are 4, 4.5, 5, 6 and 7, and each picture's score rises
   from Beginner to Realistic but for the synthetic scene, whose page is the same at every level.
-- **Painting time**: 45 to 90 seconds a region, a quick painter to a slow one, and 5 minutes for every 100 cm² of
-  paint. Kit makers state 20 to 40 hours for a standard 40 × 50 cm kit, 40 to 80 for a detailed one and 10 to 20 for a
-  30 × 40 cm one. Made for those canvases at Medium, Realistic and Medium, the benchmark's median page takes those hours
-  at 50-103, 43-88 and 32-66 seconds a region: 45-90 is near their median. The claims are sellers', not timings; small
-  kits are coarser than the app's pages, so on A4 it errs long.
+- **Painting time**, measured on the page as it is on its sheet, so a larger sheet, with larger regions and longer
+  outlines, takes longer. A quick painter takes 5 seconds a region (finding its number, loading the brush: an
+  assumption), paints along its outline at 11 cm a minute and fills its area in at 11 cm² a minute, coat by coat; a
+  slow one twice as long. The outlines are every region's, so a line between two regions is painted along twice; they
+  are counted along the region map's pixel sides, times π/4, the mean ratio of a curve's length to its staircase's.
+  The two paces are fitted, by least squares on the log of the hours, to what kit makers state: 500 to 800 numbered
+  sections 15 to 25 hours and 1,200 to 1,800 sections 30 to 50 hours on a 40 × 50 cm kit
+  ([Paint Kit Studio](https://paintkitstudio.com/collections/paint-by-numbers), their outlines from the shape of the
+  benchmark's regions), and 2 to 6 hours for a small kit about 20 × 25 cm
+  ([Painting by Numbers Shop](https://paintingbynumbersshop.com/blogs/blog/how-long-does-paint-by-numbers-take),
+  [Davincified](https://www.davincified.com/blogs/paint-by-numbers/how-long-does-paint-by-numbers-take-beginners-guide);
+  the benchmark's 22 pictures at Beginner on that sheet standing for it). The claims disagree with each other by about
+  a third either way, which no choice of paces removes; they are sellers', not timings. As a check, the benchmark's
+  median page at Medium on a 30 × 40 cm canvas comes to 11 to 22 hours, where makers state 10 to 20.
+  Coloring on a screen with a brush, not a fill tool, a quick painter takes 12 seconds a region: picking its color,
+  zooming to it, tracing and filling it with a stylus, with no paint to load or brush to rinse. Nothing is published
+  to fit it to, so it is an assumption. The sheet tells only through how many regions the page has, as the painter
+  zooms in to work.
 - **Paint**: a color's area on paper, in 2 coats, at 100 cm² a milliliter (Liquitex states about 400 square feet a
   gallon for its soft body acrylic, 98 cm²/ml; Golden 250 to 400), with 20% to spare (the usual advice is 10-20%); a
   color mixed from the painter's paints is split among them by its recipe's parts. No kit maker publishes its pots'
