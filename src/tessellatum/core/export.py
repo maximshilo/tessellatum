@@ -25,8 +25,14 @@ from tessellatum.core.legend import (
     HEADING_BASELINE_MM,
     HEADING_MM,
     HEADING_PT,
+    FACTS_BASELINE_MM,
+    FACTS_LINE_MM,
+    FACTS_PT,
     NAME_GRAY,
+    LegendFacts,
     cell_mm,
+    facts_height_mm,
+    facts_lines,
     legend_sections,
     number_fill,
     plain,
@@ -81,17 +87,18 @@ def export_png(
     names: Sequence[str] | None = None,
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
+    facts: LegendFacts | None = None,
 ) -> tuple[int, int]:
     """Save ``version`` of the page laid out in ``drawing`` as a PNG at ``dpi`` on its paper: the page drawn there
     (see ``rasterize``) above its legend of ``palette_rgb`` drawn at the same resolution, the file recording it,
     the colors called ``names`` and mixed as ``recipes`` say (see ``legend.swatch_texts``), and the colors mixed from
-    the paints in a section of their own with their ``mixes`` (see ``legend.legend_sections``). Returns the page's
-    pixels (width, height)."""
+    the paints in a section of their own with their ``mixes`` (see ``legend.legend_sections``); with the page's
+    ``facts``, if given (see ``legend.render_legend``). Returns the page's pixels (width, height)."""
     page = rasterize(drawing, dpi, version, painting)
     palette_bgr = np.asarray(palette_rgb, dtype=np.uint8).reshape(-1, 3)[:, ::-1]
     legend = render_legend(
         palette_bgr, width=page.width, px_per_mm=dpi / MM_PER_INCH, detail=drawing.style.legend_detail, names=names,
-        recipes=recipes, mixes=mixes,
+        recipes=recipes, mixes=mixes, facts=facts,
     )
     save_png(page, legend, path, drawing.style.paper_format)
     return page.size
@@ -122,6 +129,7 @@ def save_pdf(
     names: Sequence[str] | None = None,
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
+    facts: LegendFacts | None = None,
 ) -> None:
     """Save as sheets of vector art, of the paper the page was made for (``drawing.style.paper``): the coloring page,
     then its legend, on one sheet or more (see ``_legend_sheet``), of the same paper unless the page's is a poster's or
@@ -165,7 +173,8 @@ def save_pdf(
     exact colors, numbered as the page is, and beside each what the style's
     ``legend_detail`` asks for (its name, hex code and RGB values), as text,
     the colors called ``names`` and mixed as ``recipes`` say (see ``legend.swatch_texts``); colors mixed from the
-    painter's paints, with ``mixes``, in a section of their own under a heading (see ``legend.legend_sections``).
+    painter's paints, with ``mixes``, in a section of their own under a heading (see ``legend.legend_sections``);
+    and with ``facts``, the page's facts over the swatches and each color's paint beside it.
     The file carries no date, so the same page always gives the same bytes.
     """
     document = _Document()
@@ -173,7 +182,7 @@ def save_pdf(
     _page_sheet(document, drawing, numbers, version, painting)
     _legend_sheet(
         document, palette_rgb, numbers, legend_paper(drawing.style.paper_format), drawing.style.legend_detail, names,
-        recipes, mixes,
+        recipes, mixes, facts,
     )
     Path(path).write_bytes(document.to_bytes())
 
@@ -620,10 +629,12 @@ def _legend_sheet(
     names: Sequence[str] | None = None,
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
+    facts: LegendFacts | None = None,
 ) -> None:
     """The legend's portrait sheets of ``paper``, drawn in millimeters from the top-left margin, y down, with ``detail``
     beside each swatch, the colors called ``names``, mixed as ``recipes`` say; with ``mixes``, in two sections, as the
-    page's legend (see ``legend.legend_sections``).
+    page's legend (see ``legend.legend_sections``); with ``facts``, their paragraph at the top of the first sheet,
+    wrapped to its width, and each color's paint beside its swatch.
 
     A legend prints at its own sizes, never smaller (its text 7 pt and more, its swatches ``SWATCH_MM``): one that
     doesn't fit the sheet goes on over more sheets, each row of swatches kept whole and a section's heading kept with
@@ -633,11 +644,14 @@ def _legend_sheet(
     go on to a second."""
     area_w, area_h = paper.printable_mm()
     cell = SWATCH_MM + SWATCH_GAP_MM
+    ml = facts.ml if facts is not None else None
+    lines = facts_lines(facts.text, area_w - 2 * SWATCH_GAP_MM) if facts is not None and facts.text else []
     # Each sheet: each section's part on it, its heading's line, if it has one, then its rows.
     sheets: list[list[tuple]] = [[]]
-    height = 0.0
-    for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes):
-        columns = max(1, int(area_w // cell_mm(cell_detail)))
+    height = facts_height_mm(lines)
+    for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes, ml):
+        width = cell_mm(cell_detail, ml is not None)
+        columns = max(1, int(area_w // width))
         rows = -(-(stop - start) // columns)
         row = 0
         while row < rows:
@@ -651,11 +665,12 @@ def _legend_sheet(
             taken = min(rows - row, max(1, room))
             first, last = start + row * columns, min(stop, start + (row + taken) * columns)
             part = texts[first - start : last - start]
-            sheets[-1].append((shown, height, top, first, last, cell_detail, columns, part))
+            sheets[-1].append((shown, height, top, first, last, width, columns, part))
             height = top + taken * cell
             row += taken
-    for placed in sheets:
-        document.page(_sheet_size_mm(False, paper), _legend_ops(placed, palette_rgb, paper), {"Font": {"F1": numbers}})
+    for index, placed in enumerate(sheets):
+        ops = _legend_ops(placed, palette_rgb, paper, lines if index == 0 else ())
+        document.page(_sheet_size_mm(False, paper), ops, {"Font": {"F1": numbers}})
 
 
 def _continued(heading: str) -> str:
@@ -664,16 +679,24 @@ def _continued(heading: str) -> str:
     return f"{heading.split(':')[0] if heading else 'Legend'}, continued"
 
 
-def _legend_ops(placed: list[tuple], palette_rgb: Sequence[tuple[int, int, int]], paper: PaperFormat) -> str:
-    """A legend sheet's content: the swatches of ``palette_rgb`` in the sections' parts ``placed`` on it by
-    ``_legend_sheet``, in millimeters from the top-left margin of ``paper``, y down."""
+def _legend_ops(
+    placed: list[tuple], palette_rgb: Sequence[tuple[int, int, int]], paper: PaperFormat, facts: Sequence[str] = ()
+) -> str:
+    """A legend sheet's content: the facts paragraph's lines ``facts``, then the swatches of ``palette_rgb`` in the
+    sections' parts ``placed`` on it by ``_legend_sheet``, in millimeters from the top-left margin of ``paper``, y
+    down."""
     cell = SWATCH_MM + SWATCH_GAP_MM
     em = SWATCH_MM * LABEL_FONT_RATIO
     ops = [
         f"q {_num(_PT_PER_MM, 8)} 0 0 {_num(-_PT_PER_MM, 8)} {_num(paper.margin_mm * _PT_PER_MM)} "
         f"{_num((paper.height_mm - paper.margin_mm) * _PT_PER_MM)} cm"
     ]
-    for heading, heading_y, top, start, stop, cell_detail, columns, texts in placed:
+    for index, line in enumerate(facts):
+        ops.append(
+            f"{_gray(NAME_GRAY)} g BT /F1 {_num(FACTS_PT / _PT_PER_MM)} Tf 1 0 0 -1 {_num(SWATCH_GAP_MM)} "
+            f"{_num(SWATCH_GAP_MM + FACTS_BASELINE_MM + index * FACTS_LINE_MM)} Tm {_text(line)} Tj ET"
+        )
+    for heading, heading_y, top, start, stop, cell_width, columns, texts in placed:
         if heading:
             ops.append(
                 f"{_gray(NAME_GRAY)} g BT /F1 {_num(HEADING_PT / _PT_PER_MM)} Tf 1 0 0 -1 {_num(SWATCH_GAP_MM)} "
@@ -682,7 +705,7 @@ def _legend_ops(placed: list[tuple], palette_rgb: Sequence[tuple[int, int, int]]
         for offset, rgb in enumerate(palette_rgb[start:stop]):
             index = start + offset
             row, column = divmod(offset, columns)
-            x, y = SWATCH_GAP_MM + column * cell_mm(cell_detail), top + SWATCH_GAP_MM + row * cell
+            x, y = SWATCH_GAP_MM + column * cell_width, top + SWATCH_GAP_MM + row * cell
             inset = SWATCH_BORDER_MM / 2  # the frame lies inside the swatch, as on the page's legend
             ops.append(
                 f"{' '.join(_gray(v) for v in rgb)} rg {_num(x)} {_num(y)} {_num(SWATCH_MM)} {_num(SWATCH_MM)} re f"

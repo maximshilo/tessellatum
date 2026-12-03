@@ -101,7 +101,7 @@ def test_search_finds_by_label_and_alias():
 
 def test_only_the_legend_and_the_page_facts_apply_at_once():
     facts = [s.name for s in settings.SETTINGS if s.owner == settings.FACTS]
-    assert [e.name for e in settings.entries() if e.policy == settings.IMMEDIATE] == [*facts, "legend_detail"]
+    assert [e.name for e in settings.entries() if e.policy == settings.IMMEDIATE] == [*facts, "legend_detail", "legend_facts"]
 
 
 # -- Parity with the panel ---------------------------------------------------------------------------------------

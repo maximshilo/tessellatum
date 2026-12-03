@@ -179,6 +179,7 @@ _LEGEND_KEY = settings.choice("legend_detail").key
 _COLORS_FROM_KEY = settings.choice("colors_from").key
 _PAINTS_KEY = settings.choice("paints").key
 _MIX_KEY = settings.choice("mix_paints").key
+_LEGEND_FACTS_KEY = settings.choice("legend_facts").key
 _PALETTE_FORMAT_KEY = "export/palette"
 _UNIT_KEY = "export/unit"
 _DPI_KEY = "export/dpi"
@@ -345,6 +346,8 @@ class ControlsPanel(QWidget):
             self.legend_combo.setItemData(index, term(LEGEND_TOOLTIPS[name]), Qt.ToolTipRole)
         self.legend_combo.setCurrentText(DEFAULT_LEGEND_DETAIL)
         self.legend_combo.setToolTip(term(LEGEND_TOOLTIP))
+        self.legend_facts_check = QCheckBox(term(settings.choice("legend_facts").label))
+        self.legend_facts_check.setToolTip(term(settings.choice("legend_facts").tooltip))
         self.paper_combo = ChoiceCombo()
         self.paper_combo.addItems(list(settings.PAPER_CHOICES))
         for index, name in enumerate(settings.PAPER_CHOICES):
@@ -503,7 +506,8 @@ class ControlsPanel(QWidget):
         self.choice_widgets: dict[str, QWidget] = {
             "preset": self.preset_combo, "paper": self.paper_combo, "medium": self.medium_combo,
             "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
-            "tone": self.tone_combo, "legend_detail": self.legend_combo, **self._switches,
+            "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
+            **self._switches,
             "background": self.background_combo,
         }
         self._lay_out(preset_row, colors_from_row)
@@ -522,6 +526,7 @@ class ControlsPanel(QWidget):
         self.paper_combo.valueChanged.connect(lambda _name: self._on_print_changed())
         self.medium_combo.currentTextChanged.connect(lambda _name: self._on_medium_changed())
         self.legend_combo.valueChanged.connect(self._on_legend_changed)
+        self.legend_facts_check.toggled.connect(lambda _checked: self._save())
         self.colors_from_combo.currentTextChanged.connect(lambda _name: self._on_colors_from_changed())
         self.mix_check.toggled.connect(lambda _checked: self._on_mix_changed())
         self.paints_button.clicked.connect(self.edit_paints)
@@ -1069,6 +1074,7 @@ class ControlsPanel(QWidget):
             self.paper_combo.setCurrentText(self._default_paper)
             self.medium_combo.setCurrentText(difficulty.DEFAULT_MEDIUM)
             self.legend_combo.setCurrentText(DEFAULT_LEGEND_DETAIL)
+            self.legend_facts_check.setChecked(False)
             self.palette_combo.setCurrentIndex(0)
             self.colors_from_combo.setCurrentText(PICTURE_COLORS)  # the paints listed are kept, for next time
             self.mix_check.setChecked(False)
@@ -1108,6 +1114,7 @@ class ControlsPanel(QWidget):
         self._store.setValue(_PAPER_KEY, self.paper_combo.currentText())
         self._store.setValue(_MEDIUM_KEY, self.medium_combo.currentText())
         self._store.setValue(_LEGEND_KEY, self.legend_combo.currentText())
+        self._store.setValue(_LEGEND_FACTS_KEY, self.legend_facts_check.isChecked())
         self._store.setValue(_PALETTE_FORMAT_KEY, self.palette_combo.currentData())
         self._store.setValue(_COLORS_FROM_KEY, self.colors_from_combo.currentText())
         self._store.setValue(_PAINTS_KEY, paints_text(self._paints))
@@ -1152,6 +1159,7 @@ class ControlsPanel(QWidget):
             legend = self._store.value(_LEGEND_KEY)
             if legend in LEGEND_DETAILS:
                 self.legend_combo.setCurrentText(legend)
+            self.legend_facts_check.setChecked(self._store.value(_LEGEND_FACTS_KEY) in (True, "true", "True", 1, "1"))
             kept_paints = self._store.value(_PAINTS_KEY)
             if isinstance(kept_paints, str):
                 self._paints = distinct(parse_paints(kept_paints).paints)
@@ -1217,6 +1225,7 @@ class ControlsPanel(QWidget):
             paper=self.paper_combo.currentText(),
             medium=self.medium_combo.currentText(),
             legend=self.legend_combo.currentText(),
+            legend_facts=self.legend_facts_check.isChecked(),
             colors_from=self.colors_from_combo.currentText(),
             paints=self._paints,
             mix=self.mix_check.isChecked(),
@@ -1259,6 +1268,7 @@ class ControlsPanel(QWidget):
             self.paper_combo.setCurrentText(snapshot.paper)
             self.medium_combo.setCurrentText(snapshot.medium)
             self.legend_combo.setCurrentText(snapshot.legend)
+            self.legend_facts_check.setChecked(snapshot.legend_facts)
             self._paints = distinct(snapshot.paints)
             self.colors_from_combo.setCurrentText(snapshot.colors_from)
             self.mix_check.setChecked(snapshot.mix)
