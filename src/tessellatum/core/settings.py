@@ -3,8 +3,9 @@
 The pipeline takes its settings in three objects: how granular the page is
 (``difficulty.DifficultyParams``, which the presets fill in), how its lines
 and numbers print (``render.PageStyle``), and what it does with the line art,
-faces and text it finds (``pipeline.Handling``). Each setting here is one
-field of one of them, by name, with what the app needs to offer it: a label,
+faces and text it finds (``pipeline.Handling``). A fourth, the page facts'
+assumptions (``page_facts.FactsSettings``: the painting time and the paint),
+changes nothing about the page. Each setting here is one field of one of them, by name, with what the app needs to offer it: a label,
 a unit, a range, a step and a tooltip. Its default is the field's own, or for
 the colors, the smallest region and the smoothing, which have none, the
 default preset's: a page drawn at the defaults is the page the pipeline draws
@@ -26,6 +27,7 @@ from typing import Callable, Mapping
 
 from tessellatum.core import difficulty
 from tessellatum.core.difficulty import DifficultyParams
+from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, SIMPLER, SIMPLEST, Handling
 from tessellatum.core.print_size import (
@@ -45,13 +47,15 @@ from tessellatum.core.render import (
 DIFFICULTY = "difficulty"
 STYLE = "style"
 HANDLING = "handling"
+FACTS = "facts"
 
-_OWNERS = {DIFFICULTY: DifficultyParams, STYLE: PageStyle, HANDLING: Handling}
+_OWNERS = {DIFFICULTY: DifficultyParams, STYLE: PageStyle, HANDLING: Handling, FACTS: FactsSettings}
 
 
 @dataclass(frozen=True)
 class Setting:
-    """One setting: the field ``name`` of the object ``owner`` stands for (``DIFFICULTY``, ``STYLE`` or ``HANDLING``).
+    """One setting: the field ``name`` of the object ``owner`` stands for (``DIFFICULTY``, ``STYLE``, ``HANDLING`` or
+    ``FACTS``).
 
     ``minimum`` to ``maximum`` in steps of ``step``, shown with ``unit``;
     ``log`` moves a slider over it in equal ratios rather than equal steps,
@@ -149,7 +153,8 @@ FACES = "Faces and subject"
 LINES = "Lines and numbers"
 LINE_ART = "Line art"
 TEXT = "Text"
-GROUPS = (REGIONS, FACES, LINES, LINE_ART, TEXT)
+FACTS_GROUP = "Page facts"
+GROUPS = (REGIONS, FACES, LINES, LINE_ART, TEXT, FACTS_GROUP)
 
 
 CUSTOM_SIZE_TOOLTIP = (
@@ -348,6 +353,36 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(
         "custom_height_mm", STYLE, LINES, "Height", "mm", CUSTOM_MIN_MM, CUSTOM_MAX_MM, 1.0, CUSTOM_SIZE_TOOLTIP,
     ),
+    # -- Page facts: what the painting time and the paint are worked out from (see ``page_facts``); none changes the
+    # page. The sources are in the wiki's How-It-Works.
+    Setting(
+        "region_seconds_low", FACTS, FACTS_GROUP, "Time per region, quick", "s", 5.0, 300.0, 5.0,
+        "How long a quick painter takes over a region, on average: the short end of the painting time. With the slow "
+        "end, fitted to kit makers' stated hours for their canvases (a standard 40 × 50 cm kit 20 to 40 hours).",
+    ),
+    Setting(
+        "region_seconds_high", FACTS, FACTS_GROUP, "Time per region, slow", "s", 5.0, 300.0, 5.0,
+        "How long a slow, careful painter takes over a region, on average: the long end of the painting time.",
+    ),
+    Setting(
+        "fill_minutes_dm2", FACTS, FACTS_GROUP, "Time to brush on paint", "min/dm²", 0.0, 30.0, 0.5,
+        "How long the paint takes to brush on, for every 100 cm² painted, over and above the time per region: it "
+        "tells on a page of few, large regions. An assumption.",
+    ),
+    Setting(
+        "coverage_cm2_ml", FACTS, FACTS_GROUP, "Paint coverage", "cm²/ml", 20.0, 400.0, 5.0,
+        "How much a milliliter of paint covers in one coat. About 100 for an artists' acrylic brushed on (makers "
+        "state 60 to 100); more for a fluid paint, less for a thick one or on canvas that soaks it up.",
+    ),
+    Setting(
+        "coats", FACTS, FACTS_GROUP, "Coats", "", 1.0, 4.0, 0.5,
+        "How many coats each color gets. Light colors usually take two to hide the printed lines and numbers.",
+    ),
+    Setting(
+        "spare_pct", FACTS, FACTS_GROUP, "Paint to spare", "%", 0.0, 100.0, 5.0,
+        "How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot. "
+        "10% to 20% is the usual advice.",
+    ),
 )
 
 # -- The registry: what each setting is, beyond its range (F4, D-008) ----------------------------------------------
@@ -369,7 +404,8 @@ IMMEDIATE, DEBOUNCED, EXPLICIT = "immediate", "debounced", "explicit"
 POLICIES = (IMMEDIATE, DEBOUNCED, EXPLICIT)
 LENGTH, AREA, COLOR_DIFFERENCE, LIGHTNESS, ANGLE = "length", "area", "color difference", "lightness", "angle"
 PERCENT, RATIO, COUNT, POINTS, PIXELS = "percent", "ratio", "count", "points", "pixels"
-UNIT_KINDS = (LENGTH, AREA, COLOR_DIFFERENCE, LIGHTNESS, ANGLE, PERCENT, RATIO, COUNT, POINTS, PIXELS)
+TIME, COVERAGE = "time", "coverage"
+UNIT_KINDS = (LENGTH, AREA, COLOR_DIFFERENCE, LIGHTNESS, ANGLE, PERCENT, RATIO, COUNT, POINTS, PIXELS, TIME, COVERAGE)
 
 # The document's choices (the values of the entries in CHOICES) that settings depend on.
 CUSTOM = "Custom"  # the difficulty set by hand, and the grays set by hand (the tone)
@@ -396,6 +432,12 @@ def _custom_only(chosen: Mapping) -> str | None:
 def _on_paper(chosen: Mapping) -> str | None:
     if chosen.get("medium") == difficulty.SCREEN_MEDIUM:
         return "Coloring on a screen: there is no darkest black on paper."
+    return None
+
+
+def _painted(chosen: Mapping) -> str | None:
+    if chosen.get("medium") == difficulty.SCREEN_MEDIUM:
+        return "Coloring on a screen: no paint to measure."
     return None
 
 
@@ -462,13 +504,34 @@ _SLIDER_META: dict[str, tuple] = {
                         _custom_only),
     "custom_height_mm": (DOCUMENT, "Page", INTENT, LENGTH, ("custom size", "sheet height", "canvas", "paper height"),
                          _custom_only),
+    "region_seconds_low": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME,
+                           ("painting time", "how long", "hours", "speed", "pace"), None),
+    "region_seconds_high": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME,
+                            ("painting time", "how long", "hours", "speed", "pace"), None),
+    "fill_minutes_dm2": (DOCUMENT, "Advanced · Page facts", ADVANCED, TIME, ("painting time", "how long", "fill"),
+                         None),
+    "coverage_cm2_ml": (DOCUMENT, "Advanced · Page facts", ADVANCED, COVERAGE,
+                        ("paint needed", "how much paint", "ml", "spreading rate"), _painted),
+    "coats": (DOCUMENT, "Advanced · Page facts", ADVANCED, COUNT, ("paint needed", "how much paint", "layers"),
+              _painted),
+    "spare_pct": (DOCUMENT, "Advanced · Page facts", ADVANCED, PERCENT,
+                  ("paint needed", "how much paint", "waste", "extra paint"), _painted),
 }
 # The style's settings that change the sheet, and so the regions: they make the page again, as the paper does.
 SHEET_SETTINGS = frozenset({"custom_width_mm", "custom_height_mm"})
+
+
+def _policy(s: Setting) -> str:
+    """The page facts' settings change nothing about the page (``IMMEDIATE``); the style's draw it again
+    (``DEBOUNCED``), but for the sheet's size; the rest make it again (``EXPLICIT``)."""
+    if s.owner == FACTS:
+        return IMMEDIATE
+    return DEBOUNCED if s.owner == STYLE and s.name not in SHEET_SETTINGS else EXPLICIT
+
+
 SETTINGS = tuple(
     dataclasses.replace(
-        s, category=m[0], section=m[1], level=m[2], unit_kind=m[3], aliases=m[4], enabled_when=m[5],
-        policy=DEBOUNCED if s.owner == STYLE and s.name not in SHEET_SETTINGS else EXPLICIT,
+        s, category=m[0], section=m[1], level=m[2], unit_kind=m[3], aliases=m[4], enabled_when=m[5], policy=_policy(s),
     )
     for s in SETTINGS for m in (_SLIDER_META[s.name],)
 )
@@ -710,9 +773,11 @@ def in_group(group: str) -> list[Setting]:
     return [s for s in SETTINGS if s.group == group]
 
 
-def values(params: DifficultyParams, style: PageStyle, handling: Handling) -> dict[str, float]:
-    """Every setting's value in the three objects, by name."""
-    owners = {DIFFICULTY: params, STYLE: style, HANDLING: handling}
+def values(
+    params: DifficultyParams, style: PageStyle, handling: Handling, facts: FactsSettings = FactsSettings()
+) -> dict[str, float]:
+    """Every setting's value in the four objects, by name."""
+    owners = {DIFFICULTY: params, STYLE: style, HANDLING: handling, FACTS: facts}
     return {s.name: getattr(owners[s.owner], s.name) for s in SETTINGS}
 
 
@@ -721,12 +786,13 @@ def apply(
     params: DifficultyParams,
     style: PageStyle = PageStyle(),
     handling: Handling = Handling(),
-) -> tuple[DifficultyParams, PageStyle, Handling]:
-    """The three objects with the settings in ``chosen`` (name to value) set, each held within its range.
+    facts: FactsSettings = FactsSettings(),
+) -> tuple[DifficultyParams, PageStyle, Handling, FactsSettings]:
+    """The four objects with the settings in ``chosen`` (name to value) set, each held within its range.
 
     Raises KeyError for a name that is not a setting.
     """
-    changes: dict[str, dict[str, float]] = {DIFFICULTY: {}, STYLE: {}, HANDLING: {}}
+    changes: dict[str, dict[str, float]] = {DIFFICULTY: {}, STYLE: {}, HANDLING: {}, FACTS: {}}
     for name, value in chosen.items():
         s = setting(name)
         changes[s.owner][name] = s.clamp(value)
@@ -734,4 +800,5 @@ def apply(
         dataclasses.replace(params, **changes[DIFFICULTY]),
         dataclasses.replace(style, **changes[STYLE]),
         dataclasses.replace(handling, **changes[HANDLING]),
+        dataclasses.replace(facts, **changes[FACTS]),
     )
