@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.39] - 2026-12-03
+
+### Added
+- A page's difficulty, scored from 1 to 10 with what makes it hard (its colors, how small its regions are on paper,
+  how many numbers sit beside their regions), worked out in the core (`core/page_facts.py`) for the page facts to
+  come. The benchmark reports it as an informing column, `difficulty`: on the 22 pictures it rises from Beginner to
+  Realistic on each, from a median of 4 to 7 on A4.
+
 ## [2.0.38] - 2026-12-02
 
 ### Fixed

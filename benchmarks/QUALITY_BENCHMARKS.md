@@ -109,6 +109,7 @@ The verdict lists those cases.
 | compactness p10, median | 4πA/P² over the regions: 1 for a disk, lower for ragged or stretched ones | regression |
 | undersized | regions still smaller than the difficulty allows that have a neighbor to merge into | regression, with no tolerance |
 | leaders | numbers written outside their region | inform |
+| difficulty | how hard the page is to paint, 1 to 10 (the app's page facts) | inform |
 | bands | regions shaped like the bands a gradient breaks into: no brush twice the page's own fits, and at least 4 times as long as wide | inform |
 
 ## 3. Clean drawing

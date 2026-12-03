@@ -648,3 +648,14 @@ def test_a_preset_name_says_the_paints_its_page_is_made_from_and_whether_it_mixe
     assert bench_case.paints_of("Medium-Screen-Paints12-Mix") == ("Medium-Screen", 12, True)
     assert bench_case.paints_of("Hard-KitPrimaries") == ("Hard", "Primaries", False)
     assert bench_case.paints_of("Easy-KitEarth-Mix") == ("Easy", "Earth", True)
+
+
+def test_difficulty_scores_are_the_app_s_page_facts():
+    from tessellatum.core import page_facts
+
+    ids = np.repeat(np.arange(100), 36).reshape(60, 60)
+    page_data = SimpleNamespace(region_id_map=ids, leader_labels=30)
+    scale = SimpleNamespace(px_per_mm=2.0)
+    scores = bench_case.difficulty_scores(page_data, scale, 24)
+    expected = page_facts.difficulty(24, np.full(100, 9.0), 30)
+    assert scores == {"difficulty_score": expected.score, "difficulty_value": pytest.approx(expected.value)}

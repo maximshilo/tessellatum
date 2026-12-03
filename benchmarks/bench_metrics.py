@@ -43,6 +43,7 @@ BOUNDARY_TOLERANCE_PX = 2
 BARE_PAPER = 255
 PRINT_SIZE_PATH = Path(__file__).resolve().parents[1] / "src" / "tessellatum" / "core" / "print_size.py"
 MEASURES_PATH = PRINT_SIZE_PATH.with_name("measures.py")
+PAGE_FACTS_PATH = PRINT_SIZE_PATH.with_name("page_facts.py")
 # Line quality. Wiggles in a drawn line smaller than JAGGEDNESS_SMOOTHING_MM count as jaggedness. The
 # source's edges are found after smoothing it by EDGE_SMOOTHING_MM, as color steps of at least
 # EDGE_THRESHOLDS (Canny's hysteresis thresholds, in CIE Lab units), and a region boundary within
@@ -149,6 +150,8 @@ def _load_by_path(name: str, path: Path):
 print_size = _load_by_path("bench_print_size", PRINT_SIZE_PATH)
 # The measures the app shows a page by (its analysis), in one implementation: the benchmark's, kept in the package.
 measures = _load_by_path("bench_measures", MEASURES_PATH)
+# The page facts the app shows (from 2.0.39): its difficulty score, likewise.
+page_facts = _load_by_path("bench_page_facts", PAGE_FACTS_PATH)
 CORNER_SHARPEST_DEG = measures.CORNER_SHARPEST_DEG
 count_undersized = measures.count_undersized
 unlabeled_regions = measures.unlabeled_regions

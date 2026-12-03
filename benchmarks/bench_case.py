@@ -571,6 +571,8 @@ def main() -> int:
             bm.band_regions(page_data.region_id_map, print_scale.mm_to_px(bm.BAND_WIDTH_BRUSHES * limits["brush_mm"]))
         )
         quality.update(label_scores(page_data, print_scale, limits["label_floor_pt"]))
+        # How hard the page is to paint, as the app scores it (from 2.0.39; it only informs).
+        quality.update(difficulty_scores(page_data, print_scale, quality["colors_used"]))
         quality.update(bm.compactness_stats(page_data.region_id_map))
         quality.update(bm.boundary_lines(page_data.region_id_map, page_data.strokes, printed=page_data.printed_ink))
         quality.update(
@@ -728,6 +730,19 @@ def main() -> int:
     }
     (args.out / "case.json").write_text(json.dumps(case, indent=2), encoding="utf-8")
     return 0
+
+
+def difficulty_scores(page_data: PageData, scale, colors: int) -> dict:
+    """The page's difficulty as the app's page facts score it (``core/page_facts.py``): the score, 1 to 10, and the
+    value it is rounded from, 0 to 1. ``scale`` is the page's ``print_size.PrintScale``."""
+    import numpy as np
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    ids = page_data.region_id_map
+    areas = np.bincount(ids[ids >= 0].ravel()) / scale.px_per_mm**2
+    found = bm.page_facts.difficulty(colors, areas, page_data.leader_labels)
+    return {"difficulty_score": found.score, "difficulty_value": found.value}
 
 
 def label_scores(page_data: PageData, scale, min_pt: float) -> dict:
