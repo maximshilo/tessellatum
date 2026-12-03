@@ -84,21 +84,27 @@ def metric_rows(measures) -> list[tuple[str, str]]:
 
 def fact_rows(facts, paint: bool = True) -> list[tuple[str, str, str]]:
     """``facts`` (``core.page_facts.PageFacts``) as the Analysis page lists them: (name, value, tooltip) rows. Without
-    ``paint`` (colored on a screen), the difficulty alone."""
+    ``paint`` (colored on a screen), the difficulty and the coloring time."""
     rows = [(
         translate("analysis", "Difficulty"),
         page_facts.difficulty_text(facts.difficulty, term),
         translate("analysis", "From 1 to 10, from the page's colors, how small its regions are on paper and how many "
                               "of its numbers are written beside their regions."),
     )]
-    if not paint:
-        return rows
     settings_tip = translate("analysis", "Set what it is worked out from under Document > Advanced > Page facts.")
+    hours = translate("analysis", "{0} (an estimate)").format(page_facts.hours_text(facts.hours, term))
+    if not paint:
+        rows.append((
+            translate("analysis", "Coloring time"), hours,
+            translate("analysis", "From a quick painter to a slow one, coloring each region with a brush, not a fill "
+                                  "tool, from how many regions the page has.") + " " + settings_tip,
+        ))
+        return rows
     rows.append((
-        translate("analysis", "Painting time"),
-        translate("analysis", "{0} (an estimate)").format(page_facts.hours_text(facts.hours, term)),
-        translate("analysis", "From a quick painter to a slow one, from the page's regions and the area they paint. "
-                              "Kit makers state 20 to 40 hours for a standard 40 × 50 cm kit.") + " " + settings_tip,
+        translate("analysis", "Painting time"), hours,
+        translate("analysis", "From a quick painter to a slow one, from the page on its sheet: its regions, the "
+                              "length of their outlines and the area they paint, so a larger sheet takes longer. Fitted "
+                              "to kit makers' stated hours.") + " " + settings_tip,
     ))
     rows.append((
         translate("analysis", "Paint"),
@@ -176,7 +182,7 @@ class AnalysisPanel(QWidget):
         self.facts_layout = QFormLayout(self.facts_box)
         self.facts_layout.setContentsMargins(0, 0, 0, 0)
         self.facts_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
-        self.facts_note = QLabel(translate("analysis", "Colored on a screen: no painting time or paint is worked out."))
+        self.facts_note = QLabel(translate("analysis", "Colored on a screen: no paint is worked out."))
         self.facts_note.setWordWrap(True)
         self.facts_note.setProperty("role", "secondary")
         self.facts_heading = self._heading(translate("analysis", "Page facts"))

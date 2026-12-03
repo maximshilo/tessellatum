@@ -156,8 +156,8 @@ def test_with_mixed_colors_a_paint_s_amount_counts_its_mixes():
     assert all(f"({text})" in content for text in ml)
 
 
-def test_on_a_screen_the_facts_are_the_difficulty_alone():
+def test_on_a_screen_the_facts_are_the_difficulty_and_the_coloring_time():
     text = page_facts.legend_text(FACTS, NAMES, paint=False)
-    assert text.startswith("Difficulty 7 of 10") and "hours" not in text and "ml" not in text
+    assert text.startswith("Difficulty 7 of 10") and "Coloring time about 25-50 hours" in text and "ml" not in text
     mixed = page_facts.PageFacts(FACTS.difficulty, (1.0, 2.0), (1.0, 2.0), (("a", 1.0), ("b", 1.5), ("Mars black", 0.5)))
     assert page_facts.legend_text(mixed, ["a", "b"]).endswith("Mixed in too: Mars black (about 0.5 ml).")

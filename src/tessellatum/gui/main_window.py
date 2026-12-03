@@ -3330,12 +3330,13 @@ class MainWindow(QMainWindow):
         if self._facts_basis is None or self._facts_basis[0] is not page or page is None:
             return None
         chosen = self.controls.snapshot()
-        return page_facts.facts_of(self._facts_basis[1], page.mixes, page.color_names, chosen.facts_settings())
+        screen = chosen.medium == difficulty.SCREEN_MEDIUM
+        return page_facts.facts_of(self._facts_basis[1], page.mixes, page.color_names, chosen.facts_settings(), screen)
 
     def _show_facts(self) -> None:
-        """The page facts on the Analysis page, and each color's paint in the palette inspector: on paper only, as
-        colored on a screen there is no paint, nor a brush to time. Worked out again at once from what the page was
-        measured as (``_facts_basis``) when a setting changes."""
+        """The page facts on the Analysis page, and each color's paint in the palette inspector: the paint on paper
+        only, as colored on a screen there is none, and the time timed for a screen there. Worked out again at once
+        from what the page was measured as (``_facts_basis``) when a setting changes."""
         facts = self.page_facts()
         paint = self.controls.snapshot().medium != difficulty.SCREEN_MEDIUM
         self.analysis.show_facts(facts, paint)
@@ -3708,7 +3709,7 @@ class MainWindow(QMainWindow):
 
     def _legend_facts(self, page: GeneratedPage) -> LegendFacts | None:
         """The page facts ``page``'s legend prints, if Page facts on the legend is on and the page shown is measured
-        (see ``page_facts``); on a screen, the difficulty alone."""
+        (see ``page_facts``); on a screen, no paint."""
         chosen = self.controls.snapshot()
         facts = self.page_facts() if chosen.legend_facts and page is self.current_page else None
         return None if facts is None else legend_facts(facts, page, chosen.medium != difficulty.SCREEN_MEDIUM)
@@ -3962,7 +3963,7 @@ class MainWindow(QMainWindow):
             px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
             facts = page_facts.page_facts(
                 model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm, page.mixes,
-                page.color_names, facts_settings,
+                page.color_names, facts_settings, screen=not paint,
             )
             return legend_facts(facts, page, paint)
 

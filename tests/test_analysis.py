@@ -20,7 +20,7 @@ from PySide6.QtGui import QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFormLayout  # noqa: E402
 
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB  # noqa: E402
-from tessellatum.core import difficulty, measures, pipeline, print_size  # noqa: E402
+from tessellatum.core import difficulty, measures, page_facts, pipeline, print_size  # noqa: E402
 from tessellatum.gui import analysis, main_window  # noqa: E402
 from tessellatum.gui.actions import ANALYSIS  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
@@ -212,16 +212,20 @@ def test_a_page_facts_setting_changes_them_at_once_and_not_the_page(window):
     after = window.page_facts()
     assert after.total_ml == pytest.approx(before.total_ml * 1.5)
     assert window.analysis.facts() == after and window.inspector.paint() == after.color_ml
-    assert after.difficulty == before.difficulty and after.hours == before.hours
+    assert after.difficulty == before.difficulty and after.hours[0] > before.hours[0]  # a third coat to fill in
     assert window.controls.snapshot().changed_entries(made) == ()  # the page stands: nothing to make again
     _settle(window)
     assert window.current_page is page
 
 
-def test_on_a_screen_the_facts_are_the_difficulty_alone(window):
+def test_on_a_screen_the_facts_are_the_difficulty_and_the_coloring_time(window):
     window.controls.medium_combo.setCurrentText(difficulty.SCREEN_MEDIUM)
     _app.processEvents()
-    assert window.analysis.facts_layout.rowCount() == 1
+    layout = window.analysis.facts_layout
+    names = [layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text() for row in range(layout.rowCount())]
+    assert names == ["Difficulty", "Coloring time"]
+    regions = window.current_page.num_regions
+    assert window.page_facts().hours[0] == pytest.approx(regions * page_facts.SCREEN_REGION_SECONDS / 3600, rel=0.05)
     assert not window.analysis.facts_note.isHidden()
     assert window.inspector.paint() is None
 

@@ -128,7 +128,7 @@ def test_a_pseudo_translation_is_longer_and_keeps_what_a_translation_keeps():
 
 # What a widget may show untranslated: numbers with their units and signs, file names, and the symbols the
 # interface draws with (a dot for a change, a color's hex code).
-UNITS = r"(mm|cm|in|px|dpi|pt|mm²|in²|°|L\*|ΔE00|Mpx|s|×|%|cm²/ml|min/dm²)"
+UNITS = r"(mm|cm|in|px|dpi|pt|mm²|in²|°|L\*|ΔE00|Mpx|s|×|%|cm²/ml|cm/min|cm²/min)"
 DATA = re.compile(r"^[\d\s.,:;×x%#()+\-−/–·*●…|]*" + UNITS + r"?[\d\s.,]*$")
 FILE = re.compile(r"\S+\.(png|jpg|tessellatum|pdf|swatches|ase|gpl)$", re.I)
 
