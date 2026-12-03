@@ -499,7 +499,7 @@ def test_columns_added_since_a_result_set_was_recorded_are_blank_for_it(tmp_path
     header = (
         "| case | ΔE00 mean ↓ | ΔE00 p95 ↓ | SSIM ↑ | vivid ΔE00 ↓ | S-CIELAB ΔE00 | regions | background regions | labeled area ↑ | unlabeled ↓ | unnumbered sides ↓ | slivers ↓ "
         "| gradient slivers ↓ | bands | labels too small ↓ "
-        "| labels on lines ↓ | overlapping labels ↓ | leaders | compactness p10 ↑ | compactness median ↑ | lines per boundary | lines per boundary (clear) "
+        "| labels on lines ↓ | overlapping labels ↓ | leaders | difficulty | compactness p10 ↑ | compactness median ↑ | lines per boundary | lines per boundary (clear) "
         "| unenclosed ↓ | same-color boundary ↓ | jaggedness ↓ "
         "| edge F1 ↑ | colors | color margin | palette min ΔE00 ↑ | close color pairs ↓ | printed min ΔE00 ↑ "
         "| printed min ΔE00, held pairs ↑ | printed close pairs ↓ | pairs kept for faces and subject | colors < L* 25 | colors > L* 90 | ink line F1 ↑ "
@@ -516,11 +516,11 @@ def test_columns_added_since_a_result_set_was_recorded_are_blank_for_it(tmp_path
         "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | – | 50.0% "
         "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
         "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
-        "| 0 | 10.0% | – |"
+        "| – | 0 | 10.0% | – |"
     ) in old_alone
     assert "| all | 1 | 1 | no targets | no targets | no targets | no targets |" in old_alone
     assert (
-        "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | 90 | 50.0% | 3 | – | 10.0% | – | 4 | 0.0% | 0 | 0 | 0 | 0.10 | 0.40 | 2.00 | 1.90 "
+        "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | 90 | 50.0% | 3 | – | 10.0% | – | 4 | 0.0% | 0 | 0 | 0 | – | 0.10 | 0.40 | 2.00 | 1.90 "
         "| 0.0% | 1.0% | 1.100 | 0.50 | 8 | – | 4.5 | 2 | – | – | – | – | – | – | 0.25 | – | – | 2 | 60.0% | 3.50 | – | 0.0% | – | – | 0.0% | 1 | 1.00 "
         "| 0 | 7.50 | 0.600 | 1 | 2 | 12 | – | – | – | – | 5 | 0.920 | 0 | 0.10 | 0.95 | 0.98 | 1 | 0 | 10.0% | – → 10/19 | ok |"
     ) in old_vs_new
