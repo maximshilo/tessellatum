@@ -226,6 +226,28 @@ def test_on_a_screen_the_facts_are_the_difficulty_alone(window):
     assert window.inspector.paint() is None
 
 
+def test_the_legend_prints_the_facts_once_asked_and_the_page_stands(window):
+    page, made = window.current_page, window.controls.snapshot()
+    before = window.preview._legend.height()
+    assert window._legend_facts_shown is None  # off by default
+    window.controls.legend_facts_check.setChecked(True)
+    _app.processEvents()
+    shown = window._legend_facts_shown
+    assert shown is not None and shown.text.startswith("Difficulty ") and len(shown.ml) == len(page.palette_rgb)
+    assert window.preview._legend.height() > before  # the paragraph over the swatches
+    assert window.controls.snapshot().changed_entries(made) == () and window.current_page is page
+    # A page facts setting changes what the legend prints, at once.
+    assert window.controls.controls["coats"].type_text("4")
+    _app.processEvents()
+    assert window._legend_facts_shown != shown
+    window.controls.medium_combo.setCurrentText(difficulty.SCREEN_MEDIUM)
+    _app.processEvents()
+    assert window._legend_facts_shown.ml is None and "hours" not in window._legend_facts_shown.text
+    window.controls.legend_facts_check.setChecked(False)
+    _app.processEvents()
+    assert window._legend_facts_shown is None
+
+
 def test_fact_rows_list_each_paint_with_mixed_colors():
     from tessellatum.core import page_facts
 

@@ -658,6 +658,14 @@ preset again. A setting that does nothing with the other choices as they are is 
   picture's own colors are headed "Recipes from your paints list: mix each in the parts given", so they don't read as
   the paints the page was made of.
   Changing it redraws the preview's legend at once and applies to the next export, without making the page again.
+- **Page facts on the legend** (off by default): prints the page's facts (see [Page facts](#page-facts)) over the
+  legend, on the preview and on an export: a short paragraph ("Difficulty 6 of 10: small regions (half under 10 sq
+  mm), numbers beside their regions (51%). Painting time about 20-45 hours (an estimate). Paint about 13 ml in all;
+  each color's beside it."), and each color's paint beside its swatch, right-aligned on its name's line ("1.5 ml"; a
+  paint that colors mixed from your paints use too, all of it: "7 ml in all"). With Number only, each swatch gets a
+  narrow column for it. Paints that are only mixed into the legend's colors are named at the end of the paragraph.
+  Coloring on a screen, the paragraph is the difficulty alone. The legend prints in English, as the rest of it does.
+  Off, the legend and every export are exactly as before.
 - **Leader width**: 0.1 mm by default, half the default line, so a leader doesn't read as a boundary. Numbers keep as
   clear of a leader as of a line however thin it is drawn.
 - **Line smoothing**: how far along a line its pixel staircase is smoothed.

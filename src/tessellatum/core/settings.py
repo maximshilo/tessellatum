@@ -578,6 +578,11 @@ LEGEND_TOOLTIPS = {
     NAME_HEX_RGB: "Its name, and under it its hex code and RGB values (\"#C0737A  RGB 192 115 122\"), exactly the color the page is painted with: to find it in a painting app, or match a paint or pencil to it.",
     NAME_RECIPE: "Its name, and how to mix it from the paints you list (Paints…): \"3 Titanium white\", \"1 Ultramarine\", parts of one to three of them, mixed as real paint mixes (blue and yellow make green). A model of paint, not of your own tubes: a place to start. A color no mix comes within 5 ΔE00 of says how far off its closest is. With no paints listed, as Name, hex and RGB.",
 }
+LEGEND_FACTS_TOOLTIP = (
+    "Print the page's facts over its legend, on an export and on the preview: how hard it is to paint, roughly how "
+    "long it takes and how much paint in all; and each color's paint beside its swatch. Coloring on a screen, the "
+    "difficulty alone."
+)
 LEGEND_TOOLTIP = "What the legend writes beside each color's swatch, to find, buy or mix it by. " + " ".join(
     f"{name}: {tip}" for name, tip in LEGEND_TOOLTIPS.items()
 )
@@ -684,6 +689,9 @@ CHOICES: tuple[Choice, ...] = (
     Choice("legend_detail", "Legend", ENUM, DEFAULT_LEGEND_DETAIL, "style/legend", DOCUMENT, "Legend", INTENT,
            LEGEND_TOOLTIP, options=LEGEND_DETAILS, option_tips=LEGEND_TOOLTIPS, field="PageStyle.legend_detail",
            policy=IMMEDIATE, aliases=("legend", "names", "hex", "recipes")),
+    Choice("legend_facts", "Page facts on the legend", BOOL, False, "style/legend_facts", DOCUMENT, "Legend", PRECISE,
+           LEGEND_FACTS_TOOLTIP, field="FactsSettings.on_legend", policy=IMMEDIATE,
+           aliases=("facts", "difficulty", "painting time", "paint", "ml", "milliliters")),
     Choice("line_art", "Print line art's own ink", BOOL, True, "handling/line_art", SOURCE, "Picture handling",
            PRECISE, "On a cartoon or a comic, print its ink lines and paint the areas they enclose. Off, it is drawn "
            "from its colors like a photograph.", field="Handling.line_art", aliases=("cartoon", "comic", "ink lines")),

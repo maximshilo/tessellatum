@@ -3,7 +3,8 @@
 Each color gets a swatch with its number in it and, as the legend's detail setting asks, its name (see
 ``color_names``) and its hex code and RGB values beside it, to find, buy or mix it by. The text's layout is worked out
 here in millimeters, once, and drawn by both the raster legend (``render_legend``) and the PDF's legend sheet
-(``export``), so the two wrap and place it alike.
+(``export``), so the two wrap and place it alike. A legend may also print the page's facts (``LegendFacts``, see
+``page_facts``): a paragraph over the swatches, and each color's paint beside its swatch.
 """
 
 from __future__ import annotations
@@ -63,6 +64,16 @@ LINE_SPACING = 1.2
 NAME_GRAY = 0
 DETAIL_GRAY = 80
 
+# The page facts, when the legend prints them: a paragraph over the swatches in 8 pt, lines 4 mm apart, wrapped to the
+# legend's width, from the swatches' gap down, with 1 mm under the last baseline; and each color's paint in 7 pt beside its swatch, right-aligned on its name's line (the name wrapped
+# short of it), so a cell is as high as without. A "Number only" cell gets a column of its own for it, 15 mm, which
+# "105 ml in all" (13.2 mm) fits.
+FACTS_PT = 8.0
+FACTS_LINE_MM = 4.0
+FACTS_BASELINE_MM = 3.5
+FACTS_BELOW_MM = 1.0
+ML_COLUMN_MM = 15.0
+
 _MM_PER_PT = MM_PER_INCH / PT_PER_INCH
 # The size the text is measured at, in pixels an em: large enough that rounding to whole pixels is a thousandth of one.
 _MEASURING_EM_PX = 1000
@@ -80,10 +91,35 @@ class LegendText:
     gray: int
 
 
-def cell_mm(detail: str) -> float:
-    """How wide a swatch's cell is with ``detail`` beside it, gap included, on paper."""
-    text = TEXT_GAP_MM + TEXT_COLUMN_MM if detail != NUMBER_ONLY else 0.0
+@dataclass(frozen=True)
+class LegendFacts:
+    """The page's facts as a legend prints them (see ``page_facts.legend_text``): ``text`` over the swatches, and
+    each color's paint beside its swatch, ``ml`` ("2.5 ml" each, in legend order), or none (colored on a screen)."""
+
+    text: str
+    ml: tuple[str, ...] | None = None
+
+
+def cell_mm(detail: str, ml: bool = False) -> float:
+    """How wide a swatch's cell is with ``detail`` beside it, and its paint if ``ml``, gap included, on paper."""
+    if detail != NUMBER_ONLY:
+        text = TEXT_GAP_MM + TEXT_COLUMN_MM
+    else:
+        text = TEXT_GAP_MM + ML_COLUMN_MM if ml else 0.0
     return SWATCH_MM + SWATCH_GAP_MM + text
+
+
+def facts_lines(text: str, width_mm: float) -> list[str]:
+    """The legend's facts paragraph ``text`` in plain ASCII, broken into lines no wider than ``width_mm``."""
+    size = FACTS_PT * _MM_PER_PT
+    return _wrap(plain(text), size, width_mm, max(1, len(text)))
+
+
+def facts_height_mm(lines: Sequence[str]) -> float:
+    """How much of the legend's height the facts paragraph's ``lines`` take, on paper (none without them)."""
+    if not lines:
+        return 0.0
+    return SWATCH_GAP_MM + FACTS_BASELINE_MM + FACTS_LINE_MM * (len(lines) - 1) + FACTS_BELOW_MM
 
 
 def detail_line(rgb: tuple[int, int, int]) -> str:
@@ -96,12 +132,23 @@ def swatch_texts(
     detail: str,
     names: Sequence[str] | None = None,
     recipes: Sequence[Sequence[str]] | None = None,
+    ml: Sequence[str] | None = None,
 ) -> list[list[LegendText]]:
     """The lines of text beside each of ``palette_rgb``'s swatches with ``detail``, centered on the swatch's height:
     each color's name from ``names`` (``color_names.name_colors``' if None), in plain ASCII, as the PDF writes it, and
-    with NAME_RECIPE its recipe's lines from ``recipes`` (see ``mixing.recipe_lines``), each cut to the column."""
+    with NAME_RECIPE its recipe's lines from ``recipes`` (see ``mixing.recipe_lines``), each cut to the column. With
+    ``ml``, each color's paint too, right-aligned on its name's line; or, with NUMBER_ONLY, alone in its column."""
+    if ml is not None:
+        ml = [plain(text) for text in ml] + [""] * max(0, len(palette_rgb) - len(ml))
     if detail == NUMBER_ONLY or len(palette_rgb) == 0:
-        return [[] for _ in palette_rgb]
+        if ml is None:
+            return [[] for _ in palette_rgb]
+        detail_mm = DETAIL_PT * _MM_PER_PT
+        baseline = (SWATCH_MM + _cap_height() * detail_mm) / 2
+        return [
+            [LegendText(text, SWATCH_MM + TEXT_GAP_MM, baseline, detail_mm, DETAIL_GRAY)] if text else []
+            for text in ml[: len(palette_rgb)]
+        ]
     names = [plain(name) for name in (name_colors(palette_rgb) if names is None else names)]
     if detail == NAME_RECIPE and not recipes:
         detail = NAME_HEX_RGB
@@ -110,7 +157,10 @@ def swatch_texts(
     texts = []
     for i, (rgb, name) in enumerate(zip(palette_rgb, names)):
         name_lines = 1 if detail == NAME_RECIPE else NAME_LINES
-        lines = [(line, name_mm, NAME_GRAY) for line in _wrap(name, name_mm, TEXT_COLUMN_MM, name_lines)]
+        paint = ml[i] if ml is not None else ""
+        paint_mm = text_width_mm(paint, detail_mm) if paint else 0.0
+        name_width = TEXT_COLUMN_MM - (paint_mm + TEXT_GAP_MM if paint else 0.0)
+        lines = [(line, name_mm, NAME_GRAY) for line in _wrap(name, name_mm, name_width, name_lines)]
         if detail == NAME_HEX_RGB:
             lines.append((detail_line(rgb), detail_mm, DETAIL_GRAY))
         elif detail == NAME_RECIPE and recipes is not None and i < len(recipes):
@@ -123,12 +173,14 @@ def swatch_texts(
         top = cap * lines[0][1]
         height = baselines[-1] + top
         offset = (SWATCH_MM - height) / 2 + top
-        texts.append(
-            [
-                LegendText(text, SWATCH_MM + TEXT_GAP_MM, offset + baseline, size, gray)
-                for (text, size, gray), baseline in zip(lines, baselines)
-            ]
-        )
+        placed = [
+            LegendText(text, SWATCH_MM + TEXT_GAP_MM, offset + baseline, size, gray)
+            for (text, size, gray), baseline in zip(lines, baselines)
+        ]
+        if paint:
+            x = SWATCH_MM + TEXT_GAP_MM + TEXT_COLUMN_MM - paint_mm
+            placed.append(LegendText(paint, x, offset + baselines[0], detail_mm, DETAIL_GRAY))
+        texts.append(placed)
     return texts
 
 
@@ -198,23 +250,28 @@ def legend_sections(
     names: Sequence[str] | None = None,
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
+    ml: Sequence[str] | None = None,
 ) -> list[tuple[str, int, int, str, list[list[LegendText]]]]:
     """A legend's sections: (heading, first color, past the last, the detail its cells have, each swatch's text) each.
     Without mixes, one section: with no heading, or under ``RECIPES_HEADING`` if it writes ``recipes``. With mixes, the
     paints under ``PAINTS_HEADING`` with ``detail``, and the mixed colors under ``MIXED_HEADING``, each with its name
-    and its recipe from ``mixes``, whatever ``detail`` is (a mixed color can't be painted without it)."""
+    and its recipe from ``mixes``, whatever ``detail`` is (a mixed color can't be painted without it). With ``ml``,
+    each color's paint beside it (see ``swatch_texts``)."""
     names = list(name_colors(palette_rgb) if names is None else names)
     start = mixed_from(mixes)
     if start is None:
         heading = RECIPES_HEADING if detail == NAME_RECIPE and recipes else ""
-        return [(heading, 0, len(palette_rgb), detail, swatch_texts(palette_rgb, detail, names, recipes))]
+        return [(heading, 0, len(palette_rgb), detail, swatch_texts(palette_rgb, detail, names, recipes, ml))]
     sections = []
     if start > 0:
         paint_recipes = list(recipes[:start]) if recipes else None
+        paint_ml = list(ml[:start]) if ml is not None else None
         sections.append(
-            (PAINTS_HEADING, 0, start, detail, swatch_texts(palette_rgb[:start], detail, names[:start], paint_recipes))
+            (PAINTS_HEADING, 0, start, detail,
+             swatch_texts(palette_rgb[:start], detail, names[:start], paint_recipes, paint_ml))
         )
-    mixed_texts = swatch_texts(palette_rgb[start:], NAME_RECIPE, names[start:], list(mixes[start:]))
+    mixed_ml = list(ml[start:]) if ml is not None else None
+    mixed_texts = swatch_texts(palette_rgb[start:], NAME_RECIPE, names[start:], list(mixes[start:]), mixed_ml)
     sections.append((MIXED_HEADING, start, len(palette_rgb), NAME_RECIPE, mixed_texts))
     return sections
 
@@ -227,26 +284,46 @@ def render_legend(
     names: Sequence[str] | None = None,
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
+    facts: LegendFacts | None = None,
 ) -> Image.Image:
     """Render a wrapped grid of numbered color swatches, ``width`` pixels wide, at ``px_per_mm`` pixels a millimeter,
     with ``detail`` beside each (one of ``LEGEND_DETAILS``), the colors called ``names``, mixed as ``recipes`` say
     (see ``swatch_texts``). With ``mixes`` (each color's recipe as mixed colors are written, None for a paint), in
-    two sections with headings (see ``legend_sections``): the paints, then the colors mixed from them."""
+    two sections with headings (see ``legend_sections``): the paints, then the colors mixed from them. With
+    ``facts``, the page's facts over the swatches and each color's paint beside it."""
     palette_bgr = np.asarray(palette_bgr, dtype=np.uint8).reshape(-1, 3)
-    if mixed_from(mixes) is None and not (detail == NAME_RECIPE and recipes):
+    if facts is None and mixed_from(mixes) is None and not (detail == NAME_RECIPE and recipes):
         return _swatch_grid(palette_bgr, width, px_per_mm, detail, names, recipes)
     palette_rgb = [(int(bgr[2]), int(bgr[1]), int(bgr[0])) for bgr in palette_bgr]
+    ml = facts.ml if facts is not None else None
     parts = []
-    for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes):
+    if facts is not None and facts.text:
+        lines = facts_lines(facts.text, width / px_per_mm - 2 * SWATCH_GAP_MM)
+        parts.append(_facts_strip(lines, width, px_per_mm))
+    for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes, ml):
         if heading:
             parts.append(_heading_strip(heading, width, px_per_mm))
-        parts.append(_swatch_grid(palette_bgr[start:stop], width, px_per_mm, cell_detail, texts=texts, first=start + 1))
+        parts.append(_swatch_grid(
+            palette_bgr[start:stop], width, px_per_mm, cell_detail, texts=texts, first=start + 1, ml=ml is not None
+        ))
     legend = Image.new("RGB", (width, sum(part.height for part in parts)), "white")
     y = 0
     for part in parts:
         legend.paste(part, (0, y))
         y += part.height
     return legend
+
+
+def _facts_strip(lines: Sequence[str], width: int, px_per_mm: float) -> Image.Image:
+    """The facts paragraph's ``lines`` over the legend's swatches, in line with them."""
+    strip = Image.new("RGB", (width, max(1, round(facts_height_mm(lines) * px_per_mm))), "white")
+    draw = ImageDraw.Draw(strip)
+    font = _font(FACTS_PT * _MM_PER_PT * px_per_mm)
+    for index, line in enumerate(lines):
+        baseline = (SWATCH_GAP_MM + FACTS_BASELINE_MM + index * FACTS_LINE_MM) * px_per_mm
+        draw.text((max(2, round(SWATCH_GAP_MM * px_per_mm)), baseline), line, fill=(NAME_GRAY,) * 3, font=font,
+                  anchor="ls")
+    return strip
 
 
 def _heading_strip(heading: str, width: int, px_per_mm: float) -> Image.Image:
@@ -271,13 +348,15 @@ def _swatch_grid(
     recipes: Sequence[Sequence[str]] | None = None,
     texts: list[list[LegendText]] | None = None,
     first: int = 1,
+    ml: bool = False,
 ) -> Image.Image:
     """The swatches of ``palette_bgr`` in a wrapped grid, numbered from ``first``, with ``texts`` beside them (as
-    ``swatch_texts`` gives them for ``detail``, ``names`` and ``recipes`` if None)."""
+    ``swatch_texts`` gives them for ``detail``, ``names`` and ``recipes`` if None), in cells wide enough for each
+    color's paint if ``ml``."""
     swatch = max(8, round(SWATCH_MM * px_per_mm))
     gap = max(2, round(SWATCH_GAP_MM * px_per_mm))
     border = max(1, round(SWATCH_BORDER_MM * px_per_mm))
-    cell_w = swatch + gap + round((cell_mm(detail) - SWATCH_MM - SWATCH_GAP_MM) * px_per_mm)
+    cell_w = swatch + gap + round((cell_mm(detail, ml) - SWATCH_MM - SWATCH_GAP_MM) * px_per_mm)
     cols = max(1, width // cell_w)
     rows = (len(palette_bgr) + cols - 1) // cols
     height = rows * (swatch + gap) + gap

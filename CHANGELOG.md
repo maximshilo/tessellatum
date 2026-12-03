@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.42] - 2026-12-03
+
+### Added
+- Page facts on the legend (Document > Legend, off by default): the preview's legend and every export's print the
+  page's facts over the swatches, wrapped to the legend's width, and each color's paint beside its swatch on its name's
+  line ("7 ml in all" for a paint mixed into other colors too); a Number only legend gives each swatch a narrow column
+  for it. An export works the facts out for the page it writes. Coloring on a screen, the difficulty alone. Off, every
+  export is byte for byte as before.
+
 ## [2.0.41] - 2026-12-03
 
 ### Added

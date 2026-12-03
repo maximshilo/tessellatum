@@ -133,7 +133,8 @@ SPARE_PCT = 20.0
 class FactsSettings:
     """What the painting time and the paint are worked out from, each a setting (see ``core.settings``):
     ``region_seconds_low`` to ``region_seconds_high`` a region takes, ``fill_minutes_dm2`` for each 100 cm² painted;
-    ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare."""
+    ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare; and
+    whether the legend prints the facts (``on_legend``, see ``legend_text``)."""
 
     region_seconds_low: float = REGION_SECONDS[0]
     region_seconds_high: float = REGION_SECONDS[1]
@@ -141,6 +142,7 @@ class FactsSettings:
     coverage_cm2_ml: float = COVERAGE_CM2_ML
     coats: float = COATS
     spare_pct: float = SPARE_PCT
+    on_legend: bool = False
 
 
 def painting_hours(regions: int, painted_mm2: float, facts: FactsSettings = FactsSettings()) -> tuple[float, float]:
@@ -308,3 +310,42 @@ def difficulty_text(found: Difficulty, tr: Callable[[str], str] = _same) -> str:
     score = tr("{score} of {most}").format(score=found.score, most=SCORE_HIGHEST)
     drivers = [driver_text(part, found, tr) for part in found.drivers()]
     return tr("{score}: {drivers}").format(score=score, drivers=", ".join(drivers)) if drivers else score
+
+
+# -- On the legend -----------------------------------------------------------------------------------------------------
+# The legend prints in English, in plain ASCII (see ``legend.plain``), as its headings do: these are its words, not the
+# interface's.
+def _ascii(text: str) -> str:
+    """``text`` as the legend prints it: "about 20-40 hours", "half under 9 sq mm"."""
+    return text.replace("\u2013", "-").replace(" mm\u00b2", " sq mm")
+
+
+def legend_text(facts: PageFacts, names=(), paint: bool = True) -> str:
+    """The facts as the legend prints them above its swatches, one paragraph: the difficulty and, on ``paint``, the
+    painting time, the paint in all, and the paints that are only mixed into the legend's colors (named ``names``)."""
+    sentences = [f"Difficulty {difficulty_text(facts.difficulty)}."]
+    if paint:
+        sentences.append(f"Painting time {hours_text(facts.hours)} (an estimate).")
+        sentences.append(f"Paint {ml_text(facts.total_ml)} in all; each color's beside it.")
+        listed = set(names or ())
+        extra = [f"{name} ({ml_text(ml)})" for name, ml in facts.paints if name not in listed]
+        if extra:
+            sentences.append(f"Mixed in too: {', '.join(extra)}.")
+    return _ascii(" ".join(sentences))
+
+
+def swatch_ml_texts(facts: PageFacts, mixes=None, names=()) -> tuple[str, ...]:
+    """Each legend color's paint as the legend prints it beside its swatch: "2.5 ml"; a paint that is also mixed into
+    other colors, all of it: "7 ml in all"."""
+    mixes, names = list(mixes or ()), list(names or ())
+    totals = dict(facts.paints)
+    texts = []
+    for index, ml in enumerate(facts.color_ml):
+        is_paint = index >= len(mixes) or mixes[index] is None
+        total = totals.get(names[index], ml) if is_paint and index < len(names) else ml
+        if total > ml + 1e-9:
+            texts.append(f"{shown_ml(total):g} ml in all")
+        else:
+            texts.append(f"{shown_ml(ml):g} ml")
+    return tuple(texts)
+

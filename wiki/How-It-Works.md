@@ -241,6 +241,9 @@ Once a page is made, it is measured once more, off the interface's thread, for w
   color mixed from the painter's paints is split among them by its recipe's parts. No kit maker publishes its pots'
   size to check against.
 
-Each of those numbers is a setting (Document > Advanced > Page facts), and the facts follow it at once.
+Each of those numbers is a setting (Document > Advanced > Page facts), and the facts follow it at once. With **Page
+facts on the legend**, an export works them out for the page it writes, at print size, and its legend prints them:
+a paragraph wrapped to the legend's width, and each color's milliliters on its name's line, the name wrapped short of
+them so that no cell grows.
 
 For the methods behind each step, see [Techniques](Techniques); for the code, [Architecture](Architecture).

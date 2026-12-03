@@ -212,6 +212,22 @@ def test_a_png_and_a_pdf_are_exported_at_300_dpi_on_a4(drive, tmp_path):
     assert len(drive.dialogs) == 2 and drive.exported()
 
 
+def test_an_export_s_legend_prints_the_page_facts_once_asked(drive, tmp_path):
+    drive.window.current_image_bgr = _blocks((1600, 1000))
+    controls = drive.window.controls
+    controls.pdf_radio.setChecked(True)
+    drive.save_path = str(tmp_path / "plain.pdf")
+    drive.window.export_page()
+    drive.wait()
+    assert "Difficulty" not in pdf_reading.sheets((tmp_path / "plain.pdf").read_bytes())[1]["content"]
+    controls.legend_facts_check.setChecked(True)
+    drive.save_path = str(tmp_path / "facts.pdf")
+    drive.window.export_page()
+    drive.wait()
+    legend = pdf_reading.sheets((tmp_path / "facts.pdf").read_bytes())[1]["content"]
+    assert "(Difficulty " in legend and "an estimate" in legend and re.search(r"\(\d+(\.5)? ml\) Tj", legend)
+
+
 def test_an_export_is_its_preview_s_page_drawn_at_print_size(drive, tmp_path, monkeypatch):
     # D-006: the export draws the page the preview shows, unless the settings changed since.
     drawn = []
