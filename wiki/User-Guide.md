@@ -174,6 +174,61 @@ From the keyboard: press Enter on a color to list its regions, largest first. Th
 canvas; Up and Down go through the rest, and Esc goes back to the palette. A pick is kept when the page is made again
 with the same regions (a change to the lines or the numbers), and let go when the regions change.
 
+### Editing regions
+
+Where the page got a region wrong, change it by hand, on the canvas. The **Regions** button above the canvas
+turns the region tools on; they float over the top of the canvas while they are, as the detail brush's do (the two
+take turns), and **Done** turns them off. The same tools are in **Edit > Regions**.
+
+- **Recolor** paints regions in the color shown beside the tools: click a region, or drag across several, and each
+  region the drag crosses is painted, whole (one step to undo for the drag). Choose the color from its button: one of
+  the legend's, or **Other Color…**, a color of your own, added to the legend. Picking a color in the palette, or
+  Alt+clicking a region on the page, chooses that color too. With *Mix colors from my paints* on, a color of your own
+  becomes the mix of your paints nearest it, with its recipe on the legend; with your paints alone, unmixed, the menu
+  offers the paints the legend doesn't have instead.
+- **Merge** joins a region to one beside it, in that region's color: press in the region and drag into its
+  neighbor. The neighbor it would join is outlined while the drag is over it; over a region it can't join (one it
+  doesn't touch, or, on line art, one its ink parts it from) the cursor says so, and letting go there, or off the
+  page, merges nothing. Esc drops the drag.
+- **Split** draws a line: drag it across a region to cut the region in two along it (Esc drops the line being
+  drawn; Space or the middle button still pans). Each part takes the legend color nearest its own part of the
+  picture, so a region that took in two things is told apart; recolor a part if it should be otherwise. A split that
+  would leave a part smaller than the page's smallest region, or too thin for the brush, isn't made, and the list
+  says why. While you draw, the parts the line would make show in two tints; a line that would be refused turns red,
+  with the reason beside the pointer. Drawing the line needs a mouse, pen or touch.
+- **Eraser** paints over the page, as the detail brush's eraser does, and takes away the edits made where it
+  paints: a recolor or a merge where its region was, a split where it cut, one step to undo for the stroke. It finds
+  an edit where you made it: a region recolored to its neighbor's color joins the neighbor, but painting over the
+  neighbor leaves the recolor be. [ and ] on the canvas size it.
+
+To see what your edits changed, hold **\\** on the canvas: the page shows as it is without them until you let go.
+**View > Page Without Edits** does the same, on until you turn it off. The page without edits is made once, the first
+time (its regions are already made, so only its numbers and drawing are), and kept with the results.
+- **Show Edits** (on at first) outlines every region you've edited, and puts a dashed ring where an edit couldn't be
+  made on this page; rest the pointer on the ring to see why. It shows only while the region tools are on, and never
+  on an export.
+- **Clear** takes every region edit away.
+
+From the keyboard, pick a region (Enter on a color, then Up and Down) and use **Edit > Regions**: **Recolor Region…**
+opens the colors over it, and **Merge Region…** the regions beside it, those it shares most edge with first; the
+one moved to (or under the pointer) is outlined on the canvas, so you see which it is before you choose. On line
+art, two areas its ink parts are never merged. **Merge into Neighbor** merges it at once into the region beside it
+that it shares the most edge with: the fix the inspector offers for a region the Analysis page found too thin, too
+small or with no number.
+
+A recolored or merged region also joins the regions of its new color that it touches, so no line is left between two
+areas of one number, and the numbers are placed again. An edit shows on the page the moment you make it (a region in
+its new color, a split's line), and the page is made again with it a moment later; each edit is one step to undo.
+
+The edits are listed under the region, as **Region Edits**, in the order made; pointing at one outlines its region on
+the canvas (or rings where it was asked, if it isn't made), and picking one picks its region. An edit
+remembers the part of the picture it was made on, not the region's number, so it is made again when the page is:
+with other settings, at print size, in every export and in a project. Where the page made again has no such region
+any more (two regions merged that no longer touch, say), the edit isn't made, the list says why and the app tells
+you; it stays listed, and is made again when a page has the region again. **Remove** (or Delete) takes the edit
+picked away, **Clear All** every one. Like the detail strokes, the edits belong to their picture: opening another
+takes them away, and undo brings them back.
+
 ## Analysis
 
 The Analysis page of the sidebar (View > Analysis, Ctrl+Shift+5, or the chart button at the foot of the activity bar)
@@ -187,7 +242,9 @@ the page is open, once a page:
 - **Issues**: the regions behind those measures, largest first: regions nowhere as wide as the brush, smaller than
   the settings keep anywhere, with no number, with a cramped number, a number under the smallest size, or a number on
   a leader line. Choose an issue to highlight all its regions on the canvas; unfold it and choose a region (or move to
-  it with the arrow keys) to pick it, centered, with its measures in the inspector.
+  it with the arrow keys) to pick it, centered, with its measures in the inspector. A region too thin, too small or
+  with no number says so there, beside **Merge into Neighbor**: one click joins it to the region beside it that it
+  shares the most edge with (see [Editing regions](#editing-regions)).
 - **Show on the canvas**: the parts thinner than the brush, the small regions and the numbers on leader lines, each
   drawn over the page in its own color. They are off until asked for, and never reach an export.
 
@@ -208,6 +265,9 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Paste Picture | Ctrl+V |
 | Edit > Find Setting | Ctrl+F |
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
+| Recolor: take a region's color | Alt+click it on the canvas |
+| Edit > Regions > Eraser: its size | [ and ] on the canvas |
+| View > Page Without Edits, while held | \\ on the canvas |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |
@@ -280,7 +340,7 @@ what opens can always be saved in a project and recovered. Ctrl+V in a text fiel
 **File > Save Project** keeps the work as a `.tessellatum` file, to open again later, on this computer or another:
 - the picture itself, its file as it was opened, byte for byte, so the project doesn't need the picture to stay where it
   was;
-- every setting, the paints listed and the export's options;
+- every setting, the paints listed, the detail strokes and the region edits, and the export's options;
 - a small thumbnail.
 
 Pages aren't kept in it. Opening a project makes its page again from the picture and the settings: on the computer

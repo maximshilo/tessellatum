@@ -51,6 +51,7 @@ MENUS = (FILE, EDIT, VIEW, GENERATE, HELP)
 COMPARE_MENU = "Co&mpare"
 BRUSH_MENU = QT_TRANSLATE_NOOP("actions", "Detail &Brush")
 VISION_MENU = QT_TRANSLATE_NOOP("actions", "Color &Vision")
+REGIONS_MENU = QT_TRANSLATE_NOOP("actions", "Re&gions")
 # The views a comparison can be with, by the key of their command.
 COMPARE_WITH = {**{v.name.lower(): v for v in Version}, "original": ORIGINAL, "previous": PREVIOUS}
 
@@ -91,6 +92,30 @@ COMMANDS = (
             "Make the detail brush larger (the right bracket key on the canvas)", submenu=BRUSH_MENU),
     Command("clear_strokes", "&Clear Detail Strokes", EDIT, "Take away every stroke of the detail brush",
             submenu=BRUSH_MENU),
+    # The region edits (see ``core.edits``): the region tools, on the canvas (their island: ``gui.regions_island``),
+    # then the region picked, changed from the keyboard.
+    Command("recolor_tool", "Recolor &Tool", EDIT, "Click a region, or drag across several, to paint them in the "
+            "color chosen on the region tools; Alt+click a region to take its color; Space or the middle button still "
+            "pans", "recolor", checkable=True, submenu=REGIONS_MENU),
+    Command("merge_tool", "Merge T&ool", EDIT, "Drag from a region into a region beside it to join the first to "
+            "the second, in its color: the region it would join is outlined as you drag; Space or the middle button "
+            "still pans", "merge", checkable=True, submenu=REGIONS_MENU),
+    Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
+            "it needs a mouse, pen or touch); Space or the middle button still pans", "split", checkable=True,
+            submenu=REGIONS_MENU),
+    Command("erase_edits", "&Eraser", EDIT, "Paint over the page to take away the region edits made there ([ and ] "
+            "on the canvas size it); Space or the middle button still pans", "eraser", checkable=True,
+            submenu=REGIONS_MENU),
+    Command("show_edits", "Sho&w Edits", EDIT, "While the region tools are on, outline the regions you've edited "
+            "and ring each edit not made; rest the pointer on a ring to see why", "show", checkable=True,
+            submenu=REGIONS_MENU),
+    Command("recolor_region", "&Recolor Region…", EDIT, "Paint the region picked in another color: one of the "
+            "legend's, or a color of your own", submenu=REGIONS_MENU),
+    Command("merge_region", "&Merge Region…", EDIT, "Join the region picked to a region beside it, in that region's "
+            "color", submenu=REGIONS_MENU),
+    Command("merge_into_neighbor", "Merge into &Neighbor", EDIT, "Join the region picked to the region beside it "
+            "that it shares the most edge with, in that region's color", submenu=REGIONS_MENU),
+    Command("clear_edits", "&Clear Region Edits", EDIT, "Take away every edit of the regions", submenu=REGIONS_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
     Command("cancel", "&Cancel", GENERATE, "Stop making the page", "cancel", ("Esc",)),
@@ -109,6 +134,8 @@ COMMANDS = (
     Command("grid", "&Grid", VIEW, "A grid over the page, every centimeter (or inch) on paper", None, ("Ctrl+'",),
             checkable=True),
     Command("page_bounds", "Page &Bounds", VIEW, "The sheet the page prints on, and its margins", checkable=True),
+    Command("without_edits", "Page &Without Edits", VIEW, "The page as it is without your region edits, to see what "
+            "they changed; holding \\ on the canvas shows it too, until you let go", checkable=True),
     Command("detail_areas", "&Detail Areas", VIEW, "Where the page has more detail (the faces and subject found, and "
             "the detail brush's strokes) and where it is simpler, tinted over the page", None, ("Ctrl+Shift+A",),
             checkable=True),
@@ -265,7 +292,8 @@ class Actions(QObject):
                     if command.id == COMPARE_WITH_ACTIONS[Version.PAGE]:
                         submenu.addSeparator()
                     submenu.addAction(action)
-                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger"):
+                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger", "show_edits",
+                                      "merge_into_neighbor"):
                         submenu.addSeparator()
                     continue
                 if command.id.startswith("theme_"):

@@ -23,6 +23,7 @@ from tessellatum.app.project import ProjectError  # noqa: E402
 from tessellatum.app.snapshot import MY_PAINTS, DocumentSettings, ExportOptions  # noqa: E402
 from tessellatum.core import pipeline, settings  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
+from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit  # noqa: E402
 from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke  # noqa: E402
 from tessellatum.gui import main_window  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
@@ -123,7 +124,7 @@ def test_the_background_is_kept_and_a_version_2_project_opens_as_it_is(tmp_path)
     path = tmp_path / "background.tessellatum"
     _save(path, DocumentSettings(background="Simplest"))
     assert projects.read_project(path).settings.background == "Simplest"
-    assert projects.FORMAT_VERSION == 3
+    assert projects.FORMAT_VERSION >= 3
 
     def older(info):
         info["format_version"] = 2
@@ -141,6 +142,24 @@ def test_the_detail_strokes_are_kept_in_their_order(tmp_path):
     path = tmp_path / "strokes.tessellatum"
     _save(path, DocumentSettings(strokes=strokes))
     assert projects.read_project(path).settings.strokes == strokes
+
+
+def test_the_region_edits_are_kept_in_their_order_and_a_version_3_project_has_none(tmp_path):
+    edits = (
+        RegionEdit(RECOLOR, ((0.25, 0.5),), (10, 200, 30)),
+        RegionEdit(MERGE, ((0.1, 0.1), (0.9, 0.9))),
+    )
+    path = tmp_path / "edits.tessellatum"
+    _save(path, DocumentSettings(edits=edits))
+    assert projects.read_project(path).settings.edits == edits
+    assert projects.FORMAT_VERSION == 4
+
+    def older(info):
+        info["format_version"] = 3
+        del info["settings"]["edits"]
+
+    _manifest_change(path, older)
+    assert projects.read_project(path).settings.edits == ()
 
 
 def test_a_stroke_kept_without_strengths_moves_a_step_each(tmp_path):
@@ -241,6 +260,16 @@ def test_a_truncated_project_is_refused(tmp_path):
      "strength"),
     (lambda i: i["settings"].update(strokes=[{"kind": "more", "radius": 0.1, "points": [[0.5, 0.5]], "smoothing": True}]),
      "strength"),
+    (lambda i: i["settings"].update(edits={}), "region edits aren't a list"),
+    (lambda i: i["settings"].update(edits=[{"kind": "paint", "points": [[0.5, 0.5]]}]), "no kind"),
+    (lambda i: i["settings"].update(edits=[{"kind": "merge", "points": []}]), "no points"),
+    (lambda i: i["settings"].update(edits=[{"kind": "merge", "points": [[0.5, 0.5]]}]), "is wrong"),
+    (lambda i: i["settings"].update(edits=[{"kind": "merge", "points": [[0.5, 0.5], [0.5, 1.5]]}]), "off the picture"),
+    (lambda i: i["settings"].update(edits=[{"kind": "recolor", "points": [[0.5, 0.5]]}]), "no color"),
+    (lambda i: i["settings"].update(edits=[{"kind": "recolor", "points": [[0.5, 0.5]], "rgb": [1, 2, True]}]),
+     "no color"),
+    (lambda i: i["settings"].update(edits=[{"kind": "merge", "points": [[0.5, 0.5]] * 2, "rgb": [1, 2, 3]}]),
+     "is wrong"),
     (lambda i: i["settings"].update(paints=[{"name": "Red", "rgb": [300, 0, 0]}]), "has no color"),
     (lambda i: i["settings"]["export"].update(format="TIFF"), "export's format"),
     (lambda i: i["source"].update(sha256="0" * 64), "doesn't match its checksum"),

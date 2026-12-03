@@ -257,7 +257,7 @@ def test_the_focus_comes_back_after_a_dialog(window):
 
 def test_a_one_down_row_is_one_stop_its_arrows_move_along_it(window):
     _previewed(window)
-    window.resize(1920, 1080)  # room for the view buttons, with the offscreen platform's wide fonts
+    window.resize(2200, 1080)  # room for the view buttons, with the offscreen platform's wide fonts
     _app.processEvents()
     bar = window.version_bar
     assert not bar.is_compact()

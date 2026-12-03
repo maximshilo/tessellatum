@@ -91,6 +91,8 @@ QLabel#sidebarTitle, QLabel#panelTitle {{ background: {c.sidebar}; color: {c.tex
     padding: 8px 12px 4px; }}
 QWidget#sidebarFooter {{ background: {c.sidebar}; border-top: 1px solid {c.border}; }}
 QWidget#inspector {{ background: {c.sidebar}; border-left: 1px solid {c.border}; }}
+QScrollArea#inspectorSections, QScrollArea#inspectorSections > QWidget#qt_scrollarea_viewport,
+QWidget#inspectorSectionsBody {{ background: {c.sidebar}; }}
 QWidget#inspector > QLabel[role="secondary"] {{ background: {c.sidebar}; padding: 0px 12px 6px; }}
 QListWidget#paletteList {{ background: {c.sidebar}; color: {c.text}; border: none; outline: 0; padding: 0px 6px; }}
 QListWidget#paletteList::item {{ padding: 3px 4px; border-radius: {rs}px; }}
@@ -104,7 +106,8 @@ QFrame#notification[level="success"] {{ border-left-color: {c.success}; }}
 QFrame#notification[level="warning"] {{ border-left-color: {c.warning}; }}
 QFrame#notification[level="error"] {{ border-left-color: {c.error}; }}
 QLabel#notificationText {{ color: {c.text}; }}
-QFrame#brushIsland {{ background: {c.raised}; border: 1px solid {c.border_strong}; border-radius: {r}px; }}
+QFrame#brushIsland, QFrame#regionsIsland {{ background: {c.raised}; border: 1px solid {c.border_strong};
+    border-radius: {r}px; }}
 QFrame#brushDivider {{ color: {c.border}; }}
 QLineEdit#fieldEntry[invalid="true"] {{ border: 2px solid {c.error}; padding: 1px 5px; }}
 QLabel#fieldMessage[role="error"] {{ color: {c.error}; }}

@@ -18,6 +18,7 @@ import math
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QPainter, QPen
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
@@ -31,7 +32,10 @@ from PySide6.QtWidgets import (
 )
 
 from tessellatum.core.strokes import DEFAULT_STRENGTH, ERASE, MAX_STRENGTH, MORE
+from tessellatum.gui import theme
 from tessellatum.gui.i18n import translate
+from tessellatum.gui.theme import icons
+from tessellatum.gui.theme.tokens import COLORS, LIGHT
 
 # The slider's steps from the smallest brush to the largest.
 SIZE_STEPS = 100
@@ -71,7 +75,107 @@ class SizeDot(QWidget):
         painter.end()
 
 
-class BrushIsland(QFrame):
+class FloatingIsland(QFrame):
+    """A bar of tools floating over the top of the canvas (``follow``), in the middle: the detail brush's, or the
+    region tools' (``gui.regions_island``). Its tool buttons, ``tool_buttons``, say their names where the canvas is
+    wide enough, and show their icons alone where it isn't; where even that is too wide, so do its other buttons
+    (``fold``: Clear, Done)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.tool_buttons: dict[str, QToolButton] = {}
+        self._folding: list[tuple[QToolButton, Qt.ToolButtonStyle, str | None]] = []
+        self._anchor: QWidget | None = None
+        self._wrap: tuple[QWidget, QWidget, QBoxLayout, QBoxLayout] | None = None
+        manager = theme.current()
+        if manager is not None:
+            manager.changed.connect(self._on_scheme_changed)  # a method: it stops with the island
+
+    def _on_scheme_changed(self, _scheme: str) -> None:
+        self._show_icons()
+
+    def fold(self, button: QToolButton, icon: str | None = None) -> None:
+        """Let ``button`` show ``icon`` (a key of ``icons.NAMES``; its own icon if None) alone, where the island is too
+        wide even with its tools by their icons; it keeps the style it has now otherwise."""
+        self._folding.append((button, button.toolButtonStyle(), icon))
+        self._show_icons()
+
+    def wrap(self, part: QWidget, lead: QWidget, first: QBoxLayout, second: QBoxLayout) -> None:
+        """Let ``part``, at the end of the ``first`` row after the divider ``lead``, move down to the ``second`` row
+        (and ``lead`` go), where the island is too wide even with every button by its icon."""
+        self._wrap = (part, lead, first, second)
+
+    def _set_wrapped(self, wrapped: bool) -> None:
+        if self._wrap is None:
+            return
+        part, lead, first, second = self._wrap
+        into = second if wrapped else first
+        if into.indexOf(part) < 0:
+            (first if wrapped else second).removeWidget(part)
+            into.addWidget(part)
+        lead.setVisible(not wrapped)
+        self.layout().activate()
+
+    def wrapped(self) -> bool:
+        """Whether the island is on two rows, too narrow a place for one."""
+        return self._wrap is not None and self._wrap[3].indexOf(self._wrap[0]) >= 0
+
+    def _show_icons(self) -> None:
+        manager = theme.current()
+        colors = manager.colors() if manager is not None else COLORS[LIGHT]
+        for button, _style, icon in self._folding:
+            if icon is not None:
+                button.setIcon(icons.icon(icon, colors))
+
+    def follow(self, anchor: QWidget) -> None:
+        """Float over the top of ``anchor`` (a widget beside it, in its parent), in the middle, a little below its
+        edge, wherever the parent's layout moves it."""
+        self._anchor = anchor
+        anchor.installEventFilter(self)
+        self.place()
+
+    def place(self) -> None:
+        """Over the anchor's top, in the middle; the tools by their icons alone if their names don't fit."""
+        if self._anchor is None:
+            return
+        box = self._anchor.geometry()
+        # Names; the tools by their icons; every button that can, by its icon; and that on two rows.
+        for folded in range(4 if self._wrap is not None else 3):
+            self._set_named(folded == 0)
+            for button, style, _icon in self._folding:
+                wanted = Qt.ToolButtonIconOnly if folded >= 2 else style
+                if button.toolButtonStyle() != wanted:
+                    button.setToolButtonStyle(wanted)
+            self._set_wrapped(folded == 3)
+            if self.sizeHint().width() <= box.width() - 16:
+                break
+        self.adjustSize()
+        x = box.x() + max(0, (box.width() - self.width()) // 2)
+        self.move(x, box.y() + 8)
+        self.raise_()
+
+    def _set_named(self, named: bool) -> None:
+        style = Qt.ToolButtonTextBesideIcon if named else Qt.ToolButtonIconOnly
+        for button in self.tool_buttons.values():
+            if button.toolButtonStyle() != style:
+                button.setToolButtonStyle(style)
+
+    def named(self) -> bool:
+        """Whether the tools' buttons say their names, rather than show their icons alone."""
+        return all(b.toolButtonStyle() == Qt.ToolButtonTextBesideIcon for b in self.tool_buttons.values())
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self._anchor and event.type() in (QEvent.Resize, QEvent.Move, QEvent.Show):
+            self.place()
+        return False
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.place()
+
+
+class BrushIsland(FloatingIsland):
     """The brush's tools: a button for each brush (its command, ``commands[...]``), a size slider between
     ``min_radius`` and ``max_radius`` (brush radii as shares of the picture's long edge), Clear and Done.
 
@@ -85,7 +189,6 @@ class BrushIsland(QFrame):
     def __init__(self, commands, min_radius: float, max_radius: float, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("brushIsland")
-        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setAccessibleName(translate("brush_island", "Detail brush tools"))
         self._min, self._max = min_radius, max_radius
         rows = QVBoxLayout(self)
@@ -94,7 +197,7 @@ class BrushIsland(QFrame):
         layout = QHBoxLayout()
         layout.setSpacing(2)
         rows.addLayout(layout)
-        self.brush_buttons: dict[str, QToolButton] = {}
+        self.brush_buttons = self.tool_buttons
         for command_id in BRUSH_COMMANDS:
             button = QToolButton()
             button.setObjectName("brushTool")
@@ -103,7 +206,7 @@ class BrushIsland(QFrame):
             button.setFocusPolicy(Qt.TabFocus)
             layout.addWidget(button)
             self.brush_buttons[command_id] = button
-        layout.addWidget(_divider())
+        layout.addWidget(divider())
         self.dot = SizeDot()
         layout.addWidget(self.dot)
         self.size_slider = QSlider(Qt.Horizontal)
@@ -114,7 +217,7 @@ class BrushIsland(QFrame):
         self.size_slider.setToolTip(translate("brush_island", "How large the brush is; [ and ] on the canvas too"))
         self.size_slider.valueChanged.connect(self._on_slider)
         layout.addWidget(self.size_slider)
-        layout.addWidget(_divider())
+        layout.addWidget(divider())
         self._clear_command: QAction = commands["clear_strokes"]
         self.clear_button = QToolButton()
         self.clear_button.setObjectName("brushClear")
@@ -125,6 +228,8 @@ class BrushIsland(QFrame):
         self.clear_button.clicked.connect(self._clear_command.trigger)
         self._clear_command.changed.connect(self._sync_clear)
         layout.addWidget(self.clear_button)
+        self.clear_button.setToolButtonStyle(Qt.ToolButtonTextOnly)  # its name, where there's room
+        self.fold(self.clear_button, "reset")
         self.done_button = QToolButton()
         self.done_button.setObjectName("brushDone")
         self.done_button.setText(translate("brush_island", "Done"))
@@ -133,6 +238,8 @@ class BrushIsland(QFrame):
         self.done_button.setFocusPolicy(Qt.TabFocus)
         self.done_button.clicked.connect(self.done.emit)
         layout.addWidget(self.done_button)
+        self.done_button.setToolButtonStyle(Qt.ToolButtonTextOnly)  # its name, where there's room
+        self.fold(self.done_button, "done")
         # The strengths: a label named for the brush on, and its steps.
         strengths = QHBoxLayout()
         strengths.setSpacing(6)
@@ -165,47 +272,7 @@ class BrushIsland(QFrame):
         strengths.addStretch(1)
         self.set_kind(MORE)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self._anchor: QWidget | None = None
         self._sync_clear()
-
-    def follow(self, anchor: QWidget) -> None:
-        """Float over the top of ``anchor`` (a widget beside it, in its parent), in the middle, a little below its
-        edge, wherever the parent's layout moves it."""
-        self._anchor = anchor
-        anchor.installEventFilter(self)
-        self.place()
-
-    def place(self) -> None:
-        """Over the anchor's top, in the middle; the brushes by their icons alone if their names don't fit."""
-        if self._anchor is None:
-            return
-        box = self._anchor.geometry()
-        self._set_named(True)
-        if self.sizeHint().width() > box.width() - 16:
-            self._set_named(False)
-        self.adjustSize()
-        x = box.x() + max(0, (box.width() - self.width()) // 2)
-        self.move(x, box.y() + 8)
-        self.raise_()
-
-    def _set_named(self, named: bool) -> None:
-        style = Qt.ToolButtonTextBesideIcon if named else Qt.ToolButtonIconOnly
-        for button in self.brush_buttons.values():
-            if button.toolButtonStyle() != style:
-                button.setToolButtonStyle(style)
-
-    def named(self) -> bool:
-        """Whether the brushes' buttons say their names, rather than show their icons alone."""
-        return all(b.toolButtonStyle() == Qt.ToolButtonTextBesideIcon for b in self.brush_buttons.values())
-
-    def eventFilter(self, watched, event) -> bool:
-        if watched is self._anchor and event.type() in (QEvent.Resize, QEvent.Move, QEvent.Show):
-            self.place()
-        return False
-
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
-        self.place()
 
     def strengths(self) -> tuple[int, int]:
         """The brush's strengths picked: the regions' steps and the smoothing's."""
@@ -256,7 +323,7 @@ class BrushIsland(QFrame):
         self.radius_changed.emit(self._min * (self._max / self._min) ** share)
 
 
-def _divider() -> QFrame:
+def divider() -> QFrame:
     line = QFrame()
     line.setObjectName("brushDivider")
     line.setFrameShape(QFrame.VLine)

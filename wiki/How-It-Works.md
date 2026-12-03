@@ -182,6 +182,30 @@ stroke of smoothing alone keeps the count on foliage and lowers it on fur. Strok
 height, with the brush a share of its long edge, and drawn to a mask at the page's size, so a preview and an export
 read the same parts of the picture.
 
+## Edits by hand
+
+Once a page's regions are made, the painter's own edits are made on them, in the order they were made. A *recolor*
+paints a region in another color: the palette's nearest, if one is within the color margin of it, or else a color of
+its own, added to the legend (with *Mix colors from my paints*, the mix of the paints nearest it, with its recipe). A
+*merge* joins a region to one it touches, in that one's color. Either way, the region then joins every region of its
+new color it touches, as the regions' own step does, so no line divides one color; and two areas parted by line art's
+printed ink stay two, as no merge crosses it. Neither makes a region thinner, so the brush rule holds, and the numbers
+are then placed as on any page: those of the regions edited move, and the few beside them whose room the edit changed,
+nearly all on leader lines (about 1 in 100 of the others on the benchmark pictures, all near the edit).
+
+A *split* cuts a region along a line drawn across it: the line runs from pixel to pixel side by side, never only
+corner to corner, so it parts what it crosses, and its own pixels go to the parts either side. If it crosses several
+regions, the one most of it lies in is cut. Each part takes the palette color nearest its own pixels in the picture,
+so a region that took in two things is told apart, and then joins the regions of its color it touches, but never the
+other part. The brush rule holds here too: a split that would leave a part smaller than the page's smallest region,
+or one a brush kept inside it can't reach half of, isn't made.
+
+An edit names its regions by points in the picture, as shares of its width and height, never by the regions' numbers,
+which change whenever the page is made again. So a page made again with other settings, or at print size, finds the
+regions that are there now and makes the edits on them; an edit whose point now falls on a printed line, or whose two
+regions no longer touch, isn't made, and the app says why. Only the steps after the regions are done again for an
+edit: the regions themselves are kept.
+
 ## Text
 
 Signs, titles and captions should still read on the page. A fourth network, **PP-OCRv6-small**'s text detector, run by

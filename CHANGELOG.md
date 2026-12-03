@@ -4,6 +4,139 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.38] - 2026-12-02
+
+### Fixed
+- A test of the split preview waits for the preview to be worked out rather than a fixed time, which a slow CI
+  runner overran.
+
+## [2.0.37] - 2026-12-02
+
+### Changed
+- The README's screenshot shows the canvas bar with the Regions button. The gallery, banner and social preview are
+  unchanged: pages without region edits are the same as before.
+
+## [2.0.36] - 2026-12-02
+
+### Added
+- Before and after: hold \\ on the canvas to see the page without its region edits, until you let go; **View > Page
+  Without Edits** does the same for the keyboard and screen readers. It is made once and kept with the results.
+- The Keyboard Shortcuts list names the region tools' canvas keys: Alt+click, Esc, [ and ], and \\.
+
+## [2.0.35] - 2026-12-02
+
+### Added
+- Split shows the parts a line would make while you draw it, in two tints; a line that would be refused (a part too
+  small or too thin) turns red, its reason beside the pointer.
+
+## [2.0.34] - 2026-12-02
+
+### Added
+- **Show Edits** on the region tools (on at first): every region edited is outlined on the canvas, and each edit
+  that couldn't be made on this page is ringed; rest the pointer on a ring to see why.
+
+## [2.0.33] - 2026-12-02
+
+### Added
+- **Eraser** on the region tools: paint over the page to take away the region edits made there, one step to undo for
+  the stroke, sized with [ and ] as the detail brush. An edit is found where it was made: a recolored region that
+  joined its neighbor isn't erased by painting over the neighbor.
+
+### Changed
+- On a canvas too narrow for the region tools on one row, even by their icons, the color, Clear and Done go on a
+  second row.
+
+## [2.0.32] - 2026-12-02
+
+### Added
+- An edit shows on the canvas the moment it's made, before its page is made: a recolored or merged region in its new
+  color, a split's line. Edits made in a row all show; undo takes away what showed for the edit undone.
+
+## [2.0.31] - 2026-12-02
+
+### Added
+- **Merge** on the region tools: drag from a region into a region beside it to join them. The region it would join
+  is outlined while the drag is over it, and the cursor says where it can't join; letting go elsewhere, or Esc,
+  merges nothing.
+
+## [2.0.30] - 2026-12-02
+
+### Added
+- **Regions**, beside Brush above the canvas: the region tools float over the canvas, as the detail brush's do.
+  **Recolor** paints a region with a click, or every region a drag crosses (one step to undo), in the color chosen
+  beside the tools: one of the legend's, a color of your own, the color picked in the palette, or a region's, taken
+  with Alt+click. **Split** moves there too; **Clear** and **Done** as on the brush.
+
+### Changed
+- The region inspector no longer has Recolor, Merge and Split buttons: it shows the region, its fix and the list of
+  edits, and the tools are on the canvas. Edit > Regions keeps Recolor Region… and Merge Region… for the region
+  picked, their menus opening over it.
+- The status bar's words end in an ellipsis where they're longer than the room there is (the whole of them in a
+  tooltip), rather than make the window wider than the screen; the brush's and the region tools' islands show Clear
+  and Done by their icons on a canvas too narrow for their names.
+
+## [2.0.29] - 2026-12-02
+
+### Added
+- Merge's menu outlines on the canvas the region each entry names as the pointer (or the arrow keys) reach it, so
+  it's clear which neighbor a merge joins before choosing it. Pointing at an edit in Region Edits outlines its region,
+  or rings where it was asked if the page couldn't make it.
+
+## [2.0.28] - 2026-12-02
+
+### Changed
+- Region edits are made again far faster when there are many: each edit now looks only at the pixels round the
+  regions it changes, never the whole page, so a page with hundreds of edits is made nearly as quickly as one
+  with none. The pages are the same as before.
+
+## [2.0.27] - 2026-12-01
+
+### Added
+- A region the Analysis page found too thin for the brush, too small, or with no number says so in the region
+  inspector, beside **Merge into Neighbor** (also Edit > Regions): it joins the region to the one beside it that it
+  shares the most edge with, so an issue goes from the list to fixed in two clicks.
+
+### Changed
+- The region inspector and Region Edits scroll under the color list where the window is short, rather than making
+  the window taller than the screen; the layout check draws the window with a region picked and an edit made.
+
+## [2.0.26] - 2026-12-01
+
+### Added
+- **Split** (the region inspector, or Edit > Regions > Split Region): drag a line across a region on the canvas to
+  cut it in two, each part in the legend color nearest its own part of the picture. Esc drops the line being drawn;
+  the detail brush and the split take turns with the left button. A split not made says why in Region Edits.
+
+## [2.0.25] - 2026-12-01
+
+### Added
+- Region splits, in the pipeline: a region cut along a line drawn across it, each part in the palette color nearest
+  its own pixels in the picture. A split that would leave a part too small, or too thin for the brush, isn't made,
+  and says so. The tool that draws the line comes next.
+
+## [2.0.24] - 2026-12-01
+
+### Added
+- Region editing: with a region picked, **Recolor** paints it in another legend color or a color of your own, and
+  **Merge** joins it to a region beside it (also Edit > Regions). The page is made again at once, the region stays
+  picked, and each edit is one step to undo. **Region Edits**, under the region, lists them: what each did, and why
+  one wasn't made on the page shown, with Remove and Clear All.
+
+## [2.0.23] - 2026-12-01
+
+### Added
+- Region edits in the document: each is one step to undo, they are kept in projects and in the work recovered after
+  a crash, and opening another picture takes them away (undo brings them back). Projects are format 4; an older
+  Tessellatum refuses one rather than make another page of it.
+
+## [2.0.22] - 2026-12-01
+
+### Added
+- Region edits, in the pipeline: a region recolored (to a palette color, or to a color of its own added to the
+  legend, mixed from the painter's paints when they mix) or merged into one it touches. Each names its regions by
+  points in the picture, so a page made again, or at print size, makes them on the regions there now, and says which it
+  couldn't make and why. The tools that make them come next.
+
 ## [2.0.21] - 2026-12-01
 
 ### Removed

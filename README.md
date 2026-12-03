@@ -50,7 +50,7 @@ domain ([sources](tests/sample_images/SOURCES.md)).
 Pick a difficulty from Beginner to Realistic, or tune any of 32 settings; preview the page, its painted version and a
 tinted painting guide; export a PNG at the resolution you choose (600 dpi by default) or a PDF of vector art, on A4 to A1, US Letter, Legal or Tabloid, a canvas size (40 × 50 cm and six more) or a custom size.
 Paint more detail or a simpler background where you want it with a detail brush, or simplify the whole background at
-once. Compare two pages side by side, inspect a color or a single region on paper, check the page's paintability measures, and
+once; recolor regions with a click or a drag, merge or split them by hand (or fix one the analysis flags), the edits kept when the page is made again. Compare two pages side by side, inspect a color or a single region on paper, check the page's paintability measures, and
 keep the work as a project, recovered if the app closes unexpectedly.
 
 ## Highlights

@@ -51,7 +51,8 @@ photographs and numbers without room on the densest pages.
 
 ## Platforms and scaling
 
-`docs/check_layout.py` draws the window on each sidebar page, the export dialog and the Preferences' pages:
+`docs/check_layout.py` draws the window on each sidebar page, with a region picked (a fix and the list of region
+edits shown, and the region tools on over the canvas), the export dialog and the Preferences' pages:
 - on a screen of 1280×720, 1920×1080, 2560×1440 or 3840×2160;
 - at an interface scale of 100%, 125%, 150% or 200% (what Preferences > Interface scale and the system's display
   scaling set), so a 1920×1080 screen at 200% is a 960×540 window;

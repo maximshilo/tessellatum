@@ -7,6 +7,8 @@
   lines may cross it, at what size in points, and on how many other sides of the region.
 - From the keyboard: Enter on a color in the palette lists its regions here, largest first, and picks the first; Up
   and Down go through them, each centered on the canvas; Esc goes back to the palette.
+- A region the Analysis page found an issue with (too thin, too small, or no number) says so, beside **Merge into
+  Neighbor**, its fix. The region tools that change regions are on the canvas (``gui.regions_island``).
 """
 
 from __future__ import annotations
@@ -14,7 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtWidgets import QLabel, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 from tessellatum.gui.i18n import translate
 
 MM_PER_POINT = 25.4 / 72.0
@@ -106,9 +115,23 @@ class RegionInspector(QWidget):
         self.list.setAccessibleName(translate("region_inspector", "Regions of the color"))
         self.list.setMaximumHeight(140)
         self.list.installEventFilter(self)
+        # What the Analysis page found wrong with the region, and its fix (the window shows it: ``show_fix``).
+        self.fix_label = QLabel()
+        self.fix_label.setWordWrap(True)
+        self.fix_label.setProperty("role", "secondary")
+        self.fix_button = QToolButton()  # the window gives it its command
+        self.fix_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.fix_button.setFocusPolicy(Qt.StrongFocus)
+        self.fix_row = QWidget()  # the problem's words, its fix under them: a longer language keeps the button whole
+        fix = QVBoxLayout(self.fix_row)
+        fix.setContentsMargins(0, 0, 0, 2)
+        fix.setSpacing(2)
+        fix.addWidget(self.fix_label)
+        fix.addWidget(self.fix_button, 0, Qt.AlignLeft)
+        self.fix_row.hide()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 8)
-        for widget in (self.title, self.details, self.list_title, self.list):
+        for widget in (self.title, self.details, self.fix_row, self.list_title, self.list):
             layout.addWidget(widget)
         self.list.currentItemChanged.connect(self._on_current)
         self._info: RegionInfo | None = None
@@ -122,6 +145,8 @@ class RegionInspector(QWidget):
         """Show ``info``, or hide (with no list either) when there is none."""
         self._info = info
         if info is None:
+            self.show_fix(None)
+        if info is None:
             self.details.clear()
             self.setVisible(self.list.count() > 0)
             return
@@ -134,6 +159,11 @@ class RegionInspector(QWidget):
             blocked = self.list.blockSignals(True)
             self.list.setCurrentItem(item)
             self.list.blockSignals(blocked)
+
+    def show_fix(self, problem: str | None) -> None:
+        """Say ``problem``, what the Analysis page found wrong with the region picked, beside its fix; None: nothing."""
+        self.fix_label.setText(problem or "")
+        self.fix_row.setVisible(problem is not None)
 
     def show_regions(self, color_number: int | None, regions: list[tuple[int, float]]) -> None:
         """List color ``color_number``'s regions, as (id, mm²), largest first; None: none."""
