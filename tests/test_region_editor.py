@@ -638,9 +638,17 @@ def test_a_split_line_shows_the_parts_it_would_make_as_it_is_drawn(window):
     view = window.preview
     window.commands["split_region"].setChecked(True)
 
+    def shown_soon():
+        """Wait for the preview's timer to fire, however slow the machine: a fixed wait failed on a CI runner."""
+        for _ in range(500):
+            if not window._split_timer.isActive():
+                return
+            QTest.qWait(10)
+        raise AssertionError("the split preview's timer never fired")
+
     def drawn(points):
         view.line_moved.emit(points)
-        QTest.qWait(main_window.SPLIT_PREVIEW_MS + 40)
+        shown_soon()
 
     drawn([point_of((x, max(top - 3, 0)), size), point_of((x, (top + bottom) // 2), size)])
     assert not window.split_preview_shown() and not view.line_refused()  # not across the region yet: nothing
@@ -661,7 +669,7 @@ def test_a_split_line_shows_the_parts_it_would_make_as_it_is_drawn(window):
     for step in range(1, 11):
         at = (start[0], start[1] + (end[1] - start[1]) * step / 10)
         QTest.mouseMove(view.viewport(), _on_canvas(window, at))
-    QTest.qWait(main_window.SPLIT_PREVIEW_MS + 40)
+    shown_soon()
     assert window.split_preview_shown()
     QTest.keyClick(view.viewport(), Qt.Key_Escape)
     assert not window.split_preview_shown() and not view.line_refused()
