@@ -146,6 +146,18 @@ def test_the_coverage_fills_in_and_names_each_color(inspector):
     assert inspector.detail_recipe.text() == "Mixed: 2 Titanium white + 1 Cadmium red"
 
 
+def test_each_color_s_paint_shows_once_given(inspector):
+    inspector.set_coverage(_coverage(), 2.0)
+    inspector.select(1)
+    assert "ml" not in inspector.detail_coverage.text()
+    inspector.set_paint([0.4, 2.01, 12.2, 1.0][: inspector.color_count()] + [1.0] * max(0, inspector.color_count() - 4))
+    assert inspector.detail_coverage.text() == "40.0% of the page · 100 mm² · 37 regions · about 2.5 ml of paint"
+    assert inspector.list.item(1).data(Qt.AccessibleTextRole).endswith(", about 2.5 ml of paint")
+    assert "about 2.5 ml of paint" in inspector.list.item(1).toolTip()
+    inspector.set_paint(None)  # colored on a screen
+    assert "ml" not in inspector.detail_coverage.text()
+
+
 def test_sorting_keeps_the_numbers_and_the_color_picked(inspector):
     inspector.set_coverage(_coverage(), 2.0)
     inspector.select(3)

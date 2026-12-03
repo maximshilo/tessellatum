@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.41] - 2026-12-03
+
+### Added
+- Page facts on the Analysis page: how hard the page is to paint, from 1 to 10 with what makes it so, roughly how
+  long it takes and how much paint in all; with colors mixed from your paints, how much of each paint to have. The
+  palette inspector gives each color's paint. They are worked out once a page in the background, and follow a page
+  facts setting at once. Coloring on a screen, the facts are the difficulty alone.
+
 ## [2.0.40] - 2026-12-03
 
 ### Added

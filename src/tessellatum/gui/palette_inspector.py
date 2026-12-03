@@ -1,15 +1,16 @@
 """The palette inspector, on the right: the page's colors, as its legend numbers them, to look at and pick.
 
 - Each color: its number, swatch and name; its hex and RGB; its recipe, if it is mixed from the paints; how much of
-  the page it paints (a share of the page and square millimeters on paper) and in how many regions. The coverage is
-  measured off the GUI thread once the page is made (see ``core.measures``), and fills in when it is ready.
+  the page it paints (a share of the page and square millimeters on paper) and in how many regions, and on paper the
+  paint it takes (see ``core.page_facts``). The coverage is measured off the GUI thread once the page is made (see
+  ``core.measures``), and fills in when it is ready.
 - A **list** or a **grid**, sorted by number, coverage, lightness, hue or name. Sorting changes only the order shown:
   never a number, a region's color or the export's numbering.
 - **Find** by number ("12") or by a word of the name.
 - **Copy** a color's hex, RGB or name: its context menu, the buttons under the list, or Ctrl+C (the hex).
 - Picking a color highlights its regions on the canvas (in the annotation layer, never in an export); **Isolate** dims
   the rest. The selection is outlined, not told by color alone, and each color's accessible name says all of it:
-  "Color 12, dusty rose, #C0737A, 4.2% of the page, 37 regions".
+  "Color 12, dusty rose, #C0737A, 4.2% of the page, 37 regions, about 2.5 ml of paint".
 """
 
 from __future__ import annotations
@@ -39,9 +40,10 @@ from PySide6.QtWidgets import (
 )
 
 from tessellatum.core.color import bgr_to_lab
+from tessellatum.core import page_facts
 from tessellatum.core.measures import ColorCoverage
 from tessellatum.gui.fields import ChoiceCombo
-from tessellatum.gui.i18n import number, translate
+from tessellatum.gui.i18n import number, term, translate
 
 NUMBER, COVERAGE, LIGHTNESS, HUE, NAME = (  # the sorts, shown translated by the combo box (``ChoiceCombo``)
     QT_TRANSLATE_NOOP("palette_inspector", "Number"), QT_TRANSLATE_NOOP("palette_inspector", "Coverage"),
@@ -127,7 +129,15 @@ def matches(color: PaletteColor, text: str) -> bool:
     return any(word.startswith(text) for word in color.name.casefold().split()) or text in color.name.casefold()
 
 
-def describe(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm: float | None) -> str:
+def paint_text(color: PaletteColor, paint_ml) -> str:
+    """The paint ``color`` takes, in words ("about 2.5 ml of paint"), from ``paint_ml`` (each legend color's, in
+    milliliters); empty with none (on a screen, or until the page is measured)."""
+    if paint_ml is None or color.index >= len(paint_ml):
+        return ""
+    return translate("palette_inspector", "{0} of paint").format(page_facts.ml_text(paint_ml[color.index], term))
+
+
+def describe(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm: float | None, paint_ml=None) -> str:
     """The color in words, for its accessible name and tooltip."""
     parts = [translate("palette_inspector", "Color {0}").format(color.number)]
     if color.name:
@@ -137,10 +147,12 @@ def describe(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm: flo
         parts.append(translate("palette_inspector", "{0:.1f}% of the page").format(coverage.share(color.index) * 100))
         regions = int(coverage.regions[color.index])
         parts.append(f"{regions} region" + ("" if regions == 1 else "s"))
+    if paint := paint_text(color, paint_ml):
+        parts.append(paint)
     return ", ".join(parts)
 
 
-def coverage_text(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm: float | None) -> str:
+def coverage_text(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm: float | None, paint_ml=None) -> str:
     if coverage is None or color.index >= len(coverage.pixels):
         return translate("palette_inspector", "Coverage: measuring…")
     regions = int(coverage.regions[color.index])
@@ -149,7 +161,8 @@ def coverage_text(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm
         text += translate("palette_inspector", " · {0:,.0f} mm²").format(coverage.area_mm2(color.index, px_per_mm))
     count = (translate("palette_inspector", "1 region") if regions == 1
              else translate("palette_inspector", "{regions:,} regions").format(regions=regions))
-    return f"{text} · {count}"
+    paint = paint_text(color, paint_ml)
+    return f"{text} · {count}" + (f" · {paint}" if paint else "")
 
 
 def swatch(color: QColor, size: int, outline: QColor | None = None) -> QIcon:
@@ -206,6 +219,7 @@ class PaletteInspector(QWidget):
         self._colors: list[PaletteColor] = []
         self._coverage: ColorCoverage | None = None
         self._px_per_mm: float | None = None
+        self._paint_ml: tuple[float, ...] | None = None  # each color's paint, on paper (see ``set_paint``)
         self._regions = 0
         self.title = QLabel(translate("palette_inspector", "Palette"))
         self.title.setObjectName("panelTitle")
@@ -333,6 +347,7 @@ class PaletteInspector(QWidget):
         ``set_coverage``; nothing is picked."""
         self._colors = palette_colors(page) if page is not None else []
         self._coverage = None
+        self._paint_ml = None
         self._regions = page.num_regions if page is not None else 0
         blocked = self.isolate_check.blockSignals(True)
         self.isolate_check.setChecked(False)
@@ -359,6 +374,17 @@ class PaletteInspector(QWidget):
 
     def coverage(self) -> ColorCoverage | None:
         return self._coverage
+
+    def set_paint(self, paint_ml) -> None:
+        """The paint each color takes, in milliliters (``core.page_facts``), in legend order; None: none shown (on a
+        screen, or until the page is measured)."""
+        paint_ml = None if paint_ml is None else tuple(paint_ml)
+        if paint_ml != self._paint_ml:
+            self._paint_ml = paint_ml
+            self._fill()
+
+    def paint(self) -> tuple[float, ...] | None:
+        return self._paint_ml
 
     def color_count(self) -> int:
         return self.list.count()
@@ -491,12 +517,12 @@ class PaletteInspector(QWidget):
             text = str(color.number) if grid else f"{color.number}   {color.name}".rstrip() + share
             item = QListWidgetItem(swatch(QColor(*color.rgb), size, outline), text)
             item.setData(INDEX_ROLE, color.index)
-            words = describe(color, self._coverage, self._px_per_mm)
+            words = describe(color, self._coverage, self._px_per_mm, self._paint_ml)
             tip = f"{color.number} {color.name}: {color.hex}, RGB {color.rgb_text}".replace(" :", ":")
             if color.recipe:
                 tip += translate("palette_inspector", "\nMixed: ") + " + ".join(color.recipe)
             if self._coverage is not None:
-                tip += "\n" + coverage_text(color, self._coverage, self._px_per_mm)
+                tip += "\n" + coverage_text(color, self._coverage, self._px_per_mm, self._paint_ml)
             item.setToolTip(tip)
             item.setData(Qt.AccessibleTextRole, words)
             if grid:
@@ -537,6 +563,6 @@ class PaletteInspector(QWidget):
             translate("palette_inspector", "Mixed: ") + " + ".join(color.recipe) if color.recipe else ""
         )
         self.detail_recipe.setVisible(bool(color.recipe))
-        self.detail_coverage.setText(coverage_text(color, self._coverage, self._px_per_mm))
-        self.detail.setAccessibleName(describe(color, self._coverage, self._px_per_mm))
+        self.detail_coverage.setText(coverage_text(color, self._coverage, self._px_per_mm, self._paint_ml))
+        self.detail.setAccessibleName(describe(color, self._coverage, self._px_per_mm, self._paint_ml))
         self.detail.show()

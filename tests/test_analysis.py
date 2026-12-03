@@ -17,7 +17,7 @@ pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
 from PySide6.QtGui import QImage  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFormLayout  # noqa: E402
 
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB  # noqa: E402
 from tessellatum.core import difficulty, measures, pipeline, print_size  # noqa: E402
@@ -189,6 +189,54 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
     _settle(window)
     assert calls == [1, 1] and window.analysis.measures() is None
     assert not window.jobs.is_running(ANALYSIS_JOB)
+
+
+# -- The page facts ----------------------------------------------------------------------------------------------------
+def test_the_page_facts_show_once_the_page_is_measured(window):
+    facts = window.page_facts()
+    assert facts is not None and window.analysis.facts() == facts
+    assert 1 <= facts.difficulty.score <= 10 and 0 < facts.hours[0] < facts.hours[1] and facts.total_ml > 0
+    assert window.analysis.facts_layout.rowCount() == len(analysis.fact_rows(facts)) == 3
+    assert window.analysis.facts_note.isHidden()
+    assert window.inspector.paint() == facts.color_ml
+    names = [window.analysis.facts_layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text()
+             for row in range(3)]
+    assert names == ["Difficulty", "Painting time", "Paint"]
+
+
+def test_a_page_facts_setting_changes_them_at_once_and_not_the_page(window):
+    page, made = window.current_page, window.controls.snapshot()
+    before = window.page_facts()
+    assert window.controls.controls["coats"].type_text("3")
+    _app.processEvents()
+    after = window.page_facts()
+    assert after.total_ml == pytest.approx(before.total_ml * 1.5)
+    assert window.analysis.facts() == after and window.inspector.paint() == after.color_ml
+    assert after.difficulty == before.difficulty and after.hours == before.hours
+    assert window.controls.snapshot().changed_entries(made) == ()  # the page stands: nothing to make again
+    _settle(window)
+    assert window.current_page is page
+
+
+def test_on_a_screen_the_facts_are_the_difficulty_alone(window):
+    window.controls.medium_combo.setCurrentText(difficulty.SCREEN_MEDIUM)
+    _app.processEvents()
+    assert window.analysis.facts_layout.rowCount() == 1
+    assert not window.analysis.facts_note.isHidden()
+    assert window.inspector.paint() is None
+
+
+def test_fact_rows_list_each_paint_with_mixed_colors():
+    from tessellatum.core import page_facts
+
+    found = page_facts.difficulty(3, np.full(50, 20.0), 5)
+    facts = page_facts.PageFacts(found, (2.0, 4.0), (1.0, 2.0, 8.0), (("Titanium white", 7.0), ("Ivory black", 4.0)))
+    rows = analysis.fact_rows(facts)
+    assert [row[0] for row in rows] == ["Difficulty", "Painting time", "Paint", "Paints to have"]
+    assert rows[1][1] == "about 2–4 hours (an estimate)"
+    assert rows[2][1] == "about 11 ml in all"
+    assert rows[3][1].splitlines() == ["Titanium white: about 7 ml", "Ivory black: about 4 ml"]
+    assert all(row[2] for row in rows)  # each says what it comes from
 
 
 def test_an_issue_picks_its_region_and_the_overlays_are_off_until_asked(window):

@@ -36,7 +36,7 @@ TS_DIR = ROOT / "translations"
 QM_DIR = SRC / "resources" / "translations"
 SETTINGS_CONTEXT = "settings"
 # The core's modules that phrase sentences for the interface with a ``tr`` passed in (the core has no Qt).
-CORE_PHRASES = ("core/difficulty.py",)
+CORE_PHRASES = ("core/difficulty.py", "core/page_facts.py")
 # The core's modules whose words (constants, and the registry's entries) the interface shows through ``term``.
 CORE_WORDS = ("tessellatum.core.settings", "tessellatum.core.difficulty", "tessellatum.core.painting",
               "tessellatum.core.pipeline", "tessellatum.core.swatches", "tessellatum.app.jobs")
