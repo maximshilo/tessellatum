@@ -28,7 +28,9 @@ paintings, two digital cartoons, two scanned drawings and a synthetic scene) at 
   against annotations in `tests/sample_images/manifest.json` (faces and their features, text, flat colors, gradients,
   the subject);
 - `compare` reports targets missed and **regressions**: a category's mean that got worse by more than three standard
-  errors of the case-to-case noise.
+  errors of the case-to-case noise;
+- the app's own difficulty score (see [Page facts](How-It-Works#page-facts)) is reported for every case, to inform:
+  how hard the page is to paint, from 1 to 10.
 
 ## Results
 

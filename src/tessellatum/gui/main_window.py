@@ -52,7 +52,7 @@ from tessellatum.app.jobs import (
 from tessellatum.app.recovery import RecoveryStore, Snapshot
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, measures, mixing, pipeline, swatches
+from tessellatum.core import difficulty, export, measures, mixing, page_facts, pipeline, swatches
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, render_legend
 from tessellatum.core.painting import Version
@@ -405,6 +405,7 @@ class MainWindow(QMainWindow):
         self._missed_edits = 0  # how many edits the page shown couldn't make, to tell of more
         self._region: int | None = None  # the region picked on the canvas, by its id in the page's region map
         self._stats: tuple[object, measures.RegionStats] | None = None  # (page, its regions' areas and boxes)
+        self._facts_basis: tuple[object, page_facts.PageBasis] | None = None  # (page, what its facts come from)
         self._picking_color = False
         self.activity_bar = ActivityBar()
         self.splitter = QSplitter()
@@ -712,6 +713,7 @@ class MainWindow(QMainWindow):
         self.regions_island.color_menu.aboutToShow.connect(self._fill_paint_menu)
         commands["show_edits"].toggled.connect(lambda _on: self._show_edit_marks())
         self.controls.settings_changed.connect(lambda _settings: self._show_edit_marks())
+        self.controls.settings_changed.connect(lambda _settings: self._show_facts())
         self.regions_button.clicked.connect(lambda on: self.region_tools_on() if on else self.region_tools_off())
         for command_id in REGION_TOOL_COMMANDS:
             commands[command_id].toggled.connect(lambda on, c=command_id: self._on_region_tool(c, on))
@@ -2092,9 +2094,11 @@ class MainWindow(QMainWindow):
                 self._show_region_fix()
         elif job.kind == INSPECTION:
             if job.context is self.current_page:
-                coverage, stats = result
+                coverage, stats, basis = result
                 self._stats = (job.context, stats)
+                self._facts_basis = (job.context, basis) if basis is not None else None
                 self.inspector.set_coverage(coverage, self._page_px_per_mm())
+                self._show_facts()
 
     def _explain(self, job: Job) -> str:
         """``job``'s failure in words that say what to try (see ``app.errors``)."""
@@ -2413,8 +2417,9 @@ class MainWindow(QMainWindow):
         """List the page shown's colors in the inspector, and measure how much of it each paints, in the background."""
         page = self.current_page
         kept = self._kept_region(page)
-        self._region, self._stats = None, None
+        self._region, self._stats, self._facts_basis = None, None, None
         self.inspector.show_page(page)
+        self._show_facts()
         self.region_inspector.show_regions(None, [])
         self.region_inspector.show_region(None)
         self._show_color_highlight()
@@ -2433,10 +2438,13 @@ class MainWindow(QMainWindow):
             self.jobs.drop(INSPECTION)
             return
         model = page.model
+        px_per_mm = self._page_px_per_mm()
 
         def inspect(_progress, _should_cancel):
             coverage = measures.color_coverage(model.region_id_map, model.region_color, len(page.palette_rgb))
-            return coverage, measures.region_stats(model.region_id_map)
+            basis = None if px_per_mm is None else page_facts.page_basis(
+                model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm)
+            return coverage, measures.region_stats(model.region_id_map), basis
 
         self.jobs.start(INSPECTION, inspect, context=page, label=translate("main_window", "Measuring the page for "
                                                                                           "the inspectors"))
@@ -3305,6 +3313,25 @@ class MainWindow(QMainWindow):
             return None
         height, width = page.model.region_id_map.shape
         return print_scale((width, height), page.drawing.style.paper_format).px_per_mm
+
+    # -- The page facts ---------------------------------------------------------------------------------------
+    def page_facts(self) -> page_facts.PageFacts | None:
+        """The page shown's facts (``core.page_facts``) with the document's page facts settings, once it is measured;
+        None until then, and with no page."""
+        page = self.current_page
+        if self._facts_basis is None or self._facts_basis[0] is not page or page is None:
+            return None
+        chosen = self.controls.snapshot()
+        return page_facts.facts_of(self._facts_basis[1], page.mixes, page.color_names, chosen.facts_settings())
+
+    def _show_facts(self) -> None:
+        """The page facts on the Analysis page, and each color's paint in the palette inspector: on paper only, as
+        colored on a screen there is no paint, nor a brush to time. Worked out again at once from what the page was
+        measured as (``_facts_basis``) when a setting changes."""
+        facts = self.page_facts()
+        paint = self.controls.snapshot().medium != difficulty.SCREEN_MEDIUM
+        self.analysis.show_facts(facts, paint)
+        self.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
 
     # -- The analysis -----------------------------------------------------------------------------------------
     def analysis_shown(self) -> bool:

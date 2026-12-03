@@ -219,4 +219,28 @@ three cues, two of which must agree. The ground is found around every pixel with
 for light letters), so a gradient, a band or a glow behind the letters prints nothing; the letters' outline is traced
 on a grid four times finer than the page, so the PDF prints it as smooth vector art.
 
+## Page facts
+
+Once a page is made, it is measured once more, off the interface's thread, for what a painter asks first
+(`core/page_facts.py`): how hard it is, how long it takes, and how much paint. Nothing here changes the page.
+
+- **Difficulty**, 1 to 10. Kit makers grade by colors (about 24 for beginners, 36 intermediate, 48 and more advanced)
+  and by how small the areas to paint are. The score has three parts, each from 0 to 1 between two anchors: the
+  colors (8 to 48), the median region on paper (100 mm² to 2 mm², on a log scale, so each halving counts alike) and
+  the share of regions numbered on a leader line (10% to 70%). They are weighed 0.30, 0.45 and 0.25, and the sum is
+  spread over 1 to 10; the two parts adding most are named. The region count is left out, as it grows with the sheet.
+  On the benchmark's 22 pictures on A4 the presets' medians are 4, 4.5, 5, 6 and 7, and each picture's score rises
+  from Beginner to Realistic but for the synthetic scene, whose page is the same at every level.
+- **Painting time**: 45 to 90 seconds a region, a quick painter to a slow one, and 5 minutes for every 100 cm² of
+  paint. Kit makers state 20 to 40 hours for a standard 40 × 50 cm kit, 40 to 80 for a detailed one and 10 to 20 for a
+  30 × 40 cm one. Made for those canvases at Medium, Realistic and Medium, the benchmark's median page takes those hours
+  at 50-103, 43-88 and 32-66 seconds a region: 45-90 is near their median. The claims are sellers', not timings; small
+  kits are coarser than the app's pages, so on A4 it errs long.
+- **Paint**: a color's area on paper, in 2 coats, at 100 cm² a milliliter (Liquitex states about 400 square feet a
+  gallon for its soft body acrylic, 98 cm²/ml; Golden 250 to 400), with 20% to spare (the usual advice is 10-20%); a
+  color mixed from the painter's paints is split among them by its recipe's parts. No kit maker publishes its pots'
+  size to check against.
+
+Each of those numbers is a setting (Document > Advanced > Page facts), and the facts follow it at once.
+
 For the methods behind each step, see [Techniques](Techniques); for the code, [Architecture](Architecture).
