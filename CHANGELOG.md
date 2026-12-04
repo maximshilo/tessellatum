@@ -4,6 +4,20 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.45] - 2026-12-04
+
+### Added
+- The picture's framing, under the page (no control for it yet): a picture mirrored, turned by quarter turns,
+  straightened by up to 45 degrees and cropped before its page is made, kept with the settings and never changing the
+  picture itself. Mirroring, turning and cropping move the pixels as they are, so a framed picture's page is the page
+  of the picture cut in another app; straightening keeps the picture's shape with no blank corner. The detail strokes
+  and region edits stay where they were painted on the picture whatever its framing, and an edit the frame leaves out is
+  kept, and not made, until it is framed wider.
+- The framing a camera's EXIF orientation tag asks for, worked out for every tag (not yet applied as a picture opens).
+
+### Changed
+- Projects are format 5, keeping the framing; older projects open as before, framed as they were stored.
+
 ## [2.0.44] - 2026-12-04
 
 ### Changed
