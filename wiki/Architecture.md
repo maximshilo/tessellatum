@@ -5,6 +5,7 @@
 ```mermaid
 flowchart TB
     GUI["Presentation: MainWindow · workspace · actions · ControlsPanel · PreviewWidget · theme (PySide6)"]
+    API["Python API: tessellatum.api (Qt-free) · app/exporting (the one export path)"]
     APP["Application: Document · DocumentSettings · JobManager (QtCore, no widgets)"]
     W["Concurrency: job threads (QThread) · warm-up thread · thread pool"]
     O["Orchestration: pipeline.py · settings.py · difficulty.py · print_size.py"]
@@ -13,6 +14,8 @@ flowchart TB
     DR["Drawing and output: boundaries · labels · render · legend · painting · redraw · ink_outline · export"]
     K["Compute kernels: kernels.py (Numba) · parallel.py"]
     GUI --> APP
+    GUI --> API
+    API --> O
     APP --> W --> O
     APP --> O
     O --> AN & RG & DR
@@ -24,11 +27,20 @@ settings objects, which is what lets the tests and the benchmark harness call it
 thread. The application layer (`src/tessellatum/app/`) holds what the user edits, apart from any widget, so it is
 tested without a window.
 
+The Python API (`src/tessellatum/api.py`) is the public, Qt-free way in: open a picture or a project, make settings as
+the panel makes them, make the page as the Export makes it, write PDF, PNG, palette and project files. It and the
+window's Export write through the same module, `app/exporting.py` (the legend's recipes and facts, the palette's
+names, the export's warnings as data, every file written to a temporary name and renamed into place), so a file the
+API writes is byte for byte the one the window exports; a test checks it. It imports only `core/` and the Qt-free
+`app/` modules; a test imports it with PySide6 blocked and writes a PDF and a palette. Only a PNG needs Qt: QtPdf
+draws it, off screen when no application runs, and the same pixels either way (tested).
+
 ## Repository
 
 ```
 src/tessellatum/
   main.py          entry point
+  api.py           the public Python API (Qt-free)
   core/            the pipeline: 31 modules
   app/             the document and its settings snapshot (QtCore only)
   gui/             the Qt interface: 22 modules, and theme/ (tokens, style, icons, motion)
@@ -60,6 +72,8 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `core/boundaries.py`, `labels.py`, `render.py` | One line per boundary; number placement; page rendering |
 | `core/painting.py`, `legend.py`, `color_names.py`, `redraw.py`, `export.py`, `swatches.py` | Painted versions; legend and its color names; print-size redraw; PNG and PDF; palette files |
 | `core/kernels.py`, `parallel.py` | Numba-compiled pixel loops; the shared thread pool |
+| `api.py` | The public Python API (provisional through 2.x, `__all__`): `open_picture`, `open_project`, `settings` (base < preset < paper < values, a preset-owned value making the difficulty Custom), `read_settings`/`settings_text` (settings files), `framed`, `make_page` (at the export size, as vectors), `Page` (regions, colors, paper, printed size, difficulty, hard parts, hours, warnings), `save_pdf`, `save_png`, `save_palette`, `save_project`; errors under `TessellatumError`, each with a code |
+| `app/exporting.py` | The one export path: the legend's recipes and printed facts, palette names, export warnings as data, atomic PDF, PNG and palette writes; the window's Export and the API both call it |
 | `app/snapshot.py`, `app/document.py` | `DocumentSettings`, every setting as one immutable value; `Document`, the picture, its settings and the page made of them |
 | `app/presets.py` | `PresetStore`: presets of one's own, the difficulty's settings by name, in a versioned JSON file in the preferences folder; a file that can't be read is left out with a warning and kept aside |
 | `app/history.py` | `History`: undo and redo on a `QUndoStack`, each change keeping the settings (or the picture) before and after it whole; the edits made in one go and a slider's drag are one step; the clean state for saving |

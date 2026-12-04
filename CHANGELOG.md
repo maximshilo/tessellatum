@@ -4,6 +4,19 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.47] - 2026-12-04
+
+### Added
+- **API:** a Python API, `tessellatum.api` (provisional through 2.x): open a picture or a project, make settings as the
+  panel makes them (a preset, a paper by name or size, any setting by name), make the page as the Export makes it,
+  and write it as a PDF, PNG, palette or project, with the page's regions, colors, difficulty, painting time and the
+  Export dialog's warnings. It needs no Qt but to draw a PNG. Settings files (`settings_text`, `read_settings`) keep
+  every setting but what belongs to one picture.
+
+### Changed
+- The window's Export writes through the same code as the API, so both write the same files, byte for byte. Every
+  exported file is written to a temporary name beside it and renamed into place: a failed export leaves no half file.
+
 ## [2.0.46] - 2026-12-04
 
 ### Added
