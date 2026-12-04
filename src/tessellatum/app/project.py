@@ -45,6 +45,7 @@ import numpy as np
 from PIL import Image
 
 from tessellatum import __version__
+from tessellatum.app.errors import TessellatumError
 from tessellatum.app.snapshot import (
     DPI,
     FORMATS,
@@ -96,8 +97,10 @@ MAX_EDIT_POINTS = 1_000_000
 _SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts")
 
 
-class ProjectError(Exception):
+class ProjectError(TessellatumError):
     """A project that can't be read (or written), with what is wrong in words."""
+
+    code = "bad-project"
 
 
 @dataclass(frozen=True)

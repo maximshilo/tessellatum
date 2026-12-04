@@ -44,6 +44,8 @@ from tessellatum import __version__
 from tessellatum.app import errors
 from tessellatum.app import project as projects
 from tessellatum.app.document import Document
+from tessellatum.app.exporting import legend_facts, mix_recipes, printed_facts
+from tessellatum.app import exporting
 from tessellatum.app.history import SETTINGS, History
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
 from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
@@ -164,12 +166,6 @@ LIMIT_HATCH_ALPHA = 140  # the numbers under it still read
 log = logging.getLogger(__name__)
 
 
-def mix_recipes(palette_rgb, paints) -> list[list[str]]:
-    """How to mix each of the colors ``palette_rgb`` from ``paints`` ((name, RGB) each), as the legend writes it: up to
-    a second with many paints, so run off the GUI thread."""
-    found = mixing.recipes(palette_rgb, [rgb for _name, rgb in paints])
-    return [mixing.recipe_lines(recipe, paints) for recipe in found]
-
 def highlight_image(mask: np.ndarray, accent: tuple[int, int, int], isolate: bool, tint: int | None = None,
                     edge: int = 1) -> QImage:
     """An image over the page (ARGB, its size) that highlights the pixels of ``mask``: tinted in ``accent`` (at
@@ -280,13 +276,6 @@ SPLIT_PREVIEW_MS = 60  # the most often the parts a split line being drawn would
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
                                               "above the page, to bring them back.")
 STALE_NAMED = 3  # how many changed settings the out-of-date status names
-
-
-def legend_facts(facts: page_facts.PageFacts, page: GeneratedPage, paint: bool) -> LegendFacts:
-    """``facts`` as ``page``'s legend prints them: the paragraph, and on ``paint`` (on paper) each color's paint."""
-    names = list(page.color_names or ())
-    ml = page_facts.swatch_ml_texts(facts, page.mixes, names) if paint else None
-    return LegendFacts(page_facts.legend_text(facts, names, paint), ml)
 
 
 class MainWindow(QMainWindow):
@@ -4044,19 +4033,9 @@ class MainWindow(QMainWindow):
 
         # The page facts, if the legend prints them: worked out for the page written, as the file is.
         chosen = self.controls.snapshot()
-        facts_settings, paint = chosen.facts_settings(), chosen.medium != difficulty.SCREEN_MEDIUM
 
         def legend_page_facts():
-            model = page.model
-            if not facts_settings.on_legend or model is None:
-                return None
-            height, width = model.region_id_map.shape
-            px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
-            facts = page_facts.page_facts(
-                model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm, page.mixes,
-                page.color_names, facts_settings, screen=not paint,
-            )
-            return legend_facts(facts, page, paint)
+            return printed_facts(page, chosen.facts_settings(), chosen.medium)
 
         # A palette written as several files: the save dialog asked about the name chosen, not about the others. Asked
         # here, of the page written: made again with the settings now, it can have more colors than the one shown.
@@ -4069,11 +4048,10 @@ class MainWindow(QMainWindow):
         # Written in the background, and not stopped once started: at 600 dpi on A2 the PNG takes seconds.
         self.controls.set_busy(True, cancellable=False)
         if fmt == PALETTE:
-            names = _palette_names(page)
             self._say(translate("main_window", "Writing the palette…"), BUSY)
             self.jobs.start(
                 SAVE,
-                lambda _p, _c: swatches.save_palette(path, page.palette_rgb, names=names),
+                lambda _p, _c: exporting.write_palette(page, path),
                 cancellable=False,
                 context=self._on_palette_saved,
                 label=translate("main_window", "Palette {0}").format(path.name),
@@ -4083,12 +4061,7 @@ class MainWindow(QMainWindow):
             self._say(translate("main_window", "Writing the PDF…"), BUSY)
 
             def save_pdf(_progress, _should_cancel):
-                export.save_pdf(
-                    page.drawing, page.palette_rgb, path, version=version, painting=page.painting,
-                    names=page.color_names or None, recipes=legend_recipes(), mixes=page.mixes or None,
-                    facts=legend_page_facts(),
-                )
-                return page.page.size
+                return exporting.write_pdf(page, path, version, recipes=legend_recipes(), facts=legend_page_facts())
 
             self.jobs.start(
                 SAVE, save_pdf, cancellable=False, label=translate("main_window", "PDF {0}").format(path.name),
@@ -4099,14 +4072,12 @@ class MainWindow(QMainWindow):
         # The vector page drawn in pixels, as the PDF prints it (see ``export.rasterize``), at the resolution asked
         # for.
         unit, value = resolution
-        printed_long_mm = max(print_scale(page.page.size, page.drawing.style.paper_format).printed_size_mm)
-        dpi = value if unit == DPI else value * MM_PER_INCH / printed_long_mm
+        dpi = value if unit == DPI else exporting.dpi_for_pixels(page, value)
         self._say(translate("main_window", "Drawing the PNG at {dpi:.0f} dpi…").format(dpi=dpi), BUSY)
         self.jobs.start(
             SAVE,
-            lambda _p, _c: export.export_png(
-                page.drawing, page.palette_rgb, path, dpi, version, page.painting, names=page.color_names or None,
-                recipes=legend_recipes(), mixes=page.mixes or None, facts=legend_page_facts(),
+            lambda _p, _c: exporting.write_png(
+                page, path, dpi, version, recipes=legend_recipes(), facts=legend_page_facts(),
             ),
             cancellable=False, label=translate("main_window", "PNG {0} at {dpi:.0f} dpi").format(path.name, dpi=dpi),
             context=lambda size: self._on_export_saved(page, path, size),
@@ -4349,15 +4320,3 @@ def _bgr_to_pixmap(image_bgr: np.ndarray) -> QPixmap:
     h, w, _ = rgb.shape
     qimage = QImage(rgb.tobytes(), w, h, w * 3, QImage.Format_RGB888)
     return QPixmap.fromImage(qimage)
-
-
-def _palette_names(page: GeneratedPage) -> list[str] | None:
-    """The names a palette file gives ``page``'s colors: the legend's, a mixed color's with its recipe after it,
-    "gray (1 Ivory black + 1 Titanium white)"."""
-    if not page.color_names:
-        return None
-    if not page.mixes:
-        return list(page.color_names)
-    return [
-        name if lines is None else f"{name} ({' + '.join(lines)})" for name, lines in zip(page.color_names, page.mixes)
-    ]

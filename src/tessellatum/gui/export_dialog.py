@@ -29,12 +29,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from tessellatum.app import exporting
+from tessellatum.app.exporting import LOW_DPI, SMALL_NUMBER_PT, export_warnings  # noqa: F401 - the dialog's limits
 from tessellatum.core import swatches
 from tessellatum.gui.i18n import translate
 
 THUMBNAIL = 220  # px, the thumbnail's box
-LOW_DPI = 150  # under this, a PNG's lines and numbers print soft
-SMALL_NUMBER_PT = 3.0  # under this, numbers are for a screen, zoomed in, rather than for paper
 
 
 @dataclass(frozen=True)
@@ -52,30 +52,32 @@ class ExportState:
 
 def warnings_for(fmt: str, dpi: float | None, palette_format: str, colors: int, smallest_pt: float,
                  on_screen: bool) -> tuple[str, ...]:
-    """The warnings an export of ``fmt`` gets: at ``dpi`` (a PNG's), as ``palette_format`` (a palette's), of a page of
-    ``colors`` colors whose numbers print down to ``smallest_pt``, colored on a screen or on paper."""
+    """The warnings an export of ``fmt`` gets (see ``exporting.export_warnings``), each a sentence in the interface's
+    language: at ``dpi`` (a PNG's), as ``palette_format`` (a palette's), of a page of ``colors`` colors whose numbers
+    print down to ``smallest_pt``, colored on a screen or on paper."""
     found = []
-    if fmt == "PNG" and dpi is not None and dpi < LOW_DPI:
-        found.append(translate("export_dialog", "Under {LOW_DPI} dpi, the lines and numbers print soft: {dpi:.0f} "
-                                                "dpi is for a screen.").format(LOW_DPI=LOW_DPI, dpi=dpi))
-    if fmt == "Palette" and palette_format == swatches.PROCREATE and colors > swatches.PROCREATE_MAX_SWATCHES:
-        files = -(-colors // swatches.PROCREATE_MAX_SWATCHES)
-        found.append(
-            translate(
-                "export_dialog",
-                "Procreate holds {0} colors a palette: the {colors} colors are written as "
-                "{files} files, each named for the colors it holds.",
-            ).format(swatches.PROCREATE_MAX_SWATCHES, colors=colors, files=files)
-        )
-    if fmt != "Palette" and not on_screen and smallest_pt < SMALL_NUMBER_PT:
-        found.append(
-            translate(
-                "export_dialog",
-                "Numbers as small as {smallest_pt:g} pt are hard to read on paper; "
-                "{SMALL_NUMBER_PT:g} pt or more reads well (Smallest number, on the "
-                "Document page).",
-            ).format(smallest_pt=smallest_pt, SMALL_NUMBER_PT=SMALL_NUMBER_PT)
-        )
+    for warning in export_warnings(fmt, dpi, palette_format, colors, smallest_pt, on_screen):
+        if warning.code == exporting.LOW:
+            found.append(translate("export_dialog", "Under {LOW_DPI} dpi, the lines and numbers print soft: {dpi:.0f} "
+                                                    "dpi is for a screen.").format(LOW_DPI=LOW_DPI, dpi=dpi))
+        elif warning.code == exporting.PROCREATE_SPLIT:
+            files = int(warning.values["files"])
+            found.append(
+                translate(
+                    "export_dialog",
+                    "Procreate holds {0} colors a palette: the {colors} colors are written as "
+                    "{files} files, each named for the colors it holds.",
+                ).format(swatches.PROCREATE_MAX_SWATCHES, colors=colors, files=files)
+            )
+        elif warning.code == exporting.SMALL_NUMBERS:
+            found.append(
+                translate(
+                    "export_dialog",
+                    "Numbers as small as {smallest_pt:g} pt are hard to read on paper; "
+                    "{SMALL_NUMBER_PT:g} pt or more reads well (Smallest number, on the "
+                    "Document page).",
+                ).format(smallest_pt=smallest_pt, SMALL_NUMBER_PT=SMALL_NUMBER_PT)
+            )
     return tuple(found)
 
 
