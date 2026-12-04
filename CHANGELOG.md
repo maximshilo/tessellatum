@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.48] - 2026-12-04
+
+### Added
+- The command line, `tessellatum-cli` (also `tessellatum settings ...` where the app can print): `settings` prints the
+  settings a preset, a settings file, a paper and `--set NAME=VALUE` make, as a settings file to edit and pass back,
+  and `settings --list` lists every setting (range, unit, default, whether the presets set it), choice, paper and
+  preset, yours included. `--help` and `--version` answer at once; a mistyped setting gets a "did you mean". Exit
+  codes: 0 done, 1 failed, 2 a wrong command line or settings file, 130 stopped.
+
+### Changed
+- `tessellatum` hands a command to the command line before loading Qt; anything else opens the window as before.
+
 ## [2.0.47] - 2026-12-04
 
 ### Added
