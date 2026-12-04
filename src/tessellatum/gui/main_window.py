@@ -584,9 +584,10 @@ class MainWindow(QMainWindow):
     # -- The document's picture and page ---------------------------------------
     @property
     def current_image_bgr(self) -> np.ndarray | None:
-        """The picture (BGR) the document holds, or None."""
+        """The picture (BGR) the document holds, framed as its settings say (see ``core.framing``), or None: what its
+        pages are made of."""
         source = self.document.source()
-        return None if source is None else source.image
+        return None if source is None else source.framed(self.document.settings().framing)
 
     @current_image_bgr.setter
     def current_image_bgr(self, image: np.ndarray | None) -> None:
@@ -1203,7 +1204,7 @@ class MainWindow(QMainWindow):
     def _source_shown(self) -> None:
         """Show the document's picture, just set, in the panel and the status bar."""
         source = self.document.source()
-        image, path = (None, None) if source is None else (source.image, source.path)
+        image, path = (None, None) if source is None else (self.current_image_bgr, source.path)  # framed
         self._drop_print_page()
         self.controls.set_export_enabled(False)
         self.version_bar.setEnabled(False)  # the preview left showing is the last picture's, until the next one

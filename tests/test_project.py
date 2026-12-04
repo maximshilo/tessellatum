@@ -24,6 +24,7 @@ from tessellatum.app.snapshot import MY_PAINTS, DocumentSettings, ExportOptions 
 from tessellatum.core import pipeline, settings  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
 from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit  # noqa: E402
+from tessellatum.core.framing import IDENTITY, Framing  # noqa: E402
 from tessellatum.core.strokes import MORE, SIMPLER, DetailStroke  # noqa: E402
 from tessellatum.gui import main_window  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
@@ -152,7 +153,7 @@ def test_the_region_edits_are_kept_in_their_order_and_a_version_3_project_has_no
     path = tmp_path / "edits.tessellatum"
     _save(path, DocumentSettings(edits=edits))
     assert projects.read_project(path).settings.edits == edits
-    assert projects.FORMAT_VERSION == 4
+    assert projects.FORMAT_VERSION >= 4
 
     def older(info):
         info["format_version"] = 3
@@ -528,3 +529,34 @@ def test_save_and_close_wait_for_a_picture(win):
     win.open(win.picture)
     for command in ("save", "save_as", "close"):
         assert win.window.commands[command].isEnabled()
+
+
+def test_the_framing_is_kept_and_a_version_4_project_has_none(tmp_path):
+    framing = Framing(size=(160, 120), mirrored=True, quarter_turns=1, angle=-3.5, crop=(0.1, 0.2, 0.9, 0.75))
+    path = tmp_path / "framed.tessellatum"
+    _save(path, DocumentSettings(framing=framing))
+    assert projects.read_project(path).settings.framing == framing
+    assert projects.FORMAT_VERSION == 5
+
+    # Saved before there were framings: its picture as stored, whatever a camera's tag says.
+    plain = tmp_path / "plain.tessellatum"
+    _save(plain)
+    assert "framing" not in json.loads(zipfile.ZipFile(plain).read(projects.MANIFEST))["settings"]
+    _manifest_change(plain, lambda info: info.update(format_version=4))
+    assert projects.read_project(plain).settings.framing == IDENTITY
+
+
+@pytest.mark.parametrize("framing, reason", [
+    ({"size": [160, 120], "quarter_turns": 4}, "turns"),
+    ({"size": [160, 120], "angle": 60}, "angle"),
+    ({"size": [160, 120], "crop": [0.5, 0, 0.4, 1]}, "framing is wrong"),
+    ({"quarter_turns": 1}, "framing is wrong"),  # no size
+    ({"size": [100, 100], "quarter_turns": 1}, "another size"),
+    ("turned", "isn't a framing"),
+])
+def test_a_framing_that_can_t_be_is_refused(tmp_path, framing, reason):
+    path = tmp_path / "bad.tessellatum"
+    _save(path)
+    _manifest_change(path, lambda info: info["settings"].update(framing=framing))
+    with pytest.raises(ProjectError, match=reason):
+        projects.read_project(path)

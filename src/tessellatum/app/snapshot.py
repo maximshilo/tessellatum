@@ -22,6 +22,7 @@ from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import AS_IS, Handling
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
 from tessellatum.core.edits import RegionEdit
+from tessellatum.core.framing import IDENTITY, Framing
 from tessellatum.core.strokes import DetailStroke
 from tessellatum.core.settings import (  # noqa: F401 - the registry's names for the choices' values, kept here too
     COLORS_FROM,
@@ -39,6 +40,8 @@ PNG, PDF, PALETTE = "PNG", "PDF", "Palette"
 STROKES, STROKES_LABEL = "strokes", "Detail strokes"
 # The region edits, likewise (see ``core.edits``).
 EDITS, EDITS_LABEL = "edits", "Region edits"
+# The picture's framing, likewise (see ``core.framing``).
+FRAMING, FRAMING_LABEL = "framing", "Framing"
 FORMATS = (PNG, PDF, PALETTE)
 DPI, PIXELS = "dpi", "px"
 DEFAULT_DPI = 600
@@ -93,6 +96,9 @@ class DocumentSettings:
     background: str = AS_IS
     strokes: tuple = ()  # the painter's detail strokes (``core.strokes.DetailStroke``), in the order painted
     edits: tuple = ()  # the painter's region edits (``core.edits.RegionEdit``), in the order made
+    # How the picture is framed before its page is made (``core.framing``). The strokes and edits stay in the
+    # picture's own frame, as painted; ``handling`` gives the pipeline them in the framed picture's.
+    framing: Framing = IDENTITY
     export: ExportOptions = ExportOptions()
 
     def __post_init__(self):
@@ -111,6 +117,8 @@ class DocumentSettings:
             raise ValueError("strokes: not a tuple of detail strokes")
         if not isinstance(self.edits, tuple) or not all(isinstance(e, RegionEdit) for e in self.edits):
             raise ValueError("edits: not a tuple of region edits")
+        if not isinstance(self.framing, Framing):
+            raise ValueError("framing: not a framing")
 
     def chosen(self) -> dict:
         """The choices, by their registry names: what the registry's enablement reads (``disabled_reason``)."""
@@ -165,8 +173,9 @@ class DocumentSettings:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
-            **switches, **self._owned(settings.HANDLING), background=self.background, strokes=self.strokes,
-            edits=self.edits, paints=paints, mix_paints=bool(paints) and self.mix,
+            **switches, **self._owned(settings.HANDLING), background=self.background,
+            strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
+            paints=paints, mix_paints=bool(paints) and self.mix,
         )
 
     def changed_entries(self, made: DocumentSettings) -> tuple[str, ...]:
@@ -191,6 +200,8 @@ class DocumentSettings:
             names.append(STROKES)
         if made.edits != self.edits:
             names.append(EDITS)
+        if made.framing != self.framing:
+            names.append(FRAMING)
         return tuple(names) or ("settings",)
 
     def changes_from(self, made: DocumentSettings) -> tuple[str, ...]:
@@ -199,7 +210,7 @@ class DocumentSettings:
         names = self.changed_entries(made)
         if names == ("settings",):
             return ("the settings",)
-        own = {STROKES: STROKES_LABEL, EDITS: EDITS_LABEL}
+        own = {STROKES: STROKES_LABEL, EDITS: EDITS_LABEL, FRAMING: FRAMING_LABEL}
         return tuple(own[name] if name in own else settings.entry(name).label for name in names)
 
     def change_text(self, before: DocumentSettings) -> str:
@@ -219,12 +230,14 @@ class DocumentSettings:
         names = values + choices + (["Export options"] if before.export != self.export else [])
         names += [STROKES_LABEL] if before.strokes != self.strokes else []
         names += [EDITS_LABEL] if before.edits != self.edits else []
+        names += [FRAMING_LABEL] if before.framing != self.framing else []
         if len(names) == 1:
             return names[0]
         return f"{len(names)} settings" if names else "Settings"
 
     def generation_key(self) -> tuple:
         """What the page made with these settings depends on: equal keys make the same page. The legend's detail and
-        the export options aren't in it, as changing them doesn't make the page again."""
+        the export options aren't in it, as changing them doesn't make the page again. The framing is, as it changes
+        the picture the page is made of."""
         style = dataclasses.replace(self.page_style(), legend_detail=DEFAULT_LEGEND_DETAIL)
-        return self.difficulty_params(), style, self.handling()
+        return self.difficulty_params(), style, self.handling(), self.framing
