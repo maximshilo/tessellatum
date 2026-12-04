@@ -1,7 +1,8 @@
 name: release
 
 # A pushed tag vX.Y.Z builds the standalone app for Windows and Linux, checks that each build makes and exports
-# a page (``Tessellatum --self-test``), and publishes them as one GitHub release, whose notes are every version's
+# a page (``Tessellatum --self-test``) and that its command line converts a picture (``tessellatum-cli convert``),
+# and publishes them as one GitHub release, whose notes are every version's
 # CHANGELOG.md section since the previous release. Pull requests that touch the packaging only build and check them.
 
 on:
@@ -13,6 +14,8 @@ on:
       - "pyproject.toml"
       - "src/tessellatum/main.py"
       - "src/tessellatum/selftest.py"
+      - "src/tessellatum/cli.py"
+      - "src/tessellatum/convert.py"
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
@@ -82,17 +85,20 @@ jobs:
       - name: Check the build
         run: |
           case "${{ runner.os }}" in
-            Windows) app=dist/Tessellatum; exe=dist/Tessellatum/Tessellatum.exe ;;
-            macOS) app=dist/Tessellatum.app; exe=dist/Tessellatum.app/Contents/MacOS/Tessellatum ;;
-            *) app=dist/Tessellatum; exe=dist/Tessellatum/Tessellatum ;;
+            Windows) app=dist/Tessellatum; exe=dist/Tessellatum/Tessellatum.exe; cli=dist/Tessellatum/tessellatum-cli.exe ;;
+            macOS) app=dist/Tessellatum.app; exe=dist/Tessellatum.app/Contents/MacOS/Tessellatum
+                   cli=dist/Tessellatum.app/Contents/MacOS/tessellatum-cli ;;
+            *) app=dist/Tessellatum; exe=dist/Tessellatum/Tessellatum; cli=dist/Tessellatum/tessellatum-cli ;;
           esac
           [ -f "$exe" ] || { echo "$exe is missing" >&2; exit 1; }
+          [ -f "$cli" ] || { echo "$cli is missing" >&2; exit 1; }
           models=$(find "$app" \( -name '*.onnx' -o -name lbpcascade_animeface.xml \) | wc -l)
           [ "$models" -ge 4 ] || { echo "the bundled models are missing from the build ($models found)" >&2; exit 1; }
           if [ "${{ runner.os }}" = macOS ]; then codesign --verify --deep --strict "$app"; fi
           du -sh "$app"
           echo "APP=$app" >> "$GITHUB_ENV"
           echo "EXE=$exe" >> "$GITHUB_ENV"
+          echo "CLI=$cli" >> "$GITHUB_ENV"
 
       - name: Make and export a page with the build
         env:
@@ -106,6 +112,21 @@ jobs:
             [ -s "self-test/$f" ] || { echo "self-test/$f is missing" >&2; exit 1; }
           done
           ls -l self-test
+
+      - name: Convert a picture with the build's command line
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          [ "$("$CLI" --version | tr -d '\r')" = "tessellatum-cli $VERSION" ] || { echo "tessellatum-cli --version is wrong" >&2; exit 1; }
+          "$CLI" convert tests/sample_images/scene.png -o self-test/cli -p Beginner -f pdf,png,palette --pixels 800 \
+            --json > self-test/cli-report.jsonl
+          cat self-test/cli-report.jsonl
+          written=$(grep -c '"status": "written"' self-test/cli-report.jsonl)
+          [ "$written" = 3 ] || { echo "tessellatum-cli convert wrote $written files, not 3" >&2; exit 1; }
+          for f in scene.pdf scene.png scene.gpl; do
+            [ -s "self-test/cli/$f" ] || { echo "self-test/cli/$f is missing" >&2; exit 1; }
+          done
+          if "$CLI" convert --no-such-option 2> /dev/null; then echo "a usage error exited 0" >&2; exit 1; fi
 
       - name: Pack
         run: |

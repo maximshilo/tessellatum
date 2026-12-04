@@ -147,3 +147,18 @@ def test_tessellatum_runs_a_command_without_a_window():
     assert json.loads(done.stdout.decode("utf-8"))["settings"]["values"]["num_colors"] == 12
     done = _process("-m", "tessellatum.main", "settings", "--set", "nope=1")
     assert done.returncode == cli.EXIT_USAGE and b"there is no setting 'nope'" in done.stderr
+
+
+def test_a_standalone_build_s_cli_executable_is_always_the_command_line(monkeypatch, tmp_path):
+    from tessellatum import main
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "tessellatum-cli.exe"))
+    monkeypatch.setattr(sys, "argv", ["tessellatum-cli"])
+    monkeypatch.setattr(main, "_window", lambda: pytest.fail("the window opened"))
+    with pytest.raises(SystemExit) as done:
+        main.main()
+    assert done.value.code == cli.EXIT_USAGE  # no command given: the usage, not the window
+    assert main.is_cli_build()
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Tessellatum.exe"))
+    assert not main.is_cli_build()

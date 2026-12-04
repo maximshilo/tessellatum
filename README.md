@@ -114,7 +114,8 @@ The stages, their parameters and the reasoning behind them are in the wiki:
 Download the app for your system from the [latest release](https://github.com/maximshilo/tessellatum/releases/latest),
 unpack it anywhere and run it. No installer, no Python needed.
 
-- **Windows:** `Tessellatum-<version>-windows-x64.zip`, then `Tessellatum\Tessellatum.exe`.
+- **Windows:** `Tessellatum-<version>-windows-x64.zip`, then `Tessellatum\Tessellatum.exe` (the command line is
+  `tessellatum-cli.exe` beside it).
 - **macOS:** releases have no macOS build for now. Run it from source (below), or build `Tessellatum.app` with
   `packaging/build_macos.sh` ([details](https://github.com/maximshilo/tessellatum/wiki/Getting-Started)).
 - **Linux** (x86-64): `Tessellatum-<version>-linux-x64.tar.gz`, then `Tessellatum/Tessellatum`.

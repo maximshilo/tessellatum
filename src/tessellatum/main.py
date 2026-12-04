@@ -33,11 +33,24 @@ def main() -> None:
 
     from tessellatum import cli
 
+    if is_cli_build():  # the console executable of a standalone build: always the command line
+        sys.exit(cli.main(sys.argv[1:]))
     if cli.is_command(sys.argv[1:]):
         if sys.stdout is None:  # a windowed build (``tessellatum-cli`` is the console one): nowhere to print
             sys.exit(_no_console())
         sys.exit(cli.main(sys.argv[1:]))
     _window()
+
+
+def is_cli_build() -> bool:
+    """Whether this is a standalone build's ``tessellatum-cli`` executable (``packaging/tessellatum.spec``)."""
+    return bool(getattr(sys, "frozen", False)) and Path(sys.executable).stem.casefold() == cli_name()
+
+
+def cli_name() -> str:
+    from tessellatum.cli import PROG
+
+    return PROG
 
 
 def _no_console() -> int:
