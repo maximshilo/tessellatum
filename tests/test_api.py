@@ -23,6 +23,13 @@ from tessellatum.core.framing import Framing
 from tessellatum.core.render import TONE_FIELDS, TONES
 from tessellatum.core.strokes import MORE, DetailStroke
 
+try:  # the window's test needs a QApplication, made before any test can make a bare QGuiApplication (a PNG does)
+    from PySide6.QtWidgets import QApplication
+
+    _app = QApplication.instance() or QApplication([])
+except ImportError:
+    _app = None
+
 W, H = 360, 240
 PAINTS = (("Ultramarine", (40, 40, 200)), ("Cadmium red", (200, 40, 40)), ("Lemon", (230, 210, 60)),
           ("Titanium white", (255, 255, 255)), ("Ivory black", (20, 20, 22)))
@@ -256,12 +263,11 @@ def test_a_failed_write_leaves_no_file(tmp_path, picture_path, monkeypatch):
 
 # -- The same files as the window's Export -----------------------------------------------------------------------------
 def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypatch):
-    pytest.importorskip("PySide6")
-    from PySide6.QtWidgets import QApplication
-
+    if _app is None:
+        pytest.skip("no PySide6")
     from tessellatum.gui import main_window
 
-    app = QApplication.instance() or QApplication([])
+    app = _app
     asked = {}
 
     class FileDialog:
@@ -306,6 +312,7 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
             exports[name] = (tmp_path / name).read_bytes()
         settings = controls.snapshot()
     finally:
+        window._ask_unsaved = lambda _name: main_window.DISCARD_CHANGES  # the framing set here: not kept
         window.close()
         window.deleteLater()
         app.processEvents()
