@@ -119,6 +119,10 @@ unpack it anywhere and run it. No installer, no Python needed.
   `packaging/build_macos.sh` ([details](https://github.com/maximshilo/tessellatum/wiki/Getting-Started)).
 - **Linux** (x86-64): `Tessellatum-<version>-linux-x64.tar.gz`, then `Tessellatum/Tessellatum`.
 
+**Without the window:** `tessellatum-cli convert photos -o pages -p Beginner,Medium` makes two levels of every
+picture in a folder, and `tessellatum.api` does the same from Python
+([command line and API](https://github.com/maximshilo/tessellatum/wiki/Command-Line-and-API)).
+
 **From source** (Python 3.10+), on Windows:
 
 ```
@@ -144,6 +148,7 @@ python3 -m venv .venv
 | | |
 |---|---|
 | [User guide](https://github.com/maximshilo/tessellatum/wiki/User-Guide) | Every setting, the difficulty levels, export formats |
+| [Command line and API](https://github.com/maximshilo/tessellatum/wiki/Command-Line-and-API) | `tessellatum-cli convert`, JSON Lines, exit codes; the Python API |
 | [How it works](https://github.com/maximshilo/tessellatum/wiki/How-It-Works) | The pipeline, stage by stage |
 | [Techniques](https://github.com/maximshilo/tessellatum/wiki/Techniques) | The machine-learning and image-analysis methods used |
 | [Architecture](https://github.com/maximshilo/tessellatum/wiki/Architecture) | Code organization, threading, caching |

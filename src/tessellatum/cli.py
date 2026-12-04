@@ -23,7 +23,15 @@ from tessellatum import __version__
 
 PROG = "tessellatum-cli"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
-COMMANDS = ("settings",)
+COMMANDS = ("convert", "settings")
+FORMATS = ("pdf", "png", "palette", "project")
+VARIANTS = ("page", "completed", "tinted")
+PALETTE_FORMATS = ("gpl", "ase", "swatches")
+TURNS = (90, 180, 270)
+MAX_ANGLE = 45.0  # the straightening's most, either way (``core.framing.MAX_ANGLE``, not imported: it loads NumPy)
+PICTURES = (".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff", ".gif")  # what Open takes, by extension
+PROJECT = ".tessellatum"
+JSON_SCHEMA = 1
 HELP_WIDTH = 100  # the help's width, whatever the terminal's: the same text everywhere (and in the tests)
 
 
@@ -47,6 +55,49 @@ def _setting(text: str) -> tuple[str, str]:
     if not sep or not name.strip():
         raise argparse.ArgumentTypeError(f"{text!r}: give NAME=VALUE, e.g. num_colors=20")
     return name.strip(), value.strip()
+
+
+def _listed(allowed: tuple[str, ...]):
+    """An argument's type: a comma list of ``allowed`` names, each once, in the order given."""
+    def parse(text: str) -> list[str]:
+        names = [name.strip().casefold() for name in text.split(",")]
+        wrong = [name for name in names if name not in allowed]
+        if wrong or not names:
+            raise argparse.ArgumentTypeError(f"{text!r}: give one or more of {', '.join(allowed)}, by commas")
+        return list(dict.fromkeys(names))
+    return parse
+
+
+def _crop(text: str) -> tuple[float, float, float, float]:
+    try:
+        left, top, right, bottom = (float(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: give LEFT,TOP,RIGHT,BOTTOM, shares from 0 to 1") from None
+    if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+        raise argparse.ArgumentTypeError(f"{text!r}: shares from 0 to 1, left before right and top before bottom")
+    return left, top, right, bottom
+
+
+def _angle(text: str) -> float:
+    try:
+        angle = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a number of degrees") from None
+    if not -MAX_ANGLE <= angle <= MAX_ANGLE:
+        raise argparse.ArgumentTypeError(f"{text}: from -{MAX_ANGLE:g} to {MAX_ANGLE:g} degrees")
+    return angle
+
+
+def _positive(kind):
+    def parse(text: str):
+        try:
+            value = kind(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{text!r} isn't a number") from None
+        if value <= 0:
+            raise argparse.ArgumentTypeError(f"{text}: more than 0")
+        return value
+    return parse
 
 
 def _add_settings_arguments(parser: argparse.ArgumentParser, levels: bool) -> None:
@@ -75,6 +126,49 @@ def parser() -> argparse.ArgumentParser:
     commands = main.add_subparsers(dest="command", metavar="COMMAND", title="commands")
     commands.required = True
 
+    convert = commands.add_parser(
+        "convert", formatter_class=_formatter,
+        help="make paint-by-numbers pages of pictures or projects and write them as files",
+        description="Make a paint-by-numbers page of each picture or project and write it as files, as the app's "
+                    "Export does. Each file goes beside its input unless -o says where; a file that exists is "
+                    "skipped unless --overwrite. Exit 0 when every file is written or skipped, 1 when any failed "
+                    "(the rest are still written), 2 when the command line or a settings file is wrong.",
+    )
+    convert.add_argument("inputs", metavar="INPUT", nargs="+",
+                         help="a picture, a project (.tessellatum), a folder of them, or a pattern such as *.jpg")
+    convert.add_argument("-r", "--recursive", action="store_true", help="folders include their subfolders")
+    out = convert.add_argument_group("output")
+    out.add_argument("-o", "--output", metavar="PATH", type=Path,
+                     help="a folder to write into (made if missing), or a file name when one file is written; by "
+                          "default beside each input")
+    out.add_argument("-f", "--format", metavar="LIST", type=_listed(FORMATS), default=["pdf"],
+                     help="pdf, png, palette, project, by commas (default: pdf)")
+    out.add_argument("--variant", metavar="LIST", type=_listed(VARIANTS), default=["page"],
+                     help="page, completed (painted in), tinted (the painting guide), by commas, for PDFs and PNGs "
+                          "(default: page)")
+    size = out.add_mutually_exclusive_group()
+    size.add_argument("--dpi", type=_positive(float), default=600.0, help="a PNG's resolution (default: 600)")
+    size.add_argument("--pixels", metavar="N", type=_positive(int), help="instead: a PNG's long edge in pixels")
+    out.add_argument("--palette-format", choices=PALETTE_FORMATS, default="gpl",
+                     help="gpl (GIMP, Krita, Inkscape), ase (Adobe), swatches (Procreate) (default: gpl)")
+    out.add_argument("--overwrite", action="store_true", help="replace files that exist")
+    out.add_argument("-n", "--dry-run", action="store_true", help="say what would be written, and write nothing")
+    _add_settings_arguments(convert, levels=True)
+    frame = convert.add_argument_group("framing (after the camera's turn; replaces a project's framing)")
+    frame.add_argument("--mirror", action="store_true", help="flip left to right")
+    frame.add_argument("--turn", type=int, choices=TURNS, metavar="DEGREES", help="90, 180 or 270, clockwise")
+    frame.add_argument("--straighten", metavar="DEGREES", type=_angle,
+                       help=f"turn by up to {MAX_ANGLE:g} degrees, counterclockwise for more")
+    frame.add_argument("--crop", metavar="L,T,R,B", type=_crop,
+                       help="keep this part, as shares (0 to 1) of the picture turned: 0.1,0,0.9,1")
+    frame.add_argument("--no-exif", action="store_true", help="ignore the camera's orientation tag")
+    told = convert.add_argument_group("reporting")
+    told.add_argument("--json", action="store_true",
+                      help="a JSON line on stdout for each file (and each input that failed); errors alone on stderr")
+    loud = told.add_mutually_exclusive_group()
+    loud.add_argument("-q", "--quiet", action="store_true", help="only errors on stderr")
+    loud.add_argument("-v", "--verbose", action="store_true", help="also say each page as it is made")
+
     settings = commands.add_parser(
         "settings", formatter_class=_formatter,
         help="print the settings the arguments make, as a settings file; or list every setting and preset",
@@ -86,7 +180,7 @@ def parser() -> argparse.ArgumentParser:
     shown = settings.add_argument_group("listing")
     shown.add_argument("--list", action="store_true", help="list every setting, choice, paper and preset")
     shown.add_argument("--json", action="store_true", help="with --list: as one JSON document")
-    for each in (main, settings):
+    for each in (main, convert, settings):
         if sys.version_info >= (3, 14):
             each.suggest_on_error = True
     return main
@@ -96,6 +190,10 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Run the command line ``argv`` (the arguments, without the program; ``sys.argv[1:]`` if None); the exit code."""
     argv = sys.argv[1:] if argv is None else list(argv)
+    try:  # a name the console's code page lacks is shown as "?", not a crash (data goes to stdout as UTF-8)
+        sys.stderr.reconfigure(errors="replace")
+    except (AttributeError, ValueError):
+        pass
     try:
         args = parser().parse_args(argv)
     except SystemExit as stop:  # --help, --version, or a usage error, said by argparse
@@ -103,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "settings":
             return _settings_command(args)
+        if args.command == "convert":
+            from tessellatum import convert
+
+            return convert.run(args)
     except UsageError as error:
         _error(str(error))
         return EXIT_USAGE
@@ -168,13 +270,14 @@ def preset_names(text: str | None) -> list[str]:
     return names
 
 
-def layered(args, preset: str | None):
-    """The settings ``args`` make with ``preset``: the defaults, or ``--settings``'s; the preset; the paper; each
-    ``--set``. Raises ``UsageError``."""
+def layered(args, preset: str | None, base=None):
+    """The settings ``args`` make with ``preset``: over ``base`` if given (a project's own), else the defaults or
+    ``--settings``'s; the preset; the paper; each ``--set``. Raises ``UsageError``."""
     from tessellatum import api
 
     try:
-        base = api.read_settings(args.settings) if args.settings is not None else None
+        if base is None and args.settings is not None:
+            base = api.read_settings(args.settings)
         values = dict(args.values)
         if len(values) != len(args.values):
             raise UsageError("a setting is --set twice")

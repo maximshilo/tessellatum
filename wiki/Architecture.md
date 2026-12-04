@@ -41,6 +41,7 @@ draws it, off screen when no application runs, and the same pixels either way (t
 src/tessellatum/
   main.py          entry point: the window, or the command line's commands handed over before Qt loads
   cli.py           the command line, tessellatum-cli (on the API)
+  convert.py       its convert command: inputs, output names, the run
   api.py           the public Python API (Qt-free)
   core/            the pipeline: 31 modules
   app/             the document and its settings snapshot (QtCore only)
@@ -75,6 +76,7 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `core/kernels.py`, `parallel.py` | Numba-compiled pixel loops; the shared thread pool |
 | `api.py` | The public Python API (provisional through 2.x, `__all__`): `open_picture`, `open_project`, `settings` (base < preset < paper < values, a preset-owned value making the difficulty Custom), `read_settings`/`settings_text` (settings files), `framed`, `make_page` (at the export size, as vectors), `Page` (regions, colors, paper, printed size, difficulty, hard parts, hours, warnings), `save_pdf`, `save_png`, `save_palette`, `save_project`; errors under `TessellatumError`, each with a code |
 | `cli.py` | The command line, `tessellatum-cli` (and `tessellatum COMMAND`): argparse, the API imported only once the arguments are read (`--help` loads neither the pipeline nor Qt); `settings` prints the settings the arguments layer as a settings file, or lists every setting, choice, paper and preset from the registry; human messages on stderr, data on stdout as UTF-8 bytes; exit codes 0, 1, 2, 130; the help kept as written in `tests/cli_help/` |
+| `convert.py` | `tessellatum-cli convert`, in two passes: first the inputs (files, projects, folders, patterns expanded on every system, each once), each level's settings and every output's name, with a wrong command line or two inputs naming one file found before any page is made; then each input opened, framed (the camera's turn, then the flags, or a project's own framing) and made once per level, its files written through the API, a file that exists skipped. Each file reported as it is done, on stderr and as a JSON Lines record (schema 1) on stdout; a failure reported and the run going on |
 | `app/exporting.py` | The one export path: the legend's recipes and printed facts, palette names, export warnings as data, atomic PDF, PNG and palette writes; the window's Export and the API both call it |
 | `app/snapshot.py`, `app/document.py` | `DocumentSettings`, every setting as one immutable value; `Document`, the picture, its settings and the page made of them |
 | `app/presets.py` | `PresetStore`: presets of one's own, the difficulty's settings by name, in a versioned JSON file in the preferences folder; a file that can't be read is left out with a warning and kept aside |
