@@ -234,8 +234,7 @@ def test_files_are_written_whole_and_warned_of(tmp_path, picture_path):
     pdf = api.save_pdf(page, tmp_path / "page.pdf", variant="tinted")
     assert pdf.read_bytes().startswith(b"%PDF")
     assert [p.name for p in api.save_palette(page, tmp_path / "page.ase")] == ["page.ase"]
-    assert list(tmp_path.iterdir()) == sorted(tmp_path.iterdir()) and not [p for p in tmp_path.iterdir()
-                                                                        if p.name.startswith(".")]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["blocks.png", "page.ase", "page.pdf"]  # no temp left
     assert page.warnings("png", 100)[0].code == exporting.LOW
     assert page.warnings("pdf") == ()
     with pytest.raises(api.SettingsError, match="variant"):
