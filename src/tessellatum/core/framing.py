@@ -21,7 +21,7 @@ point outside the frame is left as it is there, off the picture, and not made (`
 it is made again.
 
 A framing other than the identity is made for a picture of one ``size`` (width, height): straightening and the crop's
-rounding are worked out in its pixels.
+rounding are worked out in its pixels. The identity is one value, ``IDENTITY``, whatever size it was made with.
 
 Qt-free: NumPy, OpenCV and Pillow only.
 """
@@ -89,6 +89,8 @@ class Framing:
             if len(size) != 2 or not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in size):
                 raise ValueError("a framing's picture size is its width and height in pixels")
             object.__setattr__(self, "size", size)
+            if self.is_identity:
+                object.__setattr__(self, "size", None)  # the identity frames any picture: one value, ``IDENTITY``
         elif not self.is_identity:
             raise ValueError("a framing that changes the picture is made for a picture of a size")
 

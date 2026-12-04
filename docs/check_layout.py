@@ -11,7 +11,7 @@ the window off screen, makes the lion's page, and at each window size (in logica
 - the window on each of the sidebar's pages, in the light and the dark theme;
 - the window with a region picked, a fix shown in its inspector, the list of region edits (one recolor, made before
   the sizes) and the region tools on, over the canvas;
-- the export dialog and the Preferences' pages.
+- the export dialog, the Frame Picture dialog and the Preferences' pages.
 In each, a label or button narrower than the least its text needs (its ``minimumSizeHint``), or cut at the side by
 the panel it is in, is reported: its text is cut. A window size smaller than the window's own minimum there is
 reported too (the window can't be made that small, or its panels are cut).
@@ -75,7 +75,7 @@ def child(args: argparse.Namespace) -> int:
     from PySide6.QtWidgets import QApplication
 
     from tessellatum.core import pipeline, settings
-    from tessellatum.gui import i18n, main_window, preferences, theme
+    from tessellatum.gui import frame_dialog, i18n, main_window, preferences, theme
 
     app = QApplication.instance() or QApplication([])
     i18n.install(app)
@@ -154,6 +154,17 @@ def child(args: argparse.Namespace) -> int:
             shots.append(name)
             cut += [{**c, "where": "export"} for c in _cut(window.export_dialog)]
             window.export_dialog.reject()
+            source = window.document.source()
+            framing_dialog = frame_dialog.FrameDialog(source.image, window.controls.framing(), parent=window)
+            framing_dialog.setAttribute(Qt.WA_DontShowOnScreen)
+            framing_dialog.show()
+            _settle(app, 5)
+            name = f"frame_{scale}x_{size}_{mode}.png"
+            framing_dialog.grab().save(str(args.out / name))
+            shots.append(name)
+            cut += [{**c, "where": "frame picture"} for c in _cut(framing_dialog)]
+            framing_dialog.reject()
+            framing_dialog.deleteLater()
             if window.preferences_dialog is None:  # made here, off screen, before the window shows it
                 window.preferences_dialog = preferences.PreferencesDialog(window.preferences, window.commands, window)
                 window.preferences_dialog.setAttribute(Qt.WA_DontShowOnScreen)

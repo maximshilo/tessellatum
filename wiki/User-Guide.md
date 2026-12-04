@@ -292,6 +292,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | File > Quit | Ctrl+Q on macOS and Linux (Windows: Alt+F4) |
 | Edit > Undo, Redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
 | Edit > Paste Picture | Ctrl+V |
+| Edit > Frame Picture | Ctrl+Shift+C |
 | Edit > Find Setting | Ctrl+F |
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Recolor: take a region's color | Alt+click it on the canvas |
@@ -363,6 +364,33 @@ picture copied from another app, or a file (or its path) copied. A picture dropp
 one there as one step to undo, and the settings stay; a project asks first if the work has unsaved changes. A file that
 can't be opened says why, and the work stays as it was. A picture opens up to 200 megapixels, in a file up to 512 MB:
 what opens can always be saved in a project and recovered. Ctrl+V in a text field pastes text there, as always.
+
+A photo from a phone or camera opens the way its camera held it: its EXIF orientation tag is applied as the picture's
+framing (below), so a photo stored sideways opens upright. A project saved before 2.0.45 opens as it was made.
+
+### Framing the picture
+
+**Edit > Frame Picture…** (Ctrl+Shift+C), or **Frame Picture…** under the picture on the Source page, crops, turns,
+mirrors or straightens the picture before its page is made. The picture itself is never changed: the framing is kept
+with the settings, in the project, and is one step to undo.
+
+The dialog shows the whole picture as it is framed so far, the crop over it, the rest dimmed:
+- drag the crop's corners or edges to size it, its inside to move it; with the dialog's picture in focus, the arrow
+  keys move it (Ctrl: ten times further) and Shift+arrows move its right and bottom edges;
+- **Crop shape**: Free, the picture's own, or the paper's (the paper chosen, turned the way the crop is), so the page
+  fills the sheet;
+- **Turn Left**, **Turn Right** a quarter turn, **Mirror** left to right: the crop turns and flips with the picture,
+  on the same part of it;
+- **Straighten** up to 45 degrees either way, on the slider or in tenths of a degree in the box; or **Draw Level Line**
+  and draw along something that should be level (or upright), and the picture is turned to make it so. The corners
+  are cut so none is left blank, the picture keeping its shape;
+- **Reset**: the whole picture, as its camera held it.
+
+Below, how many of the picture's pixels the page is made of. Cropping, turning and mirroring move the pixels as they
+are (a crop here makes the same page as the picture cropped in another app); straightening resamples them.
+
+Your detail strokes and region edits stay where you painted them on the picture whatever its framing. An edit the
+crop leaves out is kept, and listed as not made, "outside the picture's frame"; framed wider, it is made again.
 
 ## Projects
 

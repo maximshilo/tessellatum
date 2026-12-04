@@ -55,6 +55,7 @@ from tessellatum.app.snapshot import (  # noqa: F401 - the panel's names for the
     ExportOptions,
 )
 from tessellatum.core import difficulty, export, settings, swatches
+from tessellatum.core.framing import IDENTITY as NO_FRAMING
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.paints import distinct, paints_text, parse_paints
 from tessellatum.core.painting import Version
@@ -280,6 +281,9 @@ class ControlsPanel(QWidget):
         self.edit_label: str | None = None  # what the edit under way is called, when its changes don't say (a reset)
 
         self.open_button = QPushButton(translate("controls_panel", "Open Image…"))
+        # Frame Picture (see ``gui.frame_dialog``): the window's command, which this button triggers.
+        self.frame_button = QPushButton(translate("controls_panel", "Frame Picture…"))
+        self.frame_button.setEnabled(False)
         self.thumbnail_label = QLabel(translate("controls_panel", "No picture open"))
         self.thumbnail_label.setAlignment(Qt.AlignCenter)
         self.thumbnail_label.setFixedSize(THUMBNAIL_SIZE, THUMBNAIL_SIZE * 2 // 3)
@@ -367,6 +371,8 @@ class ControlsPanel(QWidget):
         self._strokes: tuple = ()
         # The painter's region edits (``core.edits``), likewise the document's and the picture's alone.
         self._edits: tuple = ()
+        # How the picture is framed (``core.framing``), likewise the picture's alone.
+        self._framing = NO_FRAMING
         self.colors_from_combo = SegmentedControl()
         self.colors_from_combo.addItems(list(COLORS_FROM))
         self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
@@ -619,8 +625,8 @@ class ControlsPanel(QWidget):
                     place(sub, entries)
             if category == settings.SOURCE:
                 picture = self.sections[PICTURE].form
-                for widget in (self.open_button, self.thumbnail_label, self.picture_label, self.picture_print_label,
-                               self.picture_reading_label):
+                for widget in (self.open_button, self.thumbnail_label, self.frame_button, self.picture_label,
+                               self.picture_print_label, self.picture_reading_label):
                     picture.addRow(widget)
             if category == settings.COLORS:
                 medium = self.sections["Medium"].form
@@ -1233,6 +1239,7 @@ class ControlsPanel(QWidget):
             background=self.background_combo.currentText(),
             strokes=self._strokes,
             edits=self._edits,
+            framing=self._framing,
             export=ExportOptions(
                 version=self.version_combo.currentData(),
                 format=PALETTE if self.palette_radio.isChecked() else PDF if self.pdf_radio.isChecked() else PNG,
@@ -1278,6 +1285,7 @@ class ControlsPanel(QWidget):
             self.background_combo.setCurrentText(snapshot.background)
             self._strokes = snapshot.strokes
             self._edits = snapshot.edits
+            self._framing = snapshot.framing
             options = snapshot.export
             self.version_combo.setCurrentIndex(self.version_combo.findData(options.version))
             radio = {PNG: self.png_radio, PDF: self.pdf_radio, PALETTE: self.palette_radio}[options.format]
@@ -1358,6 +1366,19 @@ class ControlsPanel(QWidget):
         if label is not None:
             self.edit_label = label
         self._edits = edits
+        self._save()
+
+    def framing(self):
+        """How the picture is framed (``core.framing.Framing``)."""
+        return self._framing
+
+    def set_framing(self, framing, label: str | None = None) -> None:
+        """The picture is framed by ``framing``: one edit to undo, called ``label`` (else "Framing")."""
+        if framing == self._framing:
+            return
+        if label is not None:
+            self.edit_label = label
+        self._framing = framing
         self._save()
 
     def add_edit(self, edit, label: str) -> None:

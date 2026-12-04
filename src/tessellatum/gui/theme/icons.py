@@ -35,6 +35,7 @@ NAMES = {
     "down": "chevron-down", "brush": "brush", "eraser": "eraser", "recolor": "paint-bucket", "merge": "squares-unite",
     "split": "scissors",
     "detail_more": "circle-plus", "detail_simpler": "circle-minus",
+    "crop": "crop", "rotate_left": "rotate-ccw", "rotate_right": "rotate-cw", "mirror": "flip-horizontal-2",
 }
 
 

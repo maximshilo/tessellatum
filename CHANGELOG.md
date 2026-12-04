@@ -4,6 +4,24 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.46] - 2026-12-04
+
+### Added
+- Edit > Frame Picture… (Ctrl+Shift+C), also a button under the picture on the Source page: crop, turn, mirror or
+  straighten the picture before its page is made, in a dialog showing the whole picture with the crop over it. The crop
+  is dragged by its corners, edges or inside, or moved with the arrow keys; its shape is free, the picture's own or the
+  paper's; Turn Left, Turn Right and Mirror take the crop with the picture; Straighten turns it up to 45 degrees, on a
+  slider or by drawing a line along something that should be level; Reset goes back to the whole picture. One step to
+  undo, kept in the project.
+- A photo opens the way its camera held it: its EXIF orientation tag sets its framing, so a phone photo stored sideways
+  opens upright.
+
+### Changed
+- The detail brush and the region tools paint and edit on the page as framed, and keep the strokes and edits on the
+  picture itself, so they stay where they were painted when the framing changes. An edit the crop leaves out is listed
+  as not made, "outside the picture's frame".
+- The layout check also renders the Frame Picture dialog.
+
 ## [2.0.45] - 2026-12-04
 
 ### Added
