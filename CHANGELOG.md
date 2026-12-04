@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.51] - 2026-12-04
+
+### API
+- `make_page(..., preview=True)` makes the page as the app's preview does, smaller and quicker; `Page.image(variant)`
+  draws it as a picture.
+
+### Changed
+- `docs/make_assets.py` makes the gallery's pages through the API; they are the same pages.
+- The README and the wiki count 2,500+ tests and name the command line and the API.
+
 ## [2.0.50] - 2026-12-04
 
 ### Added

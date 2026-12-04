@@ -30,4 +30,4 @@ four small detection networks.
 | Perception | YuNet face detection, an LBP cascade for drawn faces, U²-Net salient objects, PP-OCR text detection |
 | Construction | Bilateral filtering, k-means in CIELAB, CIEDE2000 merging, morphology, distance transforms, crack-graph boundaries |
 | Speed | A preview in about 1–4 s (median over the benchmark images, by difficulty) |
-| Verification | 2,000+ automated tests; a speed and quality benchmark across versions |
+| Verification | 2,500+ automated tests; a speed and quality benchmark across versions |

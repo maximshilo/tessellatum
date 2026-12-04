@@ -375,6 +375,11 @@ class Page:
         """The page's facts, as the Analysis page tells them: difficulty, painting time, paint."""
         return self._facts
 
+    def image(self, variant: str = "page"):
+        """The page drawn as a picture (a Pillow RGB image, the page's own pixels, without the legend): ``"page"``,
+        ``"completed"`` (painted in) or ``"tinted"``."""
+        return self._page.image(_version(variant))
+
     def warnings(self, format: str, dpi: float | None = None,  # noqa: A002 - the API's word
                  palette_format: str = "gpl") -> tuple[ExportWarning, ...]:
         """What writing the page as ``format`` ("pdf", "png", "palette") gets warned of (at ``dpi``, a PNG's; as
@@ -400,21 +405,25 @@ class Page:
 
 
 def make_page(picture: Picture, settings: Settings, *, progress: Callable[[float], None] | None = None,
-              cancel: Callable[[], bool] | None = None) -> Page:
+              cancel: Callable[[], bool] | None = None, preview: bool = False) -> Page:
     """The page of ``picture`` made with ``settings``, as the app's Export makes it: framed by ``settings.framing``,
     laid out at 300 dpi on its paper, as vectors. ``progress``, if given, is told the share done (0 to 1) as it goes;
-    ``cancel``, if given, is asked between steps, and when it returns True ``Cancelled`` is raised."""
+    ``cancel``, if given, is asked between steps, and when it returns True ``Cancelled`` is raised. With ``preview``,
+    it is made as the app's preview makes it instead: smaller and quicker, to look at; its facts are the same kind,
+    and its files are drawn at its own size."""
     framing = settings.framing
     if not framing.for_size(picture.size):
         raise SettingsError(f"the framing was made for a picture of {framing.size[0]} × {framing.size[1]} px, not "
                             f"{picture.size[0]} × {picture.size[1]} px")
     image = picture._image if framing.is_identity else framing.apply(picture._image)
-    style = settings.page_style()
+    style, params, handling = settings.page_style(), settings.difficulty_params(), settings.handling()
+    long_edge = (pipeline.working_long_edge(image, params, handling, style.paper_format) if preview
+                 else pipeline.export_long_edge(image, style.paper_format))
     try:
         made = pipeline.generate(
-            image, settings.difficulty_params(), pipeline.export_long_edge(image, style.paper_format),
+            image, params, long_edge,
             progress_callback=None if progress is None else (lambda percent: progress(percent / 100)),
-            should_cancel=cancel, style=style, handling=settings.handling(), vector=True,
+            should_cancel=cancel, style=style, handling=handling, vector=not preview,
         )
     except pipeline.PipelineCancelled:
         raise Cancelled("stopped") from None
