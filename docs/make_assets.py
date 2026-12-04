@@ -22,13 +22,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from tessellatum.core import difficulty, pipeline  # noqa: E402
-from tessellatum.core.painting import Version  # noqa: E402
+from tessellatum import api  # noqa: E402
 
 SAMPLES = ROOT / "tests" / "sample_images"
 RESOURCES = ROOT / "src" / "tessellatum" / "resources"
@@ -73,13 +72,13 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
     return ImageFont.load_default(size=size)
 
 
-def make_page(sample: str, preset: str):
-    image = pipeline.load_image_bgr(SAMPLES / sample)
-    params = difficulty.params_for_preset(preset)
-    pipeline.clear_cache()
-    page = pipeline.generate(image, params, pipeline.working_long_edge(image, params))
-    source = Image.fromarray(np.ascontiguousarray(pipeline.resize_to_long_edge(image, max(page.page.size))[:, :, ::-1]))
-    return source.resize(page.page.size, Image.LANCZOS), page
+def make_page(sample: str, preset: str) -> tuple[Image.Image, api.Page]:
+    """The sample's page at its level, as the app previews it, and the picture at the page's size."""
+    picture = api.open_picture(SAMPLES / sample)
+    page = api.make_page(picture, api.framed(api.settings(preset), picture.upright), preview=True)
+    drawn = page.image()
+    source = ImageOps.exif_transpose(Image.open(SAMPLES / sample)).convert("RGB")  # upright, as the page
+    return source.resize(drawn.size, Image.LANCZOS), page
 
 
 def fit_height(img: Image.Image, height: int) -> Image.Image:
@@ -117,8 +116,8 @@ def hero(source: Image.Image, page, size: tuple[int, int], center: tuple[float, 
     The crop has ``size``'s aspect ratio, so the picture is scaled, never stretched: ``width`` of the picture's width
     (less if the picture is too short for that), around ``center`` (fractions of the picture), kept inside it.
     """
-    painted = page.image(Version.COMPLETED).convert("RGB")
-    lines = page.image(Version.PAGE).convert("RGB")
+    painted = page.image("completed").convert("RGB")
+    lines = page.image("page").convert("RGB")
     w, h = lines.size
     crop_w = min(width * w, h * size[0] / size[1])
     crop_h = crop_w * size[1] / size[0]
@@ -178,11 +177,10 @@ def main() -> None:
     for name, sample, preset in GALLERY_ITEMS:
         source, page = make_page(sample, preset)
         pages[name] = (source, page)
-        labels = ["Original", f"Coloring page ({preset}: {page.num_colors_used} colors, {page.num_regions:,} regions)",
-                  "Painted"]
-        panels = [source, page.image(Version.PAGE), page.image(Version.COMPLETED)]
+        labels = ["Original", f"Coloring page ({preset}: {page.colors} colors, {page.regions:,} regions)", "Painted"]
+        panels = [source, page.image("page"), page.image("completed")]
         strip(panels, labels).save(GALLERY / f"{name}.jpg", quality=86, optimize=True, progressive=True)
-        print(f"{name}: {page.num_colors_used} colors, {page.num_regions} regions")
+        print(f"{name}: {page.colors} colors, {page.regions} regions")
 
     source, page = pages["photo-lion"]
 

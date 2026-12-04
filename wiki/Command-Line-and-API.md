@@ -142,7 +142,8 @@ for warning in page.warnings("png", dpi=100):
 | `settings(preset, base=, paper=, presets_file=, **values)` | settings layered as the panel layers them |
 | `read_settings(path)`, `settings_text(settings)` | settings files, read and written |
 | `framed(settings, framing)` | the picture framed (`Framing`: mirrored, quarter turns, straightened, cropped) |
-| `make_page(picture, settings, progress=, cancel=)` | a `Page`, made as the Export makes it; `progress` gets shares 0 to 1, `cancel` returning True raises `Cancelled` |
+| `make_page(picture, settings, progress=, cancel=, preview=)` | a `Page`, made as the Export makes it (or, with `preview=True`, as the app previews it: smaller, quicker); `progress` gets shares 0 to 1, `cancel` returning True raises `Cancelled` |
+| `Page.image(variant)` | the page drawn as a Pillow image: `page`, `completed`, `tinted` |
 | `save_pdf`, `save_png`, `save_palette`, `save_project` | files, written whole or not at all |
 | `setting_names()`, `PRESETS`, `PAPERS`, `VARIANTS` | what can be set |
 | `TessellatumError` | every error's base, with a `code` (as in the JSON): `PictureError`, `ProjectError`, `SettingsError`, `WriteError`, `Cancelled` |

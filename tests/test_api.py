@@ -20,6 +20,7 @@ from tessellatum.core import difficulty, pipeline
 from tessellatum.core import settings as registry
 from tessellatum.core.edits import RECOLOR, RegionEdit
 from tessellatum.core.framing import Framing
+from tessellatum.core.painting import Version
 from tessellatum.core.render import TONE_FIELDS, TONES
 from tessellatum.core.strokes import MORE, DetailStroke
 
@@ -213,6 +214,25 @@ def test_a_page_is_the_pipeline_s_at_the_export_size(picture_path):
     assert page._page.palette_rgb == made.palette_rgb
     assert page.regions == made.num_regions and page.colors == len(made.palette_rgb)
     assert 1 <= page.difficulty <= 10 and page.hours[0] < page.hours[1] and page.paper == "A4"
+
+
+def test_a_preview_is_the_window_s_and_draws_its_variants(picture_path):
+    # The gallery script makes its pages so (docs/make_assets.py): as the window's preview, at the working size.
+    picture = api.open_picture(picture_path)
+    settings = api.settings("Beginner")
+    page = api.make_page(picture, settings, preview=True)
+    image, style = picture._image, settings.page_style()
+    made = pipeline.generate(
+        image, settings.difficulty_params(),
+        pipeline.working_long_edge(image, settings.difficulty_params(), settings.handling(), style.paper_format),
+        style=style, handling=settings.handling(),
+    )
+    assert np.array_equal(page._page.model.region_id_map, made.model.region_id_map)
+    drawn = page.image()
+    assert drawn.size == made.page.size and drawn.mode == "RGB"
+    assert np.array_equal(np.asarray(page.image("completed")), np.asarray(made.image(Version.COMPLETED)))
+    with pytest.raises(api.SettingsError, match="no variant"):
+        page.image("sketch")
 
 
 def test_a_page_is_framed_and_tells_its_progress(picture_path):

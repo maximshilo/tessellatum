@@ -19,7 +19,7 @@
 .venv\Scripts\python -m pytest tests/
 ```
 
-The suite (2,000+ tests) covers every pipeline stage, the guarantees a page makes (each boundary drawn once, every
+The suite (2,500+ tests) covers every pipeline stage, the guarantees a page makes (each boundary drawn once, every
 region enclosed and numbered, no number on ink), the vector PDF against the raster page, the GUI (driven headless on
 Qt's offscreen platform) and the benchmark harness itself. The region and rendering stages are checked for
 pixel-identical output against the original implementations kept in `tests/reference_impl.py` and
@@ -135,7 +135,7 @@ The README, these wiki pages and the gallery describe the project as it is, so t
   describe; edits made in GitHub's wiki editor are overwritten.
 - **README:** the landing page; brief, with the details here.
 - **Images:** `docs/make_assets.py` regenerates the gallery, the README banner and the social preview with the current
-  pipeline, and `docs/make_screenshot.py` the app screenshot (and, with `--set`, the screenshots above). Run them
+  pipeline, through the Python API (its pages made as the app previews them), and `docs/make_screenshot.py` the app screenshot (and, with `--set`, the screenshots above). Run them
   when the pages change visibly, and before a release. The social preview is uploaded by hand in the repository's
   settings.
 - **Logo and icons:** edit the logo in `packaging/icons/make_logo.py`, then run it and `make_icons.py` (both in
