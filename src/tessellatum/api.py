@@ -98,7 +98,10 @@ def open_picture(path) -> Picture:
         image = projects.decode_image(data, path.name)
     except ProjectError as exc:
         code = "too-large" if "larger than Tessellatum opens" in str(exc) else "unreadable"
-        raise PictureError(str(exc), code) from None
+        message = str(exc)
+        if "cannot identify image file" in message:
+            message = f"{path.name} isn't a picture Tessellatum opens, or it is damaged"
+        raise PictureError(message, code) from None
     return _picture(path, path.name, image, data)
 
 

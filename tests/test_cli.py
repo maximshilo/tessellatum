@@ -14,7 +14,7 @@ from tessellatum import __version__, api, cli
 from tessellatum.core import settings as registry
 
 HELP_DIR = Path(__file__).parent / "cli_help"
-HELPS = {"program": ["--help"], "settings": ["settings", "--help"]}
+HELPS = {"program": ["--help"], "convert": ["convert", "--help"], "settings": ["settings", "--help"]}
 
 
 def _run(capsysbinary, *argv) -> tuple[int, str, str]:
@@ -25,7 +25,7 @@ def _run(capsysbinary, *argv) -> tuple[int, str, str]:
 
 # -- The program -----------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("argv, command", [
-    (["settings"], True), (["--help"], True), (["-h"], True), (["--version"], True),
+    (["settings"], True), (["convert", "x.jpg"], True), (["--help"], True), (["-h"], True), (["--version"], True),
     ([], False), (["--self-test", "x"], False), (["picture.jpg"], False), (["--help", "settings"], True),
 ])
 def test_the_commands_are_told_from_the_window_s_arguments(argv, command):

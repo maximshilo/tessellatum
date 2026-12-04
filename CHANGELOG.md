@@ -4,6 +4,22 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.49] - 2026-12-04
+
+### Added
+- `tessellatum-cli convert`: pages of pictures, projects, folders (`-r` with subfolders) and patterns (expanded on
+  every system), written beside each input or into `-o`, as PDF, PNG (`--dpi`, `--pixels`), palette or project, in
+  any of the page's versions (`--variant`). Several levels at once (`-p Beginner,Medium`, or `all`), settings from a
+  file, a preset, a paper and `--set`; the framing from the camera and `--mirror`, `--turn`, `--straighten`, `--crop`.
+  Existing files are skipped unless `--overwrite`; two inputs writing one file are refused; `--dry-run` says what
+  would be written. Each file is reported with the page's facts and warnings, on stderr and with `--json` as JSON
+  Lines on stdout (UTF-8). Exit codes: 0 done, 1 something failed (the rest still written), 2 a wrong command line,
+  130 stopped, never leaving a half file.
+- The wiki's new Command line and API page.
+
+### Changed
+- A picture that isn't one says so plainly, without Python's internals.
+
 ## [2.0.48] - 2026-12-04
 
 ### Added

@@ -10,6 +10,7 @@ four small detection networks.
 - **[Getting started](Getting-Started)**: download, run from source, build a standalone app.
 - **[User guide](User-Guide)**: the workspace, the difficulty levels, every setting, preview, projects and export.
 - **[Settings reference](Settings-Reference)**: every setting's range, default, presets and when it applies.
+- **[Command line and API](Command-Line-and-API)**: `tessellatum-cli convert` and `tessellatum.api`, pages without the window.
 - **[Gallery](Gallery)**: what it makes of photographs, paintings, cartoons and comics.
 
 ## How it is built

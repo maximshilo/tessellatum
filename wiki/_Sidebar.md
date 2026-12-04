@@ -3,6 +3,7 @@
 - [Getting started](Getting-Started)
 - [User guide](User-Guide)
 - [Settings reference](Settings-Reference)
+- [Command line and API](Command-Line-and-API)
 - [Gallery](Gallery)
 
 **How it is built**
