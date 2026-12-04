@@ -118,7 +118,8 @@ metric and tolerance.
    ```
 3. The **release** workflow builds the standalone app with PyInstaller on Windows and Linux (Ubuntu 22.04, for the
    oldest glibc), checks that each build makes and exports a page
-   (`Tessellatum --self-test`, `src/tessellatum/selftest.py`), and publishes them as one GitHub release:
+   (`Tessellatum --self-test`, `src/tessellatum/selftest.py`) and that its `tessellatum-cli` converts a picture to a
+   PDF, a PNG and a palette with a JSON report, and publishes them as one GitHub release:
    `Tessellatum-1.2.3-windows-x64.zip` and `-linux-x64.tar.gz`. Its macOS build (Apple silicon) is off, since GitHub's
    macOS runners went unacquired for hours at a time; the workflow says how to turn it back on. Its notes
    (`packaging/release_notes.py`) are every version's `CHANGELOG.md` section since the previous release's tag, then how

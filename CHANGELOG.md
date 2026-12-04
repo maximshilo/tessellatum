@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.50] - 2026-12-04
+
+### Added
+- The downloaded app has its command line: `tessellatum-cli` (`tessellatum-cli.exe` on Windows, a console program)
+  beside `Tessellatum`, sharing its libraries. The release checks each build's command line converts a picture.
+
 ## [2.0.49] - 2026-12-04
 
 ### Added

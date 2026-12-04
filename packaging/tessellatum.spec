@@ -47,8 +47,25 @@ exe = EXE(
     icon=str(windows_icon) if windows_icon.exists() else None,
 )
 
+# The command line, tessellatum-cli: the same program as a console executable (Windows' windowed one can't print),
+# which main.py tells by its name and hands every argument to the command line. It shares the window's libraries.
+cli_exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="tessellatum-cli",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    console=True,
+    icon=str(windows_icon) if windows_icon.exists() else None,
+)
+
 coll = COLLECT(
     exe,
+    cli_exe,
     a.binaries,
     a.zipfiles,
     a.datas,

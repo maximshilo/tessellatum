@@ -60,6 +60,9 @@ def downloads(version: str) -> str:
             f"- **Linux** (x86-64, glibc 2.35 or later, such as Ubuntu 22.04 and later): "
             f"`Tessellatum-{version}-linux-x64.tar.gz`. Unpack it with `tar -xzf` and run `Tessellatum/Tessellatum`. "
             "It uses the system's OpenGL, xkbcommon and fontconfig libraries, which desktops have.",
+            "",
+            "The command line, `tessellatum-cli`, is beside the app (`tessellatum-cli.exe` on Windows): see Command "
+            "line and API in the wiki.",
         ]
     )
 
