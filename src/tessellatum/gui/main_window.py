@@ -24,6 +24,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QPointF, QRectF, 
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QMainWindow,
@@ -65,6 +66,7 @@ from tessellatum.core.strokes import (
     MOST_SMOOTHING,
     MOST_STEPS,
     SIMPLER,
+    MAX_RADIUS,
     DetailStroke,
     levels_with_strokes,
     smoothing_with_strokes,
@@ -82,6 +84,8 @@ from tessellatum.gui.actions import FILE as FILE_MENU
 from tessellatum.gui.welcome import WelcomePage
 from tessellatum.app.presets import PresetStore
 from tessellatum.gui.controls_panel import DPI, PALETTE, ControlsPanel
+from tessellatum.core import framing as framings
+from tessellatum.gui.frame_dialog import FrameDialog
 from tessellatum.gui.export_dialog import ExportDialog, ExportState, palette_pixmap, pixmap_of, warnings_for
 from tessellatum.gui.notifications import (
     ERROR, INFO, SUCCESS, WARNING, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
@@ -172,6 +176,19 @@ def highlight_image(mask: np.ndarray, accent: tuple[int, int, int], isolate: boo
     ``tint``'s alpha) and outlined in it ``edge`` pixels in, so the regions show on any page; with ``isolate``, every
     other pixel dimmed toward white."""
     return argb_image(highlight_pixels(mask, accent, isolate, tint, edge))
+
+
+def _on_picture(framing, points) -> tuple:
+    """``points``, shares of the page, as shares of the picture it was made of (see ``core.framing``), kept on it."""
+    if framing.is_identity:
+        return tuple((float(x), float(y)) for x, y in points)
+    mapped = np.clip(framing.to_picture(points), 0.0, 1.0)  # a point on the frame's edge, exactly on the picture
+    return tuple((float(x), float(y)) for x, y in mapped)
+
+
+def _on_page(points) -> bool:
+    """Whether every one of ``points`` (shares of the page) lies on it: not an edit the frame leaves out."""
+    return all(-1e-9 <= v <= 1 + 1e-9 for point in points for v in point)
 
 
 def _thinned(points) -> tuple:
@@ -619,9 +636,12 @@ class MainWindow(QMainWindow):
             ("open", self.open_image, c.open_button),
             ("generate", self.generate_preview, c.generate_button),
             ("export", self.open_export_dialog, c.export_button),
+            ("frame_picture", self.frame_picture, c.frame_button),
         ):
             commands[command_id].triggered.connect(method)
             button.setToolTip(commands[command_id].toolTip())
+        c.frame_button.clicked.connect(commands["frame_picture"].trigger)
+        self.controls.settings_changed.connect(lambda _settings: self._show_framing())
         # The panel's buttons ask for the commands, so that each one works one way, from wherever it is asked.
         c.open_image_requested.connect(commands["open"].trigger)
         c.generate_requested.connect(commands["generate"].trigger)
@@ -806,6 +826,8 @@ class MainWindow(QMainWindow):
         picture = self.current_image_bgr is not None
         for command_id in ("save", "save_as", "close"):
             commands[command_id].setEnabled(picture)
+        commands["frame_picture"].setEnabled(picture and c.open_button.isEnabled())
+        c.frame_button.setEnabled(commands["frame_picture"].isEnabled())
         commands["cancel"].setEnabled(not c.progress_row.isHidden() and c.abort_button.isEnabled())
         for command_id in VERSION_ACTIONS.values():
             commands[command_id].setEnabled(self.version_bar.isEnabled())
@@ -1217,8 +1239,43 @@ class MainWindow(QMainWindow):
         height, width = image.shape[:2]
         name = source.name or translate("main_window", "the picture")
         self.controls.set_picture_size((width, height), source.name or "")
+        self._framing_shown = self.controls.framing()
         self._say(translate("main_window", "Loaded {name}. Click \"Generate Preview\".").format(name=name))
         self._sync_commands()
+
+    # -- Framing the picture (see ``core.framing``) ---------------------------------------------------------------
+    def frame_picture(self) -> None:
+        """Frame Picture: crop, turn, mirror or straighten the picture in a dialog; one step to undo, and the page made
+        again."""
+        source = self.document.source()
+        if source is None:
+            return
+        height, width = source.image.shape[:2]
+        upright = framings.from_exif(framings.exif_orientation(source.data), (width, height)) if source.data             else framings.IDENTITY
+        paper = self.controls.get_page_style().paper_format
+        dialog = FrameDialog(source.image, self.controls.framing(), upright, paper.printable_mm(), self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.set_framing(dialog.framing())
+
+    def set_framing(self, framing) -> None:
+        """Frame the picture by ``framing`` (``core.framing.Framing``): one step to undo, and the page made again."""
+        if self.document.source() is None or framing == self.controls.framing():
+            return
+        self.controls.set_framing(framing, translate("main_window", "Frame Picture"))
+        self._generate_after_stroke()
+
+    def _show_framing(self) -> None:
+        """The panel's thumbnail and size, of the picture as framed, once the framing changed (a frame, an undo)."""
+        framing = self.controls.framing()
+        source = self.document.source()
+        if source is None or framing == getattr(self, "_framing_shown", None):
+            return
+        self._framing_shown = framing
+        image = source.framed(framing)
+        self.controls.set_thumbnail(_bgr_to_pixmap(image))
+        height, width = image.shape[:2]
+        self.controls.set_picture_size((width, height), source.name or "")
 
     def find_setting(self) -> None:
         """The focus in the settings search, the sidebar shown for it (out of focus mode, if in it)."""
@@ -1918,7 +1975,17 @@ class MainWindow(QMainWindow):
             self.controls.set_edits((), translate("main_window", "Clear Region Edits"))
             if self._record_scheduled:
                 self._record_settings()
+        # And the framing, made for the last picture: this one is framed as its camera held it (its EXIF tag).
+        height, width = image.shape[:2]
+        upright = framings.from_exif(framings.exif_orientation(data), (width, height)) if data else framings.IDENTITY
+        if self.controls.framing() != upright:
+            self.controls.set_framing(upright, translate("main_window", "Frame Picture"))
+            if self._record_scheduled:
+                self._record_settings()
         self._show_source(image, path, data, name)
+        if not upright.is_identity:
+            self._say(translate("main_window", "Loaded {name}, turned as its camera held it. Click \"Generate "
+                                               "Preview\".").format(name=name or translate("main_window", "the picture")))
         if old is not None:  # a picture replaced in an open document: undoable, the loads kept with their hashes
             self.history.record_source(
                 old, self.document.source(), translate("main_window", "Open {0}").format(self.document.source().name)
@@ -2357,8 +2424,11 @@ class MainWindow(QMainWindow):
         if kind != ERASE and regions == smoothing == 0:
             self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
             return
+        framing = self.controls.framing()
         try:
-            stroke = DetailStroke(kind, radius, tuple(points), regions, smoothing)
+            # Painted on the page, kept on the picture (see ``core.framing``): its points and its brush there.
+            stroke = DetailStroke(kind, min(MAX_RADIUS, radius * framing.scale()), _on_picture(framing, points),
+                                  regions, smoothing)
         except ValueError:
             return  # nothing a brush could paint: no stroke
         self.controls.add_stroke(stroke)
@@ -2397,7 +2467,7 @@ class MainWindow(QMainWindow):
         model = page.model if page is not None else None
         if model is None or not model.drawn_from_colors:
             return None
-        strokes = tuple(self.controls.strokes())
+        strokes = self._page_strokes()
         if strokes == tuple(model.handling.strokes):
             return model.smoothing_areas
         h, w = model.region_id_map.shape
@@ -2413,7 +2483,7 @@ class MainWindow(QMainWindow):
             return None
         if not (self.commands["detail_areas"].isChecked() or self.brush_kind() is not None):
             return None
-        strokes = tuple(self.controls.strokes())
+        strokes = self._page_strokes()
         if strokes == tuple(model.handling.strokes):
             return model.detail_areas
         h, w = model.region_id_map.shape
@@ -2438,7 +2508,7 @@ class MainWindow(QMainWindow):
             if self._painting is None:
                 self._show_painting()
             self._show_paint()
-            if page is None or page.model is None or tuple(page.model.handling.edits) == tuple(self.controls.edits()):
+            if page is None or page.model is None or tuple(page.model.handling.edits) == self._page_edits():
                 self._clear_pending()
             self._show_edit_marks()
             self.commands["without_edits"].setChecked(False)  # a new page: with its edits, as made
@@ -2457,7 +2527,7 @@ class MainWindow(QMainWindow):
 
         self.jobs.start(INSPECTION, inspect, context=page, label=translate("main_window", "Measuring the page for "
                                                                                           "the inspectors"))
-        if self._repick is not None and tuple(model.handling.edits) == tuple(self.controls.edits()):
+        if self._repick is not None and tuple(model.handling.edits) == self._page_edits():
             # The page an edit asked for: its region picked again, wherever its id is now.
             kept = self._region_at_point(self._repick)
             self._repick = None
@@ -2667,7 +2737,8 @@ class MainWindow(QMainWindow):
         page = self.current_page
         if regions and page is not None and page.model is not None and self._paint is not None:
             ids = page.model.region_id_map
-            edits = tuple(RegionEdit(RECOLOR, (region_edits.anchor(ids, region),), self._paint) for region in regions)
+            edits = tuple(self._on_picture(RegionEdit(RECOLOR, (region_edits.anchor(ids, region),), self._paint))
+                          for region in regions)
             label = (translate("main_window", "Recolor Region") if len(edits) == 1
                      else translate("main_window", "Recolor Regions"))
             self._repick = None
@@ -2692,7 +2763,7 @@ class MainWindow(QMainWindow):
                 or not self.commands["show_edits"].isChecked():
             return [], []
         model = page.model
-        kept = set(self.controls.edits())
+        kept = set(self._page_edits())
         made, missed = [], []
         for index, edit in enumerate(model.handling.edits):
             if edit not in kept or index >= len(model.edit_outcomes):
@@ -2767,7 +2838,8 @@ class MainWindow(QMainWindow):
         edge) round: every edit whose footprint it touches taken away -- one made, the pixels it changed; one not made
         (or not on the page shown yet), its point or line -- one step to undo, and the page made again."""
         page = self.current_page
-        edits = tuple(self.controls.edits())
+        painted = tuple(self.controls.edits())
+        edits = self._page_edits()  # where they are on the page
         if page is None or page.model is None or not edits:
             return
         model = page.model
@@ -2783,16 +2855,18 @@ class MainWindow(QMainWindow):
         made = tuple(model.handling.edits)
         known = edits[: len(made)] == made
         kept = []
-        for index, edit in enumerate(edits):
+        for index, (edit, as_painted) in enumerate(zip(edits, painted)):
             footprint = model.edit_footprints[index] if known and index < len(model.edit_footprints) else None
             if footprint is not None:
                 hit = footprint.touches(stroke)
+            elif not _on_page(edit.points):
+                hit = False  # outside the frame: nothing of it on the page to erase
             elif edit.kind == SPLIT:
                 hit = bool((region_edits.split_line(edit.points, (w, h)) & stroke).any())
             else:
                 hit = any(stroke[y, x] for x, y in (region_edits.pixel_at(p, (w, h)) for p in edit.points))
             if not hit:
-                kept.append(edit)
+                kept.append(as_painted)
         if len(kept) == len(edits):
             return  # no edit there: nothing to undo
         self.controls.set_edits(tuple(kept), translate("main_window", "Erase Region Edits"))
@@ -3122,11 +3196,27 @@ class MainWindow(QMainWindow):
         self._add_edit(RegionEdit(MERGE, (region_edits.anchor(ids, region), target)), target,
                        translate("main_window", "Merge Regions"), ([region], self._region_rgb(into)))
 
+    def _page_edits(self) -> tuple:
+        """The region edits where they are on the page (see ``core.framing``): as the page was made with them, in
+        order; one outside the frame has a point off the page."""
+        return self.controls.framing().framed_edits(tuple(self.controls.edits()))
+
+    def _page_strokes(self) -> tuple:
+        """The detail strokes where they are on the page, as the page was made with them; those off it left out."""
+        return self.controls.framing().framed_strokes(tuple(self.controls.strokes()))
+
+    def _on_picture(self, edit: RegionEdit) -> RegionEdit:
+        """``edit``, made on the page, as the document keeps it: its points on the picture (see ``core.framing``)."""
+        framing = self.controls.framing()
+        if framing.is_identity:
+            return edit
+        return RegionEdit(edit.kind, _on_picture(framing, edit.points), edit.rgb)
+
     def _add_edit(self, edit: RegionEdit, repick, label: str, shown: tuple = ()) -> None:
         """Add ``edit`` (``label`` to undo), shown at once as ``shown`` says (``_show_pending``'s arguments), and
         make the page again, the region at ``repick`` picked on it."""
         self._repick = repick
-        self.controls.add_edit(edit, label)
+        self.controls.add_edit(self._on_picture(edit), label)
         if shown:
             self._show_pending(*shown)
         self._sync_edit_commands()
@@ -3213,7 +3303,7 @@ class MainWindow(QMainWindow):
     def _hint_edit(self, index: int) -> None:
         """Edit ``index`` pointed at in the list (-1 for none): the region it made pointed out on the canvas, a
         split's line drawn, or, for an edit not made, where it was asked marked."""
-        edits = self.controls.edits()
+        edits = self._page_edits()
         if not 0 <= index < len(edits):
             self.show_hint()
             return
@@ -3268,7 +3358,7 @@ class MainWindow(QMainWindow):
 
     def _pick_edit(self, index: int) -> None:
         """A row of the edits picked: its region picked on the canvas, centered."""
-        edits = self.controls.edits()
+        edits = self._page_edits()
         if 0 <= index < len(edits):
             points = edits[index].points
             # A split's line runs off its region at both ends: its middle is in it.
@@ -3279,7 +3369,7 @@ class MainWindow(QMainWindow):
     def edit_rows(self) -> list[EditRow]:
         """The edits as the list shows them: each with its outcome on the page shown, if that page was made with
         these edits."""
-        edits = tuple(self.controls.edits())
+        edits = self._page_edits()
         page = self.current_page
         model = page.model if page is not None else None
         made = model is not None and tuple(model.handling.edits) == edits
