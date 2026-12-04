@@ -4,6 +4,60 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.44] - 2026-12-04
+
+### Changed
+- The README's screenshot shows the window as it is now, its settings panel a little wider for the page facts'
+  settings.
+
+## [2.0.43] - 2026-12-03
+
+### Changed
+- The painting time follows the sheet: it is worked out from the page as it is on paper, a moment for each region,
+  the length of the regions' outlines painted along at 11 cm a minute and their area filled in at 11 cm² a minute a
+  coat, so the same picture takes longer on a larger sheet (the cat at Medium: about 3-8 hours on 20 × 25 cm, 9-19 on
+  A3, 15-40 on A2). The paces are fitted to kit makers' stated hours for their numbered sections and for small kits.
+- Coloring on a screen, the page facts give a coloring time too, for a brush rather than a fill tool: 12 seconds a
+  region for a quick painter, an assumption, on the Analysis page and on the legend.
+- The time's settings are Time per region, Edge pace, Fill pace, Screen time per region and A slow painter takes,
+  in place of Time per region (quick and slow) and Time to brush on paint.
+
+## [2.0.42] - 2026-12-03
+
+### Added
+- Page facts on the legend (Document > Legend, off by default): the preview's legend and every export's print the
+  page's facts over the swatches, wrapped to the legend's width, and each color's paint beside its swatch on its name's
+  line ("7 ml in all" for a paint mixed into other colors too); a Number only legend gives each swatch a narrow column
+  for it. An export works the facts out for the page it writes. Coloring on a screen, the difficulty alone. Off, every
+  export is byte for byte as before.
+
+## [2.0.41] - 2026-12-03
+
+### Added
+- Page facts on the Analysis page: how hard the page is to paint, from 1 to 10 with what makes it so, roughly how
+  long it takes and how much paint in all; with colors mixed from your paints, how much of each paint to have. The
+  palette inspector gives each color's paint. They are worked out once a page in the background, and follow a page
+  facts setting at once. Coloring on a screen, the facts are the difficulty alone.
+
+## [2.0.40] - 2026-12-03
+
+### Added
+- A page's painting time, as a range from a quick painter to a slow one (45 to 90 seconds a region, and 5 minutes
+  for every 100 cm² of paint), fitted to kit makers' stated hours: a standard 40 × 50 cm kit 20 to 40 hours, a
+  detailed one 40 to 80, a 30 × 40 cm one 10 to 20. And the paint each color takes on paper, in milliliters (its area in 2 coats at 100 cm² a
+  milliliter, with 20% to spare), split among the paints a mixed color is mixed from by its recipe's parts. Worked
+  out in the core (`core/page_facts.py`) for the page facts to come.
+- Six settings for them, under Document > Advanced > Page facts: Time per region (quick and slow), Time to brush on
+  paint, Paint coverage, Coats and Paint to spare. They change nothing about the page, and apply at once.
+
+## [2.0.39] - 2026-12-03
+
+### Added
+- A page's difficulty, scored from 1 to 10 with what makes it hard (its colors, how small its regions are on paper,
+  how many numbers sit beside their regions), worked out in the core (`core/page_facts.py`) for the page facts to
+  come. The benchmark reports it as an informing column, `difficulty`: on the 22 pictures it rises from Beginner to
+  Realistic on each, from a median of 4 to 7 on A4.
+
 ## [2.0.38] - 2026-12-02
 
 ### Fixed

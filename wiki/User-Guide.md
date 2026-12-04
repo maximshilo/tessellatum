@@ -20,8 +20,9 @@ The window follows your system's light or dark appearance, and changes with it w
     read (line art, faces and subject, text);
   - **Generation**: the difficulty and the settings that shape the regions;
   - **Colors**: what the page is colored with, where its colors come from, the palette and mixing;
-  - **Document**: the paper, lines and numbers, their tone, and the legend;
-  - **Analysis**: the page measured on paper, its issues, and overlays to see them (see [Analysis](#analysis)).
+  - **Document**: the paper, lines and numbers, their tone, the legend, and what the page facts are worked out from;
+  - **Analysis**: the page's facts (how hard, how long, how much paint), the page measured on paper, its issues, and
+    overlays to see them (see [Analysis](#analysis)).
 
   Clicking the page already shown folds the sidebar away; clicking any page brings it back.
 - **Sidebar**: a search field on top (Ctrl+F; see [Finding a setting](#finding-a-setting)), then the category's
@@ -157,7 +158,8 @@ paints. That share is measured in the background once the page is made, and fill
 - **Grid** shows swatches with their numbers; click it again for the list.
 - **Find** a color by its number ("12") or a word of its name.
 - Click a color (or move to it with the arrow keys) to see it in full: its hex and RGB, its recipe if it is mixed, its
-  share of the page and its area on paper, and its number of regions. Its regions are highlighted on the canvas, tinted
+  share of the page and its area on paper, its number of regions, and on paper the paint it takes (see
+  [Page facts](#page-facts)). Its regions are highlighted on the canvas, tinted
   and outlined in the accent; **Isolate** dims the rest. The highlight is drawn over the page, never into an export.
   Esc lets go of it.
 - **Copy** the hex (Ctrl+C, or the Copy button), or the RGB or name from the button's menu or a color's right-click
@@ -232,9 +234,11 @@ takes them away, and undo brings them back.
 ## Analysis
 
 The Analysis page of the sidebar (View > Analysis, Ctrl+Shift+5, or the chart button at the foot of the activity bar)
-measures the page shown on paper, as the project's own quality benchmark does. It measures in the background while
-the page is open, once a page:
+tells the page's facts, and measures the page shown on paper, as the project's own quality benchmark does. It measures
+in the background while the page is open, once a page:
 
+- **Page facts** (see [Page facts](#page-facts)): how hard the page is to paint, roughly how long it takes, and the
+  paint it takes.
 - **Measures**: the colors and regions, regions per cm², the smallest region, the narrowest region (the widest brush
   that fits in it), the share of the page thinner than the brush (leaving out corners' points, which a brush's tip
   fills), the numbers written on leader lines, cramped, or smaller than the page's smallest size, and the regions with
@@ -247,6 +251,31 @@ the page is open, once a page:
   shares the most edge with (see [Editing regions](#editing-regions)).
 - **Show on the canvas**: the parts thinner than the brush, the small regions and the numbers on leader lines, each
   drawn over the page in its own color. They are off until asked for, and never reach an export.
+
+### Page facts
+
+The first thing a painter asks of a page is how long it will take and how much paint it needs. The Analysis page
+answers, for the page as made (its region edits included):
+
+- **Difficulty**, from 1 to 10, with what makes it hard: its colors, how small its regions are on paper (half of them
+  under a size), and how many of its numbers are written beside their regions on a leader line. The presets score
+  about 4 (Beginner) to 7 (Realistic) on most pictures; a larger sheet makes the same picture's regions larger, and
+  the page easier.
+- **Painting time**, a range from a quick painter to a slow one, from the page on its sheet: a moment for each
+  region, the length of the regions' outlines to paint along, and their area to fill in, coat by coat. A larger sheet
+  takes longer: the cat in the samples at Medium, about 3 to 8 hours on 20 × 25 cm, 15 to 40 on A2. It is
+  an estimate, fitted to what kit makers state for their kits (500 to 800 sections 15 to 25 hours, a small kit 2 to 6
+  hours), not a measurement.
+- **Paint**, in milliliters in all: each color's area on paper in 2 coats, at 100 cm² a milliliter (an artists'
+  acrylic brushed on), with 20% to spare. Each color's own is in the palette inspector. With colors mixed from your
+  paints, **Paints to have** lists how much of each paint the page takes, as itself and in the colors mixed from it,
+  by the recipes' parts.
+
+Coloring on a screen, the page facts are the difficulty and the **coloring time**: 12 seconds a region for a quick
+painter with a brush (not a fill tool), twice as long for a slow one; there is no paint to work out. Every number the
+time and the paint come from is a setting, under Document > Advanced > **Page facts**: Time per region, Edge pace
+and Fill pace on paper, Screen time per region, A slow painter takes, Paint coverage, Coats and Paint to spare. They
+change nothing about the page, and the facts follow them at once.
 
 ## Menus and shortcuts
 
@@ -558,7 +587,7 @@ group lists them by name):
 |---|---|
 | Generation | Faces and subject (dark marks, face tones), Line art, Text, Edges, Corners, Resolution |
 | Colors | Mixing |
-| Document | Tone (the three grays), Lines (line smoothing), Numbers (leaders, gap beside text, necks) |
+| Document | Tone (the three grays), Lines (line smoothing), Numbers (leaders, gap beside text, necks), Page facts (time per region, outline and fill paces, screen time per region, a slow painter's time, paint coverage, coats, paint to spare) |
 
 Open a picture, pick a difficulty, generate and export: none of it takes an Advanced setting. Every section, the
 Advanced groups and their parts included, shows **Reset** in its header while something under it is changed: it puts the sliders
@@ -633,6 +662,15 @@ preset again. A setting that does nothing with the other choices as they are is 
   picture's own colors are headed "Recipes from your paints list: mix each in the parts given", so they don't read as
   the paints the page was made of.
   Changing it redraws the preview's legend at once and applies to the next export, without making the page again.
+- **Page facts on the legend** (off by default): prints the page's facts (see [Page facts](#page-facts)) over the
+  legend, on the preview and on an export: a short paragraph ("Difficulty 6 of 10: small regions (half under 10 sq
+  mm), numbers beside their regions (51%). Painting time about 20-45 hours (an estimate). Paint about 13 ml in all;
+  each color's beside it."), and each color's paint beside its swatch, right-aligned on its name's line ("1.5 ml"; a
+  paint that colors mixed from your paints use too, all of it: "7 ml in all"). With Number only, each swatch gets a
+  narrow column for it. Paints that are only mixed into the legend's colors are named at the end of the paragraph.
+  Coloring on a screen, the paragraph is the difficulty and the coloring time. The legend prints in English, as the
+  rest of it does.
+  Off, the legend and every export are exactly as before.
 - **Leader width**: 0.1 mm by default, half the default line, so a leader doesn't read as a boundary. Numbers keep as
   clear of a leader as of a line however thin it is drawn.
 - **Line smoothing**: how far along a line its pixel staircase is smoothed.

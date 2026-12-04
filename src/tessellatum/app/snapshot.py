@@ -17,6 +17,7 @@ from typing import Mapping
 
 from tessellatum.core import difficulty, settings, swatches
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
+from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import AS_IS, Handling
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -70,7 +71,7 @@ def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_
 _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
-    "detail": "detail", "text": "text", "background": "background",
+    "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts",
 }
 
 
@@ -82,6 +83,7 @@ class DocumentSettings:
     paper: str = DEFAULT_PAPER
     medium: str = difficulty.DEFAULT_MEDIUM
     legend: str = DEFAULT_LEGEND_DETAIL
+    legend_facts: bool = False  # the page facts printed on the legend
     colors_from: str = PICTURE_COLORS
     paints: tuple = ()  # the paints listed, (name, (r, g, b)) each, kept whatever the colors come from
     mix: bool = False
@@ -151,6 +153,10 @@ class DocumentSettings:
     def page_style(self) -> PageStyle:
         return PageStyle(**self._owned(settings.STYLE), paper=self.paper, legend_detail=self.legend)
 
+    def facts_settings(self) -> FactsSettings:
+        """What the page facts' painting time and paint are worked out from: nothing about the page."""
+        return FactsSettings(**self._owned(settings.FACTS), on_legend=self.legend_facts)
+
     def paints_used(self) -> tuple:
         """The paints the page takes its colors from: none unless Colors from is My paints."""
         return self.paints if self.colors_from == MY_PAINTS else ()
@@ -165,7 +171,7 @@ class DocumentSettings:
 
     def changed_entries(self, made: DocumentSettings) -> tuple[str, ...]:
         """The registry's entries, by name, that differ from ``made`` (a page's) and change the page: not the
-        legend's detail nor the export's options, which an export applies without making the page again. Empty if the
+        legend's detail or facts nor the export's options, which an export applies without making the page again. Empty if the
         page made with ``made`` is the page these would make; otherwise never empty (``"settings"``, which the registry
         doesn't know, if the difference is in nothing named)."""
         if made.generation_key() == self.generation_key():
@@ -176,9 +182,10 @@ class DocumentSettings:
         names += [
             s.name for s in settings.SETTINGS
             if made.values[s.name] != self.values[s.name] and not (preset and s.owner == settings.DIFFICULTY)
+            and s.owner != settings.FACTS  # the page facts' assumptions change nothing about the page
         ]
         for name, entry in _CHOICE_FIELDS.items():
-            if entry not in ("legend_detail", "preset") and getattr(made, name) != getattr(self, name):
+            if entry not in ("legend_detail", "legend_facts", "preset") and getattr(made, name) != getattr(self, name):
                 names.append(entry)
         if made.strokes != self.strokes:
             names.append(STROKES)

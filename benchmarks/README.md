@@ -408,6 +408,7 @@ whether a brush can paint the bands a gradient breaks into:
 | labels on lines | numbers with any ink of a line in their box: of the page's lines, or of the leader lines that point a number into its region | lower (0) |
 | overlapping labels | numbers whose box overlaps another number's | lower (0) |
 | leaders | numbers written outside their region, with a leader pointing in | informational |
+| difficulty | how hard the page is to paint, 1 to 10, as the app's page facts score it (`core/page_facts.py`: colors, the median region on paper, the share of numbers on leaders; from 2.0.39); `case.json` also has the value it is rounded from, `difficulty_value` | informational |
 | compactness p10 / median | 4πA/P² over the regions: 1 for a disk, lower for stretched or ragged ones | higher |
 | lines per boundary | lines drawn along each boundary between two regions; `case.json` also records the shares with two or more (`doubled_boundary_fraction`) and with none (`undrawn_boundary_fraction`) | 1 |
 | lines per boundary (clear) | the same, over the boundary clear of junctions, where the count means what it says; `case.json` also records how much of the boundary that is, as `clear_boundary_fraction` | 1 |

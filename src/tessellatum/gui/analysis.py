@@ -1,5 +1,9 @@
-"""The Analysis page of the sidebar: the page measured as the benchmark judges it, its issues, and overlays to see them.
+"""The Analysis page of the sidebar: the page's facts, the page measured as the benchmark judges it, its issues, and
+overlays to see them.
 
+- **Page facts** (``core.page_facts``): how hard the page is to paint, from 1 to 10, with what makes it so; on paper,
+  roughly how long it takes, a range of hours, and the paint it takes in all, and with mixed colors each paint's
+  share. Worked out once a page off the GUI thread, and again at once from that when a page facts setting changes.
 - **Measures**, on paper: the colors and regions, regions per cm², the smallest region and the narrowest one, the share
   of the page thinner than the brush (its corners' tips left out, as a painter fills those with the brush's point),
   the numbers written on leaders, cramped or smaller than the page's smallest size, and the regions with no number.
@@ -23,7 +27,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from tessellatum.gui.i18n import number, translate
+from tessellatum.core import page_facts
+from tessellatum.gui.i18n import number, term, translate
 
 NARROW_PARTS, SMALL_REGIONS, LEADERS = "narrow", "small", "leaders"
 OVERLAYS = (NARROW_PARTS, SMALL_REGIONS, LEADERS)
@@ -77,6 +82,51 @@ def metric_rows(measures) -> list[tuple[str, str]]:
     return rows
 
 
+def fact_rows(facts, paint: bool = True) -> list[tuple[str, str, str]]:
+    """``facts`` (``core.page_facts.PageFacts``) as the Analysis page lists them: (name, value, tooltip) rows. Without
+    ``paint`` (colored on a screen), the difficulty and the coloring time."""
+    rows = [(
+        translate("analysis", "Difficulty"),
+        page_facts.difficulty_text(facts.difficulty, term),
+        translate("analysis", "From 1 to 10, from the page's colors, how small its regions are on paper and how many "
+                              "of its numbers are written beside their regions."),
+    )]
+    settings_tip = translate("analysis", "Set what it is worked out from under Document > Advanced > Page facts.")
+    hours = translate("analysis", "{0} (an estimate)").format(page_facts.hours_text(facts.hours, term))
+    if not paint:
+        rows.append((
+            translate("analysis", "Coloring time"), hours,
+            translate("analysis", "From a quick painter to a slow one, coloring each region with a brush, not a fill "
+                                  "tool, from how many regions the page has.") + " " + settings_tip,
+        ))
+        return rows
+    rows.append((
+        translate("analysis", "Painting time"), hours,
+        translate("analysis", "From a quick painter to a slow one, from the page on its sheet: its regions, the "
+                              "length of their outlines and the area they paint, so a larger sheet takes longer. Fitted "
+                              "to kit makers' stated hours.") + " " + settings_tip,
+    ))
+    rows.append((
+        translate("analysis", "Paint"),
+        translate("analysis", "{0} in all").format(page_facts.ml_text(facts.total_ml, term)),
+        translate("analysis", "The paint the page's area takes in the coats set, with some to spare; each color's is "
+                              "in the palette inspector.") + " " + settings_tip,
+    ))
+    if facts.paints:
+        lines = [translate("analysis", "{name}: {amount}").format(name=name, amount=page_facts.ml_text(ml, term))
+                 for name, ml in facts.paints]
+        rows.append((
+            translate("analysis", "Paints to have"),
+            NEWLINE.join(lines),
+            translate("analysis", "How much of each of your paints the page takes, as itself and in the colors mixed "
+                                  "from it."),
+        ))
+    return rows
+
+
+NEWLINE = chr(10)
+
+
 def issue_groups(measures) -> list[tuple[str, str, list[int]]]:
     """The issues: (title, what it means, the region ids, largest first), each a measure's regions."""
     m = measures
@@ -127,6 +177,15 @@ class AnalysisPanel(QWidget):
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setProperty("role", "secondary")
+        self.facts_box = QWidget()
+        self.facts_box.setObjectName("pageFacts")
+        self.facts_layout = QFormLayout(self.facts_box)
+        self.facts_layout.setContentsMargins(0, 0, 0, 0)
+        self.facts_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        self.facts_note = QLabel(translate("analysis", "Colored on a screen: no paint is worked out."))
+        self.facts_note.setWordWrap(True)
+        self.facts_note.setProperty("role", "secondary")
+        self.facts_heading = self._heading(translate("analysis", "Page facts"))
         self.metrics = QWidget()
         self.metrics_layout = QFormLayout(self.metrics)
         self.metrics_layout.setContentsMargins(0, 0, 0, 0)
@@ -148,6 +207,9 @@ class AnalysisPanel(QWidget):
             overlays_layout.addWidget(check)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
+        layout.addWidget(self.facts_heading)
+        layout.addWidget(self.facts_box)
+        layout.addWidget(self.facts_note)
         layout.addWidget(self.status)
         layout.addWidget(self._heading(translate("analysis", "Measures")))
         layout.addWidget(self.metrics)
@@ -158,7 +220,9 @@ class AnalysisPanel(QWidget):
         self.issues.itemActivated.connect(self._activated)
         self.issues.currentItemChanged.connect(self._on_current)
         self._measures = None
+        self._facts = None
         self.show_measures(None)
+        self.show_facts(None)
 
     @staticmethod
     def _heading(text: str) -> QLabel:
@@ -168,6 +232,30 @@ class AnalysisPanel(QWidget):
 
     def measures(self):
         return self._measures
+
+    def facts(self):
+        return self._facts
+
+    def show_facts(self, facts, paint: bool = True) -> None:
+        """Show ``facts`` (``core.page_facts.PageFacts``), the painting time and paint only with ``paint`` (on paper);
+        None hides them, until a page is measured."""
+        self._facts = facts
+        while self.facts_layout.rowCount():
+            self.facts_layout.removeRow(0)
+        shown = facts is not None
+        for widget in (self.facts_heading, self.facts_box):
+            widget.setVisible(shown)
+        self.facts_note.setVisible(shown and not paint)
+        if not shown:
+            return
+        for name, value, tip in fact_rows(facts, paint):
+            text = QLabel(value)
+            text.setWordWrap(True)
+            text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            text.setToolTip(tip)
+            text.setAccessibleName(translate("analysis", "{name}: {value}").format(name=name, value=value))
+            text.setAccessibleDescription(tip)
+            self.facts_layout.addRow(name, text)
 
     def overlays(self) -> set[str]:
         """The overlays asked for."""

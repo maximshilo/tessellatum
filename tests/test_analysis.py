@@ -17,10 +17,10 @@ pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
 from PySide6.QtGui import QImage  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFormLayout  # noqa: E402
 
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB  # noqa: E402
-from tessellatum.core import difficulty, measures, pipeline, print_size  # noqa: E402
+from tessellatum.core import difficulty, measures, page_facts, pipeline, print_size  # noqa: E402
 from tessellatum.gui import analysis, main_window  # noqa: E402
 from tessellatum.gui.actions import ANALYSIS  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
@@ -189,6 +189,80 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
     _settle(window)
     assert calls == [1, 1] and window.analysis.measures() is None
     assert not window.jobs.is_running(ANALYSIS_JOB)
+
+
+# -- The page facts ----------------------------------------------------------------------------------------------------
+def test_the_page_facts_show_once_the_page_is_measured(window):
+    facts = window.page_facts()
+    assert facts is not None and window.analysis.facts() == facts
+    assert 1 <= facts.difficulty.score <= 10 and 0 < facts.hours[0] < facts.hours[1] and facts.total_ml > 0
+    assert window.analysis.facts_layout.rowCount() == len(analysis.fact_rows(facts)) == 3
+    assert window.analysis.facts_note.isHidden()
+    assert window.inspector.paint() == facts.color_ml
+    names = [window.analysis.facts_layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text()
+             for row in range(3)]
+    assert names == ["Difficulty", "Painting time", "Paint"]
+
+
+def test_a_page_facts_setting_changes_them_at_once_and_not_the_page(window):
+    page, made = window.current_page, window.controls.snapshot()
+    before = window.page_facts()
+    assert window.controls.controls["coats"].type_text("3")
+    _app.processEvents()
+    after = window.page_facts()
+    assert after.total_ml == pytest.approx(before.total_ml * 1.5)
+    assert window.analysis.facts() == after and window.inspector.paint() == after.color_ml
+    assert after.difficulty == before.difficulty and after.hours[0] > before.hours[0]  # a third coat to fill in
+    assert window.controls.snapshot().changed_entries(made) == ()  # the page stands: nothing to make again
+    _settle(window)
+    assert window.current_page is page
+
+
+def test_on_a_screen_the_facts_are_the_difficulty_and_the_coloring_time(window):
+    window.controls.medium_combo.setCurrentText(difficulty.SCREEN_MEDIUM)
+    _app.processEvents()
+    layout = window.analysis.facts_layout
+    names = [layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text() for row in range(layout.rowCount())]
+    assert names == ["Difficulty", "Coloring time"]
+    regions = window.current_page.num_regions
+    assert window.page_facts().hours[0] == pytest.approx(regions * page_facts.SCREEN_REGION_SECONDS / 3600, rel=0.05)
+    assert not window.analysis.facts_note.isHidden()
+    assert window.inspector.paint() is None
+
+
+def test_the_legend_prints_the_facts_once_asked_and_the_page_stands(window):
+    page, made = window.current_page, window.controls.snapshot()
+    before = window.preview._legend.height()
+    assert window._legend_facts_shown is None  # off by default
+    window.controls.legend_facts_check.setChecked(True)
+    _app.processEvents()
+    shown = window._legend_facts_shown
+    assert shown is not None and shown.text.startswith("Difficulty ") and len(shown.ml) == len(page.palette_rgb)
+    assert window.preview._legend.height() > before  # the paragraph over the swatches
+    assert window.controls.snapshot().changed_entries(made) == () and window.current_page is page
+    # A page facts setting changes what the legend prints, at once.
+    assert window.controls.controls["coats"].type_text("4")
+    _app.processEvents()
+    assert window._legend_facts_shown != shown
+    window.controls.medium_combo.setCurrentText(difficulty.SCREEN_MEDIUM)
+    _app.processEvents()
+    assert window._legend_facts_shown.ml is None and "hours" not in window._legend_facts_shown.text
+    window.controls.legend_facts_check.setChecked(False)
+    _app.processEvents()
+    assert window._legend_facts_shown is None
+
+
+def test_fact_rows_list_each_paint_with_mixed_colors():
+    from tessellatum.core import page_facts
+
+    found = page_facts.difficulty(3, np.full(50, 20.0), 5)
+    facts = page_facts.PageFacts(found, (2.0, 4.0), (1.0, 2.0, 8.0), (("Titanium white", 7.0), ("Ivory black", 4.0)))
+    rows = analysis.fact_rows(facts)
+    assert [row[0] for row in rows] == ["Difficulty", "Painting time", "Paint", "Paints to have"]
+    assert rows[1][1] == "about 2–4 hours (an estimate)"
+    assert rows[2][1] == "about 11 ml in all"
+    assert rows[3][1].splitlines() == ["Titanium white: about 7 ml", "Ivory black: about 4 ml"]
+    assert all(row[2] for row in rows)  # each says what it comes from
 
 
 def test_an_issue_picks_its_region_and_the_overlays_are_off_until_asked(window):

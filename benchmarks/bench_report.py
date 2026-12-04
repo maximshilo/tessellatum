@@ -178,6 +178,8 @@ METRICS = (
         target=Target(0),
     ),
     Metric("leader_labels", "leaders", "{:d}"),
+    # How hard the page is to paint, 1 to 10, as the app's page facts score it (from 2.0.39): it only informs.
+    Metric("difficulty_score", "difficulty", "{:d}"),
     Metric("compactness_p10", "compactness p10 ↑", "{:.2f}", "paintable", "higher", sigma=0.023, sigma_export=0.020),
     Metric("compactness_median", "compactness median ↑", "{:.2f}", "paintable", "higher", sigma=0.036, sigma_export=0.029),
     Metric("lines_per_boundary", "lines per boundary", "{:.2f}", "clean drawing", ideal=1.0, sigma=0.10, sigma_export=0.048),

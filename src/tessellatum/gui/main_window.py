@@ -52,9 +52,9 @@ from tessellatum.app.jobs import (
 from tessellatum.app.recovery import RecoveryStore, Snapshot
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, measures, mixing, pipeline, swatches
+from tessellatum.core import difficulty, export, measures, mixing, page_facts, pipeline, swatches
 from tessellatum.core.difficulty import SCREEN_MEDIUM
-from tessellatum.core.legend import NAME_RECIPE, render_legend
+from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import GeneratedPage
 from tessellatum.core.strokes import (
@@ -265,6 +265,13 @@ FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden
 STALE_NAMED = 3  # how many changed settings the out-of-date status names
 
 
+def legend_facts(facts: page_facts.PageFacts, page: GeneratedPage, paint: bool) -> LegendFacts:
+    """``facts`` as ``page``'s legend prints them: the paragraph, and on ``paint`` (on paper) each color's paint."""
+    names = list(page.color_names or ())
+    ml = page_facts.swatch_ml_texts(facts, page.mixes, names) if paint else None
+    return LegendFacts(page_facts.legend_text(facts, names, paint), ml)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, store: QSettings | None = None, presets: PresetStore | None = None,
                  recovery: RecoveryStore | None = None):
@@ -405,6 +412,8 @@ class MainWindow(QMainWindow):
         self._missed_edits = 0  # how many edits the page shown couldn't make, to tell of more
         self._region: int | None = None  # the region picked on the canvas, by its id in the page's region map
         self._stats: tuple[object, measures.RegionStats] | None = None  # (page, its regions' areas and boxes)
+        self._facts_basis: tuple[object, page_facts.PageBasis] | None = None  # (page, what its facts come from)
+        self._legend_facts_shown: LegendFacts | None = None  # the facts the preview's legend was last drawn with
         self._picking_color = False
         self.activity_bar = ActivityBar()
         self.splitter = QSplitter()
@@ -712,6 +721,7 @@ class MainWindow(QMainWindow):
         self.regions_island.color_menu.aboutToShow.connect(self._fill_paint_menu)
         commands["show_edits"].toggled.connect(lambda _on: self._show_edit_marks())
         self.controls.settings_changed.connect(lambda _settings: self._show_edit_marks())
+        self.controls.settings_changed.connect(lambda _settings: self._show_facts())
         self.regions_button.clicked.connect(lambda on: self.region_tools_on() if on else self.region_tools_off())
         for command_id in REGION_TOOL_COMMANDS:
             commands[command_id].toggled.connect(lambda on, c=command_id: self._on_region_tool(c, on))
@@ -2092,9 +2102,11 @@ class MainWindow(QMainWindow):
                 self._show_region_fix()
         elif job.kind == INSPECTION:
             if job.context is self.current_page:
-                coverage, stats = result
+                coverage, stats, basis = result
                 self._stats = (job.context, stats)
+                self._facts_basis = (job.context, basis) if basis is not None else None
                 self.inspector.set_coverage(coverage, self._page_px_per_mm())
+                self._show_facts()
 
     def _explain(self, job: Job) -> str:
         """``job``'s failure in words that say what to try (see ``app.errors``)."""
@@ -2413,8 +2425,9 @@ class MainWindow(QMainWindow):
         """List the page shown's colors in the inspector, and measure how much of it each paints, in the background."""
         page = self.current_page
         kept = self._kept_region(page)
-        self._region, self._stats = None, None
+        self._region, self._stats, self._facts_basis = None, None, None
         self.inspector.show_page(page)
+        self._show_facts()
         self.region_inspector.show_regions(None, [])
         self.region_inspector.show_region(None)
         self._show_color_highlight()
@@ -2433,10 +2446,13 @@ class MainWindow(QMainWindow):
             self.jobs.drop(INSPECTION)
             return
         model = page.model
+        px_per_mm = self._page_px_per_mm()
 
         def inspect(_progress, _should_cancel):
             coverage = measures.color_coverage(model.region_id_map, model.region_color, len(page.palette_rgb))
-            return coverage, measures.region_stats(model.region_id_map)
+            basis = None if px_per_mm is None else page_facts.page_basis(
+                model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm)
+            return coverage, measures.region_stats(model.region_id_map), basis
 
         self.jobs.start(INSPECTION, inspect, context=page, label=translate("main_window", "Measuring the page for "
                                                                                           "the inspectors"))
@@ -3306,6 +3322,29 @@ class MainWindow(QMainWindow):
         height, width = page.model.region_id_map.shape
         return print_scale((width, height), page.drawing.style.paper_format).px_per_mm
 
+    # -- The page facts ---------------------------------------------------------------------------------------
+    def page_facts(self) -> page_facts.PageFacts | None:
+        """The page shown's facts (``core.page_facts``) with the document's page facts settings, once it is measured;
+        None until then, and with no page."""
+        page = self.current_page
+        if self._facts_basis is None or self._facts_basis[0] is not page or page is None:
+            return None
+        chosen = self.controls.snapshot()
+        screen = chosen.medium == difficulty.SCREEN_MEDIUM
+        return page_facts.facts_of(self._facts_basis[1], page.mixes, page.color_names, chosen.facts_settings(), screen)
+
+    def _show_facts(self) -> None:
+        """The page facts on the Analysis page, and each color's paint in the palette inspector: the paint on paper
+        only, as colored on a screen there is none, and the time timed for a screen there. Worked out again at once
+        from what the page was measured as (``_facts_basis``) when a setting changes."""
+        facts = self.page_facts()
+        paint = self.controls.snapshot().medium != difficulty.SCREEN_MEDIUM
+        self.analysis.show_facts(facts, paint)
+        self.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
+        page = self.current_page
+        if page is not None and page.drawing is not None and self._legend_facts(page) != self._legend_facts_shown:
+            self._show_legend()  # the legend prints the facts, and they changed
+
     # -- The analysis -----------------------------------------------------------------------------------------
     def analysis_shown(self) -> bool:
         return self.controls.category() == ANALYSIS and self.sidebar_visible()
@@ -3658,12 +3697,22 @@ class MainWindow(QMainWindow):
         if recipes is _NOT_MIXED:
             recipes = None
             self._mix_recipes(key)
+        facts = self._legend_facts(page)
+        if page is self.current_page:
+            self._legend_facts_shown = facts
         legend = render_legend(
             palette_bgr, round(page.page.width * legend_scale), page_px_per_mm * legend_scale,
             self.controls.get_legend_detail(), names=page.color_names or None, recipes=recipes,
-            mixes=page.mixes or None,
+            mixes=page.mixes or None, facts=facts,
         )
         return legend, legend_scale
+
+    def _legend_facts(self, page: GeneratedPage) -> LegendFacts | None:
+        """The page facts ``page``'s legend prints, if Page facts on the legend is on and the page shown is measured
+        (see ``page_facts``); on a screen, no paint."""
+        chosen = self.controls.snapshot()
+        facts = self.page_facts() if chosen.legend_facts and page is self.current_page else None
+        return None if facts is None else legend_facts(facts, page, chosen.medium != difficulty.SCREEN_MEDIUM)
 
     def _recipes(self, page: GeneratedPage):
         """What ``page``'s legend recipes are mixed for, and them: (None, None) if the legend shows none; the mixed
@@ -3902,6 +3951,22 @@ class MainWindow(QMainWindow):
         def legend_recipes():
             return mix_recipes(*key) if recipes is _NOT_MIXED else recipes
 
+        # The page facts, if the legend prints them: worked out for the page written, as the file is.
+        chosen = self.controls.snapshot()
+        facts_settings, paint = chosen.facts_settings(), chosen.medium != difficulty.SCREEN_MEDIUM
+
+        def legend_page_facts():
+            model = page.model
+            if not facts_settings.on_legend or model is None:
+                return None
+            height, width = model.region_id_map.shape
+            px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
+            facts = page_facts.page_facts(
+                model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm, page.mixes,
+                page.color_names, facts_settings, screen=not paint,
+            )
+            return legend_facts(facts, page, paint)
+
         # A palette written as several files: the save dialog asked about the name chosen, not about the others. Asked
         # here, of the page written: made again with the settings now, it can have more colors than the one shown.
         if fmt == PALETTE:
@@ -3930,6 +3995,7 @@ class MainWindow(QMainWindow):
                 export.save_pdf(
                     page.drawing, page.palette_rgb, path, version=version, painting=page.painting,
                     names=page.color_names or None, recipes=legend_recipes(), mixes=page.mixes or None,
+                    facts=legend_page_facts(),
                 )
                 return page.page.size
 
@@ -3949,7 +4015,7 @@ class MainWindow(QMainWindow):
             SAVE,
             lambda _p, _c: export.export_png(
                 page.drawing, page.palette_rgb, path, dpi, version, page.painting, names=page.color_names or None,
-                recipes=legend_recipes(), mixes=page.mixes or None,
+                recipes=legend_recipes(), mixes=page.mixes or None, facts=legend_page_facts(),
             ),
             cancellable=False, label=translate("main_window", "PNG {0} at {dpi:.0f} dpi").format(path.name, dpi=dpi),
             context=lambda size: self._on_export_saved(page, path, size),
