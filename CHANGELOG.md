@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.52] - 2026-12-05
+
+### Fixed
+- The macOS app showed no menu bar of its own: with `tessellatum-cli` beside it, PyInstaller marked the bundle
+  background-only. The bundle now says it is the window's app (and draws at the Retina display's resolution).
+
 ## [2.0.51] - 2026-12-04
 
 ### API

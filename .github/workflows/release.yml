@@ -94,7 +94,11 @@ jobs:
           [ -f "$cli" ] || { echo "$cli is missing" >&2; exit 1; }
           models=$(find "$app" \( -name '*.onnx' -o -name lbpcascade_animeface.xml \) | wc -l)
           [ "$models" -ge 4 ] || { echo "the bundled models are missing from the build ($models found)" >&2; exit 1; }
-          if [ "${{ runner.os }}" = macOS ]; then codesign --verify --deep --strict "$app"; fi
+          if [ "${{ runner.os }}" = macOS ]; then
+            codesign --verify --deep --strict "$app"
+            # A background-only app gets no menu bar: the bundle must be the window's (packaging/tessellatum.spec).
+            [ "$(plutil -extract LSBackgroundOnly raw "$app/Contents/Info.plist")" = false ]               || { echo "the app bundle is marked background-only" >&2; exit 1; }
+          fi
           du -sh "$app"
           echo "APP=$app" >> "$GITHUB_ENV"
           echo "EXE=$exe" >> "$GITHUB_ENV"
