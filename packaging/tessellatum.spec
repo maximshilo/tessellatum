@@ -82,4 +82,7 @@ if sys.platform == "darwin":
         name="Tessellatum.app",
         icon=str(macos_icon) if macos_icon.exists() else None,
         bundle_identifier="app.tessellatum.desktop",
+        # The bundle takes its kind from the last executable in it, tessellatum-cli, a console one, and PyInstaller
+        # marks a console app background-only: no menu bar, no Dock icon. The app is the window, so say so.
+        info_plist={"LSBackgroundOnly": False, "NSHighResolutionCapable": True},
     )
