@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.53] - 2026-12-07
+
+### Changed
+- The tools that change the page have a bar of their own, under the views' bar over the canvas: **Frame** (Frame
+  Picture's dialog, there beside the Edit menu and the Source page), **Brush** and **Regions**, each with its icon. The
+  views' bar keeps the views, Compare and whether the page is up to date. The tools bar shows while a picture is open,
+  and stays in focus mode.
+
 ## [2.0.52] - 2026-12-05
 
 ### Fixed

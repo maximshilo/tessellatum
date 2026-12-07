@@ -31,7 +31,9 @@ The window follows your system's light or dark appearance, and changes with it w
   fold or unfold it, and its **Reset**, shown while something in it is changed, to put just that section back.
   Generate Preview and Export stay at its foot on every page.
 - **Canvas** (middle): the page, with its own toolbar above it (the version shown, Compare, and whether the page
-  shown is up to date) and the zoom under it. On a narrow window, what doesn't fit goes into a toolbar's » menu. The preview's state reads
+  shown is up to date), the tools bar under that (**Frame**, **Brush** and **Regions**: see
+  [Framing the picture](#framing-the-picture), [The detail brush](#the-detail-brush) and
+  [Editing regions](#editing-regions)) and the zoom under the page. On a narrow window, what doesn't fit goes into a toolbar's » menu. The preview's state reads
   **Up to date** (the page the settings make), **Out of date** (a setting that changes the page moved since; its
   tooltip names them), **Generating…**, or **Cancelled** / **Failed** with **· earlier preview** when the page asked
   for didn't come and the one shown is from before. How soon a change shows:
@@ -83,7 +85,7 @@ the zoom and the scroll:
 
 ### The detail brush
 
-On a photograph or a painting, you decide where the page spends its detail. The **Brush** button above the canvas
+On a photograph or a painting, you decide where the page spends its detail. The **Brush** button on the tools bar
 turns the brush on, and its tools float over the top of the canvas while it is: **More Detail**, **Simpler** and
 **Eraser**, the brush's size (a slider, with a dot as large as the brush), **Clear** and **Done**. The same brushes
 are in **Edit > Detail Brush**. With **More Detail** (Ctrl+Shift+M), drag over the page where you want smaller regions
@@ -178,7 +180,7 @@ with the same regions (a change to the lines or the numbers), and let go when th
 
 ### Editing regions
 
-Where the page got a region wrong, change it by hand, on the canvas. The **Regions** button above the canvas
+Where the page got a region wrong, change it by hand, on the canvas. The **Regions** button on the tools bar
 turns the region tools on; they float over the top of the canvas while they are, as the detail brush's do (the two
 take turns), and **Done** turns them off. The same tools are in **Edit > Regions**.
 
@@ -370,7 +372,8 @@ framing (below), so a photo stored sideways opens upright. A project saved befor
 
 ### Framing the picture
 
-**Edit > Frame Picture…** (Ctrl+Shift+C), or **Frame Picture…** under the picture on the Source page, crops, turns,
+**Frame** on the tools bar, **Edit > Frame Picture…** (Ctrl+Shift+C), or **Frame Picture…** under the picture on the
+Source page crops, turns,
 mirrors or straightens the picture before its page is made. The picture itself is never changed: the framing is kept
 with the settings, in the project, and is one step to undo.
 

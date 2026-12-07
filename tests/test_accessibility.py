@@ -116,7 +116,7 @@ def _area(widget: QWidget, window: MainWindow) -> str:
     while widget is not None and widget is not window:
         if widget.objectName() in AREAS:
             return widget.objectName()
-        if widget.objectName() in ("canvasToolbar", "canvasFooter", "welcome"):
+        if widget.objectName() in ("canvasToolbar", "toolsToolbar", "canvasFooter", "welcome"):
             return "canvas"
         widget = widget.parentWidget()
     return "?"
@@ -171,7 +171,7 @@ def test_every_control_in_the_dialogs_has_a_name(window):
 
 
 def test_the_parts_qt_makes_get_names(window):
-    for bar in ("mainToolbar", "canvasToolbar", "canvasFooter"):
+    for bar in ("mainToolbar", "canvasToolbar", "toolsToolbar", "canvasFooter"):
         toolbar = window.findChild(QWidget, bar)
         overflow = toolbar.findChild(QAbstractButton, "qt_toolbar_ext_button")
         assert _name(overflow) == accessibility.OVERFLOW_NAME
