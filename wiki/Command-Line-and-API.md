@@ -38,8 +38,8 @@ input is made once, in sorted order. A pattern or a name matching nothing is rep
 | argument | default | |
 |---|---|---|
 | `-o PATH` | beside each input | a folder (made if missing; with `-r`, its subfolders repeat the input's), or a file name when the run writes one file |
-| `-f LIST` | `pdf` | `pdf`, `png`, `palette`, `project`, by commas |
-| `--variant LIST` | `page` | `page`, `completed` (painted in), `tinted` (the painting guide), `lines` (without numbers), for PDFs and PNGs |
+| `-f LIST` | `pdf` | `pdf`, `png`, `svg`, `palette`, `project`, by commas |
+| `--variant LIST` | `page` | `page`, `completed` (painted in), `tinted` (the painting guide), `lines` (without numbers), for PDFs, PNGs and SVGs |
 | `--dpi N` / `--pixels N` | 600 dpi | a PNG's resolution, or its long edge in pixels |
 | `--palette-format F` | `gpl` | `gpl` (GIMP, Krita, Inkscape), `ase` (Adobe), `swatches` (Procreate; past 30 colors, several files) |
 | `--overwrite` | off | replace files that exist; otherwise they are skipped and reported, so a run made again makes only what is missing |
@@ -144,7 +144,7 @@ for warning in page.warnings("png", dpi=100):
 | `framed(settings, framing)` | the picture framed (`Framing`: mirrored, quarter turns, straightened, cropped) |
 | `make_page(picture, settings, progress=, cancel=, preview=)` | a `Page`, made as the Export makes it (or, with `preview=True`, as the app previews it: smaller, quicker); `progress` gets shares 0 to 1, `cancel` returning True raises `Cancelled` |
 | `Page.image(variant)` | the page drawn as a Pillow image: `page`, `completed`, `tinted`, `lines` |
-| `save_pdf`, `save_png`, `save_palette`, `save_project` | files, written whole or not at all |
+| `save_pdf`, `save_png`, `save_svg`, `save_palette`, `save_project` | files, written whole or not at all |
 | `setting_names()`, `PRESETS`, `PAPERS`, `VARIANTS` | what can be set |
 | `TessellatumError` | every error's base, with a `code` (as in the JSON): `PictureError`, `ProjectError`, `SettingsError`, `WriteError`, `Cancelled` |
 

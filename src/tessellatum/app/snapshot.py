@@ -34,7 +34,7 @@ from tessellatum.core.settings import (  # noqa: F401 - the registry's names for
     SWITCHES,
 )
 
-PNG, PDF, PALETTE = "PNG", "PDF", "Palette"
+PNG, PDF, SVG, PALETTE = "PNG", "PDF", "SVG", "Palette"
 # The detail strokes, as ``changed_entries`` names them (no entry of the registry: they are painted, not set) and as
 # the app says them.
 STROKES, STROKES_LABEL = "strokes", "Detail strokes"

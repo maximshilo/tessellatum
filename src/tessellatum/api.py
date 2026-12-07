@@ -48,14 +48,14 @@ __all__ = [
     "Cancelled", "ExportWarning", "Framing", "IDENTITY", "PAPERS", "PRESETS", "Page", "Picture", "PictureError",
     "ProjectError", "SettingInfo", "Settings", "SettingsError", "TessellatumError", "VARIANTS", "WriteError",
     "__version__", "framed", "make_page", "open_picture", "open_project", "read_settings", "save_palette", "save_pdf",
-    "save_png", "save_project", "setting_names", "settings", "settings_text",
+    "save_png", "save_project", "save_svg", "setting_names", "settings", "settings_text",
 ]
 
 Settings = DocumentSettings
 PRESETS: tuple[str, ...] = tuple(difficulty.PRESETS)  # the built-in difficulty presets, easiest first
 PAPERS: tuple[str, ...] = tuple(print_size.PAPERS)  # the papers by name (and a custom size, see ``settings``)
 VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED, "lines": Version.LINES}
-FORMATS = {"pdf": "PDF", "png": "PNG", "palette": "Palette"}
+FORMATS = {"pdf": "PDF", "png": "PNG", "svg": "SVG", "palette": "Palette"}
 SETTINGS_FORMAT = "tessellatum-settings"
 SETTINGS_VERSION = 1
 _MM = {"mm": 1.0, "cm": 10.0, "in": 25.4}
@@ -382,7 +382,7 @@ class Page:
 
     def warnings(self, format: str, dpi: float | None = None,  # noqa: A002 - the API's word
                  palette_format: str = "gpl") -> tuple[ExportWarning, ...]:
-        """What writing the page as ``format`` ("pdf", "png", "palette") gets warned of (at ``dpi``, a PNG's; as
+        """What writing the page as ``format`` ("pdf", "png", "svg", "palette") gets warned of (at ``dpi``, a PNG's; as
         ``palette_format``, a palette's), as the Export dialog warns."""
         fmt = FORMATS.get(format)
         if fmt is None:
@@ -469,6 +469,16 @@ def save_pdf(page: Page, path, *, variant: str = "page") -> Path:
     version = _version(variant)
     path = Path(path)
     _writing(path, lambda p: exporting.write_pdf(page._page, p, version, page._recipes(), page._legend_facts()))
+    return path
+
+
+def save_svg(page: Page, path, *, variant: str = "page") -> Path:
+    """``page`` as an SVG at ``path``: the ``variant`` as vector art at its printed size, its legend under it, and its
+    regions as shapes, hidden, grouped by color (to color on a screen or to cut). Written whole or not at all. Raises
+    ``WriteError``."""
+    version = _version(variant)
+    path = Path(path)
+    _writing(path, lambda p: exporting.write_svg(page._page, p, version, page._recipes(), page._legend_facts()))
     return path
 
 

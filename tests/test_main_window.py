@@ -212,6 +212,22 @@ def test_a_png_and_a_pdf_are_exported_at_300_dpi_on_a4(drive, tmp_path):
     assert len(drive.dialogs) == 2 and drive.exported()
 
 
+def test_an_svg_export_is_the_page_as_vector_art_with_its_legend_and_regions(drive, tmp_path):
+    drive.window.current_image_bgr = _blocks((1600, 1000))
+    controls = drive.window.controls
+    controls.svg_radio.setChecked(True)
+    controls.version_combo.setCurrentIndex(controls.version_combo.findData(Version.LINES))
+    drive.window.generate_preview()
+    drive.wait()
+    assert drive.window.export_state().summary.startswith("An SVG of the lines: vector art")
+    drive.save_path = str(tmp_path / "page.svg")
+    drive.window.export_page()
+    drive.wait()
+    data = (tmp_path / "page.svg").read_bytes()
+    assert data.startswith(b"<?xml") and b'id="page"' in data and b'id="legend"' in data and b'id="regions"' in data
+    assert drive.exported()
+
+
 def test_an_export_s_legend_prints_the_page_facts_once_asked(drive, tmp_path):
     drive.window.current_image_bgr = _blocks((1600, 1000))
     controls = drive.window.controls

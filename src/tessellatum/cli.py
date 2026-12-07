@@ -24,7 +24,7 @@ from tessellatum import __version__
 PROG = "tessellatum-cli"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
 COMMANDS = ("convert", "settings")
-FORMATS = ("pdf", "png", "palette", "project")
+FORMATS = ("pdf", "png", "svg", "palette", "project")
 VARIANTS = ("page", "completed", "tinted", "lines")
 PALETTE_FORMATS = ("gpl", "ase", "swatches")
 TURNS = (90, 180, 270)
@@ -142,10 +142,10 @@ def parser() -> argparse.ArgumentParser:
                      help="a folder to write into (made if missing), or a file name when one file is written; by "
                           "default beside each input")
     out.add_argument("-f", "--format", metavar="LIST", type=_listed(FORMATS), default=["pdf"],
-                     help="pdf, png, palette, project, by commas (default: pdf)")
+                     help="pdf, png, svg, palette, project, by commas (default: pdf)")
     out.add_argument("--variant", metavar="LIST", type=_listed(VARIANTS), default=["page"],
                      help="page, completed (painted in), tinted (the painting guide), lines (without numbers), by "
-                          "commas, for PDFs and PNGs (default: page)")
+                          "commas, for PDFs, PNGs and SVGs (default: page)")
     size = out.add_mutually_exclusive_group()
     size.add_argument("--dpi", type=_positive(float), default=600.0, help="a PNG's resolution (default: 600)")
     size.add_argument("--pixels", metavar="N", type=_positive(int), help="instead: a PNG's long edge in pixels")

@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from tessellatum.core import difficulty, export, mixing, page_facts, swatches
+from tessellatum.core import difficulty, export, mixing, page_facts, svg, swatches
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import GeneratedPage
@@ -43,7 +43,7 @@ class Warning:  # noqa: A001 - an export's warning, by its own name in the API
 
 def export_warnings(fmt: str, dpi: float | None, palette_format: str, colors: int, smallest_pt: float,
                     on_screen: bool) -> tuple[Warning, ...]:
-    """The warnings an export of ``fmt`` ("PNG", "PDF", "Palette") gets: at ``dpi`` (a PNG's), as ``palette_format``
+    """The warnings an export of ``fmt`` ("PNG", "PDF", "SVG", "Palette") gets: at ``dpi`` (a PNG's), as ``palette_format``
     (a palette's), of a page of ``colors`` colors whose numbers print down to ``smallest_pt``, colored on a screen or on
     paper."""
     found = []
@@ -144,6 +144,17 @@ def write_pdf(page: GeneratedPage, path: Path, version: Version = Version.PAGE, 
     """``version`` of ``page`` (made as vectors) as a PDF at ``path``, its legend with ``recipes`` and ``facts``.
     Returns the page's pixels (width, height)."""
     _atomic(path, lambda temp: export.save_pdf(
+        page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
+        names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
+    ))
+    return page.page.size
+
+
+def write_svg(page: GeneratedPage, path: Path, version: Version = Version.PAGE, recipes=None,
+              facts: LegendFacts | None = None) -> tuple[int, int]:
+    """``version`` of ``page`` (made as vectors) as an SVG at ``path``, its legend under it with ``recipes`` and
+    ``facts``, its regions' shapes hidden under it (see ``svg``). Returns the page's pixels (width, height)."""
+    _atomic(path, lambda temp: svg.save_svg(
         page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
         names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
     ))
