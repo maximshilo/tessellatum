@@ -69,8 +69,8 @@ QSplitter::handle:vertical {{ height: 1px; }}
 QWidget#sidebar, QScrollArea#sidebarScroll > QWidget#qt_scrollarea_viewport {{ background: {c.sidebar}; }}
 QToolBar#mainToolbar {{ background: {c.chrome}; border: none; border-bottom: 1px solid {c.border}; padding: 2px 6px;
     spacing: 4px; }}
-QToolBar#canvasToolbar {{ background: {c.window}; border: none; border-bottom: 1px solid {c.border}; padding: 2px 6px;
-    spacing: 6px; }}
+QToolBar#canvasToolbar, QToolBar#toolsToolbar {{ background: {c.window}; border: none;
+    border-bottom: 1px solid {c.border}; padding: 2px 6px; spacing: 6px; }}
 QToolBar#canvasFooter {{ background: {c.window}; border: none; border-top: 1px solid {c.border}; padding: 2px 6px;
     spacing: 6px; }}
 QToolButton#runButton {{ background: {c.accent}; color: {c.on_accent}; font-weight: 600; padding: 3px 10px; }}

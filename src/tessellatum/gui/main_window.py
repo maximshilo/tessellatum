@@ -100,6 +100,7 @@ from tessellatum.gui.preview_widget import (
 )
 from tessellatum.gui.status import BUSY, CANCELLED, DONE, FAILED, IDLE, StatusBar
 from tessellatum.gui import analysis
+from tessellatum.gui.theme import icons
 from tessellatum.gui.theme.tokens import COLORS, LIGHT
 from tessellatum.gui.palette_inspector import PaletteInspector
 from tessellatum.gui.region_inspector import RegionInspector, region_info
@@ -332,9 +333,24 @@ class MainWindow(QMainWindow):
         self.canvas_bar.setMovable(False)
         self.canvas_bar.addWidget(self.version_bar)
         self.canvas_bar.addWidget(self.compare_button)
-        # The detail brush (see ``core.strokes``): one button, so the view buttons keep their room, that turns the brush
-        # on and off; pressed while it is on. Its tools float over the canvas while it is (see ``gui.brush_island``).
-        # Made here, beside Compare, to come after it on the Tab path.
+        # Whether the page shown is what the settings make (see ``gui.freshness``).
+        self.freshness = freshness.FreshnessBadge()
+        self.canvas_bar.addWidget(self.freshness)
+        gap = QWidget()
+        gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.canvas_bar.addWidget(gap)
+        # The tools that change the page, on a bar of their own under the views, each an icon and its name, and room
+        # for more: Frame Picture (its dialog: the window's command, see ``frame_picture``), the detail brush and the
+        # region tools. The brush and the region tools are modes, one at a time, pressed while on; their own tools
+        # float over the canvas, just under this bar, while they are (``gui.brush_island``, ``gui.regions_island``).
+        self.tools_bar = QToolBar(translate("main_window", "Tools"))
+        self.tools_bar.setObjectName("toolsToolbar")
+        self.tools_bar.setMovable(False)
+        self.tools_bar.setIconSize(QSize(18, 18))
+        self.frame_tool_button = QToolButton()  # its command, its text and icon: ``_build_commands``
+        self.frame_tool_button.setObjectName("frameButton")
+        self.frame_tool_button.setAccessibleName(translate("main_window", "Frame Picture"))
+        # The detail brush (see ``core.strokes``): one button that turns the brush on and off.
         self.brush_button = QToolButton()
         self.brush_button.setObjectName("brushButton")
         self.brush_button.setText(translate("main_window", "Brush"))
@@ -343,9 +359,7 @@ class MainWindow(QMainWindow):
                                                           "simpler: the brush's tools show over the canvas")
         self.brush_button.setToolTip(self._brush_button_tip)
         self.brush_button.setCheckable(True)
-        self.canvas_bar.addWidget(self.brush_button)
-        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off; their tools float
-        # over the canvas while one is on (see ``gui.regions_island``).
+        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off.
         self.regions_button = QToolButton()
         self.regions_button.setObjectName("regionsButton")
         self.regions_button.setText(translate("main_window", "Regions"))
@@ -354,13 +368,10 @@ class MainWindow(QMainWindow):
                                                             "tools show over the canvas")
         self.regions_button.setToolTip(self._regions_button_tip)
         self.regions_button.setCheckable(True)
-        self.canvas_bar.addWidget(self.regions_button)
-        # Whether the page shown is what the settings make (see ``gui.freshness``).
-        self.freshness = freshness.FreshnessBadge()
-        self.canvas_bar.addWidget(self.freshness)
-        gap = QWidget()
-        gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self.canvas_bar.addWidget(gap)
+        for button in (self.frame_tool_button, self.brush_button, self.regions_button):
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.tools_bar.addWidget(button)
+        self._show_tool_icons()
         # The zoom, under the page: the bar above it keeps the views, the comparison and the page's freshness, which fit
         # on the default window with both panels open, and the zoom has the canvas's whole width.
         self.canvas_footer = QToolBar(translate("main_window", "Zoom"))
@@ -387,6 +398,7 @@ class MainWindow(QMainWindow):
         canvas_layout.setContentsMargins(0, 0, 0, 0)
         canvas_layout.setSpacing(0)
         canvas_layout.addWidget(self.canvas_bar)
+        canvas_layout.addWidget(self.tools_bar)
         # The brush's island, made with the commands, floats over the canvas, after the bar on the Tab path.
         self._canvas_pane = canvas_pane
         # What just happened, over the page: never a dialog in the way (see ``gui.notifications``).
@@ -630,6 +642,9 @@ class MainWindow(QMainWindow):
             commands[command_id].triggered.connect(method)
             button.setToolTip(commands[command_id].toolTip())
         c.frame_button.clicked.connect(commands["frame_picture"].trigger)
+        commands["frame_picture"].setIconText(translate("main_window", "Frame"))  # its button's, on the tools bar
+        self.frame_tool_button.setDefaultAction(commands["frame_picture"])
+        self.frame_tool_button.setAccessibleName(translate("main_window", "Frame Picture"))
         self.controls.settings_changed.connect(lambda _settings: self._show_framing())
         # The panel's buttons ask for the commands, so that each one works one way, from wherever it is asked.
         c.open_image_requested.connect(commands["open"].trigger)
@@ -781,6 +796,7 @@ class MainWindow(QMainWindow):
         if manager is not None:
             commands[THEME_ACTIONS[manager.mode()]].setChecked(True)
             manager.mode_changed.connect(self._show_theme_mode)  # a method: it stops with the window
+            manager.changed.connect(self._show_tool_icons)
         self._build_toolbar()
         self.activity_bar.activity_chosen.connect(self._on_activity_chosen)
         for category, command_id in ACTIVITY_ACTIONS.items():
@@ -1918,8 +1934,18 @@ class MainWindow(QMainWindow):
         welcome = self.current_image_bgr is None
         self.canvas_stack.setCurrentWidget(self.welcome if welcome else self.canvas_views)
         self.canvas_footer.setVisible(not welcome)
+        self.tools_bar.setVisible(not welcome)
         if welcome:
             self._show_welcome_recent()
+
+    def _show_tool_icons(self, _scheme: str | None = None) -> None:
+        """The tools bar's icons in the theme's colors (Frame's is its command's)."""
+        if not isValid(self.brush_button):
+            return
+        manager = theme.current()
+        colors = manager.colors() if manager is not None else COLORS[LIGHT]
+        self.brush_button.setIcon(icons.icon("brush", colors))
+        self.regions_button.setIcon(icons.icon("regions", colors))
 
     def _show_welcome_recent(self) -> None:
         if getattr(self, "welcome", None) is not None:

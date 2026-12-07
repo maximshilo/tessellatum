@@ -33,7 +33,7 @@ NAMES = {
     "close": "x", "add": "plus", "remove": "minus", "busy": "loader-circle", "window": "app-window", "quit": "log-out",
     "shortcuts": "keyboard", "expand": "chevron-down", "collapse": "chevron-right", "up": "chevron-up",
     "down": "chevron-down", "brush": "brush", "eraser": "eraser", "recolor": "paint-bucket", "merge": "squares-unite",
-    "split": "scissors",
+    "split": "scissors", "regions": "shapes",
     "detail_more": "circle-plus", "detail_simpler": "circle-minus",
     "crop": "crop", "rotate_left": "rotate-ccw", "rotate_right": "rotate-cw", "mirror": "flip-horizontal-2",
 }

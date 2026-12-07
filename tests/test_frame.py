@@ -13,7 +13,7 @@ pytest.importorskip("PySide6")
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QPointF, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QToolButton  # noqa: E402
 
 from tessellatum.app import project as projects  # noqa: E402
 from tessellatum.core import framing as framings  # noqa: E402
@@ -203,6 +203,33 @@ def test_frame_picture_is_a_command_and_a_button(window, monkeypatch):
     monkeypatch.setattr(FrameDialog, "exec", lambda dialog: QDialog.Rejected)
     window.commands["frame_picture"].trigger()
     assert window.controls.framing().quarter_turns == 1  # cancelled: nothing changed
+
+
+def test_the_tools_bar_holds_frame_the_brush_and_the_regions(window, monkeypatch):
+    bar = window.tools_bar
+    buttons = [window.frame_tool_button, window.brush_button, window.regions_button]
+    assert [bar.widgetForAction(action) for action in bar.actions()] == buttons
+    assert not set(window.canvas_bar.findChildren(QToolButton)) & set(buttons)  # the views' bar keeps the views
+    assert [button.text() for button in buttons] == ["Frame", "Brush", "Regions"]
+    assert all(not button.icon().isNull() for button in buttons)
+    assert window.frame_tool_button.accessibleName() == "Frame Picture"
+    # Frame is the command: enabled as it is, and opening its dialog.
+    assert window.frame_tool_button.defaultAction() is window.commands["frame_picture"]
+    monkeypatch.setattr(FrameDialog, "exec", lambda dialog: dialog.turn_right_button.click() or QDialog.Accepted)
+    window.frame_tool_button.click()
+    assert window.controls.framing().quarter_turns == 1
+    _settle(window)
+    window.regions_button.click()
+    assert window.regions_button.isChecked() and window.regions_island.isVisible()
+    window.regions_button.click()
+    assert not window.regions_island.isVisible()
+    # Kept in focus mode, with the page; gone with it, as the zoom is.
+    window.commands["focus_mode"].trigger()
+    assert bar.isVisible()
+    window.commands["focus_mode"].trigger()
+    window.close_document()
+    _settle(window)
+    assert bar.isHidden() and window.canvas_footer.isHidden()
 
 
 def test_a_phone_photo_opens_turned_as_its_camera_held_it(window, tmp_path):
