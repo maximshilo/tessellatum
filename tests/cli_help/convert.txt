@@ -1,0 +1,56 @@
+usage: tessellatum-cli convert [-h] [-r] [-o PATH] [-f LIST] [--variant LIST]
+                               [--dpi DPI | --pixels N] [--palette-format {gpl,ase,swatches}]
+                               [--overwrite] [-n] [-s FILE] [-p NAME[,NAME...]] [--paper PAPER]
+                               [--set NAME=VALUE] [--mirror] [--turn DEGREES] [--straighten DEGREES]
+                               [--crop L,T,R,B] [--no-exif] [--json] [-q | -v]
+                               INPUT [INPUT ...]
+
+Make a paint-by-numbers page of each picture or project and write it as files, as the app's Export
+does. Each file goes beside its input unless -o says where; a file that exists is skipped unless
+--overwrite. Exit 0 when every file is written or skipped, 1 when any failed (the rest are still
+written), 2 when the command line or a settings file is wrong.
+
+positional arguments:
+  INPUT                       a picture, a project (.tessellatum), a folder of them, or a pattern
+                              such as *.jpg
+
+options:
+  -h, --help                  show this help message and exit
+  -r, --recursive             folders include their subfolders
+
+output:
+  -o PATH, --output PATH      a folder to write into (made if missing), or a file name when one file
+                              is written; by default beside each input
+  -f LIST, --format LIST      pdf, png, palette, project, by commas (default: pdf)
+  --variant LIST              page, completed (painted in), tinted (the painting guide), by commas,
+                              for PDFs and PNGs (default: page)
+  --dpi DPI                   a PNG's resolution (default: 600)
+  --pixels N                  instead: a PNG's long edge in pixels
+  --palette-format {gpl,ase,swatches}
+                              gpl (GIMP, Krita, Inkscape), ase (Adobe), swatches (Procreate)
+                              (default: gpl)
+  --overwrite                 replace files that exist
+  -n, --dry-run               say what would be written, and write nothing
+
+settings (each over the one before):
+  -s FILE, --settings FILE    a settings file (tessellatum-cli settings writes one), or a project,
+                              whose settings are taken
+  -p NAME[,NAME...], --preset NAME[,NAME...]
+                              a difficulty preset: Beginner, Easy, Medium, Hard, Realistic, or one
+                              of your own; several, or all, make several levels of each picture
+  --paper PAPER               a paper by name (A4, Letter, "40 x 50 cm canvas") or a size:
+                              210x297mm, 8.5x11in
+  --set NAME=VALUE            any setting by name (tessellatum-cli settings --list), repeatable
+
+framing (after the camera's turn; replaces a project's framing):
+  --mirror                    flip left to right
+  --turn DEGREES              90, 180 or 270, clockwise
+  --straighten DEGREES        turn by up to 45 degrees, counterclockwise for more
+  --crop L,T,R,B              keep this part, as shares (0 to 1) of the picture turned: 0.1,0,0.9,1
+  --no-exif                   ignore the camera's orientation tag
+
+reporting:
+  --json                      a JSON line on stdout for each file (and each input that failed);
+                              errors alone on stderr
+  -q, --quiet                 only errors on stderr
+  -v, --verbose               also say each page as it is made

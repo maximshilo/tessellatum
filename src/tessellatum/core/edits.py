@@ -19,7 +19,8 @@ and a page made again with other settings.
 
 The edits are made in the order they were made by the painter, each on the page the ones before it left, and each one
 comes back with an outcome (``EditOutcome``): made, or not, and why not -- no region at its point (it falls on a line
-the page prints, or on lettering), its two points in one region already, or regions that don't touch. A page made
+the page prints, or on lettering), its two points in one region already, regions that don't touch, or a point the
+picture's framing leaves out (see ``framing``: kept, and made again when it's framed wider). A page made
 again after a change of settings is a new page, so an edit that applied before may no longer, and one that didn't may
 now: nothing is dropped. Edits never make a region thinner, so a page's brush rule holds after them.
 
@@ -55,6 +56,9 @@ NOT_TOUCHING = "not touching"  # a merge's two regions don't share an edge free 
 NOT_DIVIDED = "not divided"  # a split's line cuts no region in two
 TOO_SMALL = "too small"  # a split would leave a part smaller than the page's smallest region
 TOO_THIN = "too thin"  # a split would leave a part a brush can't paint
+OUTSIDE_FRAME = "outside the frame"  # a point of it lies outside the picture's framing (see ``framing``)
+# How far off the picture a point may lie and still count as on it: a point on the frame's edge, carried there and back.
+_ON_PICTURE = 1e-9
 
 
 @dataclass(frozen=True)
@@ -94,7 +98,7 @@ class RegionEdit:
 @dataclass(frozen=True)
 class EditOutcome:
     """What became of an edit on a page: ``applied``, or not and ``reason`` why (``NO_REGION``, ``SAME_REGION``,
-    ``NOT_TOUCHING``); for an applied recolor, ``new_color`` if its color was added to the palette."""
+    ``NOT_TOUCHING``, ``NOT_DIVIDED``, ``TOO_SMALL``, ``TOO_THIN``, ``OUTSIDE_FRAME``); for an applied recolor, ``new_color`` if its color was added to the palette."""
 
     applied: bool
     reason: str | None = None
@@ -184,6 +188,9 @@ def apply_edits(
     for edit in edits:
         if len(footprints) < len(outcomes):
             footprints.append(None)  # the edit before wasn't made
+        if not all(-_ON_PICTURE <= v <= 1 + _ON_PICTURE for point in edit.points for v in point):
+            outcomes.append(EditOutcome(False, OUTSIDE_FRAME))
+            continue
         if edit.kind == SPLIT:
             split = _split(ids, boxes, edit.points, min_area_px, min_width_px)
             if isinstance(split, str):

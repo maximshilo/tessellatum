@@ -5,6 +5,7 @@
 ```mermaid
 flowchart TB
     GUI["Presentation: MainWindow · workspace · actions · ControlsPanel · PreviewWidget · theme (PySide6)"]
+    API["Python API: tessellatum.api (Qt-free) · app/exporting (the one export path)"]
     APP["Application: Document · DocumentSettings · JobManager (QtCore, no widgets)"]
     W["Concurrency: job threads (QThread) · warm-up thread · thread pool"]
     O["Orchestration: pipeline.py · settings.py · difficulty.py · print_size.py"]
@@ -13,6 +14,8 @@ flowchart TB
     DR["Drawing and output: boundaries · labels · render · legend · painting · redraw · ink_outline · export"]
     K["Compute kernels: kernels.py (Numba) · parallel.py"]
     GUI --> APP
+    GUI --> API
+    API --> O
     APP --> W --> O
     APP --> O
     O --> AN & RG & DR
@@ -24,11 +27,22 @@ settings objects, which is what lets the tests and the benchmark harness call it
 thread. The application layer (`src/tessellatum/app/`) holds what the user edits, apart from any widget, so it is
 tested without a window.
 
+The Python API (`src/tessellatum/api.py`) is the public, Qt-free way in: open a picture or a project, make settings as
+the panel makes them, make the page as the Export makes it, write PDF, PNG, palette and project files. It and the
+window's Export write through the same module, `app/exporting.py` (the legend's recipes and facts, the palette's
+names, the export's warnings as data, every file written to a temporary name and renamed into place), so a file the
+API writes is byte for byte the one the window exports; a test checks it. It imports only `core/` and the Qt-free
+`app/` modules; a test imports it with PySide6 blocked and writes a PDF and a palette. Only a PNG needs Qt: QtPdf
+draws it, off screen when no application runs, and the same pixels either way (tested).
+
 ## Repository
 
 ```
 src/tessellatum/
-  main.py          entry point
+  main.py          entry point: the window, or the command line's commands handed over before Qt loads
+  cli.py           the command line, tessellatum-cli (on the API)
+  convert.py       its convert command: inputs, output names, the run
+  api.py           the public Python API (Qt-free)
   core/            the pipeline: 31 modules
   app/             the document and its settings snapshot (QtCore only)
   gui/             the Qt interface: 22 modules, and theme/ (tokens, style, icons, motion)
@@ -56,18 +70,23 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `core/regions.py`, `texture.py`, `tones.py`, `marks.py` | Regions, brush rule, line-art regions; edge vote; face tones and marks |
 | `core/strokes.py` | The painter's detail strokes ("more", "simpler" or "erase"), kept in the picture's frame (points as shares of its width and height, the brush as a share of its long edge), each drawn into its own box at any page size; applied in order to the app's own weights and to a smoothing level, each by the stroke's own strength (steps of 2 for the weights, a quarter or a half of the vote's reach for the smoothing), clamped to their ranges at every stroke, the eraser putting back the app's |
 | `core/edits.py` | The painter's region edits (recolor, merge, split along a 4-connected line, the parts colored from the picture and each checked for area and brush reach), each naming its regions by points in the picture's frame, never by id; made in order on a page's regions after the regions stage (which keeps its cache key without them), each coming back with its outcome (made, or why not) and, if made, its footprint: the pixels it changed as they were when it was made (a box and a mask), for the eraser. `split_preview` runs the same split on a copy of a page's map (its regions' boxes found once a page, `region_boxes`), so the parts shown while a line is drawn are the parts replay makes there; a recolor takes the palette color within the color margin or adds its own, and a region joins the regions of its color it touches, never across printed ink |
+| `core/framing.py` | The picture's framing: mirrored, quarter turns clockwise, straightened (Lanczos, cut to the largest rectangle of the turned picture's shape inside it, so no corner is blank) and cropped (shares rounded to whole pixels); mirroring, turns and crops move pixels exactly. A setting of the document, in its generation key; the document keeps one framed array per framing for the stage cache. Points go between the picture's frame and the framed one both ways; the pipeline gets the strokes and edits in the framed frame (an edit with a point outside it isn't made: "outside the frame"), while the document and projects keep them as painted. The EXIF orientation tag's eight values as framings |
 | `core/boundaries.py`, `labels.py`, `render.py` | One line per boundary; number placement; page rendering |
 | `core/painting.py`, `legend.py`, `color_names.py`, `redraw.py`, `export.py`, `swatches.py` | Painted versions; legend and its color names; print-size redraw; PNG and PDF; palette files |
 | `core/kernels.py`, `parallel.py` | Numba-compiled pixel loops; the shared thread pool |
+| `api.py` | The public Python API (provisional through 2.x, `__all__`): `open_picture`, `open_project`, `settings` (base < preset < paper < values, a preset-owned value making the difficulty Custom), `read_settings`/`settings_text` (settings files), `framed`, `make_page` (at the export size, as vectors), `Page` (regions, colors, paper, printed size, difficulty, hard parts, hours, warnings), `save_pdf`, `save_png`, `save_palette`, `save_project`; errors under `TessellatumError`, each with a code |
+| `cli.py` | The command line, `tessellatum-cli` (and `tessellatum COMMAND`): argparse, the API imported only once the arguments are read (`--help` loads neither the pipeline nor Qt); `settings` prints the settings the arguments layer as a settings file, or lists every setting, choice, paper and preset from the registry; human messages on stderr, data on stdout as UTF-8 bytes; exit codes 0, 1, 2, 130; the help kept as written in `tests/cli_help/` |
+| `convert.py` | `tessellatum-cli convert`, in two passes: first the inputs (files, projects, folders, patterns expanded on every system, each once), each level's settings and every output's name, with a wrong command line or two inputs naming one file found before any page is made; then each input opened, framed (the camera's turn, then the flags, or a project's own framing) and made once per level, its files written through the API, a file that exists skipped. Each file reported as it is done, on stderr and as a JSON Lines record (schema 1) on stdout; a failure reported and the run going on |
+| `app/exporting.py` | The one export path: the legend's recipes and printed facts, palette names, export warnings as data, atomic PDF, PNG and palette writes; the window's Export and the API both call it |
 | `app/snapshot.py`, `app/document.py` | `DocumentSettings`, every setting as one immutable value; `Document`, the picture, its settings and the page made of them |
 | `app/presets.py` | `PresetStore`: presets of one's own, the difficulty's settings by name, in a versioned JSON file in the preferences folder; a file that can't be read is left out with a warning and kept aside |
 | `app/history.py` | `History`: undo and redo on a `QUndoStack`, each change keeping the settings (or the picture) before and after it whole; the edits made in one go and a slider's drag are one step; the clean state for saving |
 | `app/jobs.py` | `JobManager` and `Job`: every background step, its identity, and the checks on its result |
-| `app/project.py` | Project files: a zip of a manifest (format version, settings by registry name, paints, detail strokes, region edits, export options, the picture's name, size and SHA-256), the picture's original bytes and a thumbnail; atomic save (temporary file beside it, read back, `os.replace`); reading in memory with member names, sizes, JSON and the picture all checked; migration of older versions and a clear refusal of newer ones |
+| `app/project.py` | Project files: a zip of a manifest (format version, settings by registry name, paints, detail strokes, region edits, the picture's framing, export options, the picture's name, size and SHA-256), the picture's original bytes and a thumbnail; atomic save (temporary file beside it, read back, `os.replace`); reading in memory with member names, sizes, JSON and the picture all checked; migration of older versions and a clear refusal of newer ones |
 | `app/recovery.py` | Recovery: a session per window, locked with a `QLockFile` while it runs; its unsaved work written atomically as a project plus a small JSON note to the app's data folder; snapshots of sessions whose lock is free (the process gone) offered at the start, then discarded or pruned (age, count) |
 | `app/results.py` | `ResultCache`: the pages made (and their print layouts), by the picture's content hash, the settings' generation key and the pipeline's version, within a memory budget measured from their buffers; the page shown and its undo and redo neighbors protected |
 | `gui/actions.py` | Every command as one `QAction`: text, icon, shortcut, menu |
-| `gui/main_window.py`, `workspace.py` | The window: toolbar, activity bar, sidebar, canvas and inspector in a splitter; focus mode, reflow, the layout kept between runs |
+| `gui/main_window.py`, `workspace.py` | The window: toolbar, activity bar, sidebar, canvas and inspector in a splitter; over the canvas, the views' bar and the tools bar (Frame, Brush, Regions: the tools that change the page, room for more); focus mode, reflow, the layout kept between runs |
 | `gui/palette_inspector.py`, `core/measures.py` | The palette inspector: the legend's colors in a list or grid, sorted without renumbering, found by number or name, copied; the coverage per color, measured off the GUI thread by an inspection job from the region map (`measures.color_coverage`: pixels and regions per color, summing to the painted area); the color picked highlighted in the canvas's annotation layer. `core/measures.py` depends on NumPy and OpenCV alone, so the benchmark loads it by its path (as it loads `print_size.py`): the slivers, corners' tips, undersized and unnumbered regions and the numbers' sizes the benchmark scores are the functions the Analysis page shows, one implementation |
 | `gui/analysis.py` | The Analysis page of the sidebar (`ControlsPanel.add_page`, a page that isn't settings): `measures.measure_page` run by an analysis job while the page is open, once a page; its measures, its issues (regions to pick, through the region inspector), and overlays drawn in the canvas's diagnostics layer, off until asked for |
 | `gui/brush_island.py` | The detail brush's tools over the canvas while it is on: the three brushes as buttons on the Edit menu's own commands, a size slider on a log scale with a dot as large as the brush, Clear and Done, and below them the brush's two strengths (0 to 3 steps for the regions and for the smoothing, named for the brush on); it floats over the top of the canvas, following its geometry, and shows the brushes by their icons alone where their names don't fit |

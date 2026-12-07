@@ -19,6 +19,7 @@ from tessellatum.core.color_names import hex_code
 from tessellatum.core.edits import (
     MERGE,
     NO_REGION,
+    OUTSIDE_FRAME,
     NOT_DIVIDED,
     NOT_TOUCHING,
     RECOLOR,
@@ -42,6 +43,7 @@ def reason_text(reason: str | None) -> str:
         NOT_DIVIDED: translate("region_edits", "the line doesn't cut across a region"),
         TOO_SMALL: translate("region_edits", "a part would be smaller than the page's smallest region"),
         TOO_THIN: translate("region_edits", "a part would be too thin for the brush"),
+        OUTSIDE_FRAME: translate("region_edits", "it's outside the picture's frame (Frame Picture)"),
     }.get(reason, translate("region_edits", "it can't be made on this page"))
 
 

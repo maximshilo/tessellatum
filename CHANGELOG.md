@@ -4,6 +4,109 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.53] - 2026-12-07
+
+### Changed
+- The tools that change the page have a bar of their own, under the views' bar over the canvas: **Frame** (Frame
+  Picture's dialog, there beside the Edit menu and the Source page), **Brush** and **Regions**, each with its icon. The
+  views' bar keeps the views, Compare and whether the page is up to date. The tools bar shows while a picture is open,
+  and stays in focus mode.
+
+## [2.0.52] - 2026-12-05
+
+### Fixed
+- The macOS app showed no menu bar of its own: with `tessellatum-cli` beside it, PyInstaller marked the bundle
+  background-only. The bundle now says it is the window's app (and draws at the Retina display's resolution).
+
+## [2.0.51] - 2026-12-04
+
+### API
+- `make_page(..., preview=True)` makes the page as the app's preview does, smaller and quicker; `Page.image(variant)`
+  draws it as a picture.
+
+### Changed
+- `docs/make_assets.py` makes the gallery's pages through the API; they are the same pages.
+- The README and the wiki count 2,500+ tests and name the command line and the API.
+
+## [2.0.50] - 2026-12-04
+
+### Added
+- The downloaded app has its command line: `tessellatum-cli` (`tessellatum-cli.exe` on Windows, a console program)
+  beside `Tessellatum`, sharing its libraries. The release checks each build's command line converts a picture.
+
+## [2.0.49] - 2026-12-04
+
+### Added
+- `tessellatum-cli convert`: pages of pictures, projects, folders (`-r` with subfolders) and patterns (expanded on
+  every system), written beside each input or into `-o`, as PDF, PNG (`--dpi`, `--pixels`), palette or project, in
+  any of the page's versions (`--variant`). Several levels at once (`-p Beginner,Medium`, or `all`), settings from a
+  file, a preset, a paper and `--set`; the framing from the camera and `--mirror`, `--turn`, `--straighten`, `--crop`.
+  Existing files are skipped unless `--overwrite`; two inputs writing one file are refused; `--dry-run` says what
+  would be written. Each file is reported with the page's facts and warnings, on stderr and with `--json` as JSON
+  Lines on stdout (UTF-8). Exit codes: 0 done, 1 something failed (the rest still written), 2 a wrong command line,
+  130 stopped, never leaving a half file.
+- The wiki's new Command line and API page.
+
+### Changed
+- A picture that isn't one says so plainly, without Python's internals.
+
+## [2.0.48] - 2026-12-04
+
+### Added
+- The command line, `tessellatum-cli` (also `tessellatum settings ...` where the app can print): `settings` prints the
+  settings a preset, a settings file, a paper and `--set NAME=VALUE` make, as a settings file to edit and pass back,
+  and `settings --list` lists every setting (range, unit, default, whether the presets set it), choice, paper and
+  preset, yours included. `--help` and `--version` answer at once; a mistyped setting gets a "did you mean". Exit
+  codes: 0 done, 1 failed, 2 a wrong command line or settings file, 130 stopped.
+
+### Changed
+- `tessellatum` hands a command to the command line before loading Qt; anything else opens the window as before.
+
+## [2.0.47] - 2026-12-04
+
+### Added
+- **API:** a Python API, `tessellatum.api` (provisional through 2.x): open a picture or a project, make settings as the
+  panel makes them (a preset, a paper by name or size, any setting by name), make the page as the Export makes it,
+  and write it as a PDF, PNG, palette or project, with the page's regions, colors, difficulty, painting time and the
+  Export dialog's warnings. It needs no Qt but to draw a PNG. Settings files (`settings_text`, `read_settings`) keep
+  every setting but what belongs to one picture.
+
+### Changed
+- The window's Export writes through the same code as the API, so both write the same files, byte for byte. Every
+  exported file is written to a temporary name beside it and renamed into place: a failed export leaves no half file.
+
+## [2.0.46] - 2026-12-04
+
+### Added
+- Edit > Frame Picture… (Ctrl+Shift+C), also a button under the picture on the Source page: crop, turn, mirror or
+  straighten the picture before its page is made, in a dialog showing the whole picture with the crop over it. The crop
+  is dragged by its corners, edges or inside, or moved with the arrow keys; its shape is free, the picture's own or the
+  paper's; Turn Left, Turn Right and Mirror take the crop with the picture; Straighten turns it up to 45 degrees, on a
+  slider or by drawing a line along something that should be level; Reset goes back to the whole picture. One step to
+  undo, kept in the project.
+- A photo opens the way its camera held it: its EXIF orientation tag sets its framing, so a phone photo stored sideways
+  opens upright.
+
+### Changed
+- The detail brush and the region tools paint and edit on the page as framed, and keep the strokes and edits on the
+  picture itself, so they stay where they were painted when the framing changes. An edit the crop leaves out is listed
+  as not made, "outside the picture's frame".
+- The layout check also renders the Frame Picture dialog.
+
+## [2.0.45] - 2026-12-04
+
+### Added
+- The picture's framing, under the page (no control for it yet): a picture mirrored, turned by quarter turns,
+  straightened by up to 45 degrees and cropped before its page is made, kept with the settings and never changing the
+  picture itself. Mirroring, turning and cropping move the pixels as they are, so a framed picture's page is the page
+  of the picture cut in another app; straightening keeps the picture's shape with no blank corner. The detail strokes
+  and region edits stay where they were painted on the picture whatever its framing, and an edit the frame leaves out is
+  kept, and not made, until it is framed wider.
+- The framing a camera's EXIF orientation tag asks for, worked out for every tag (not yet applied as a picture opens).
+
+### Changed
+- Projects are format 5, keeping the framing; older projects open as before, framed as they were stored.
+
 ## [2.0.44] - 2026-12-04
 
 ### Changed

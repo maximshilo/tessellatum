@@ -31,7 +31,9 @@ The window follows your system's light or dark appearance, and changes with it w
   fold or unfold it, and its **Reset**, shown while something in it is changed, to put just that section back.
   Generate Preview and Export stay at its foot on every page.
 - **Canvas** (middle): the page, with its own toolbar above it (the version shown, Compare, and whether the page
-  shown is up to date) and the zoom under it. On a narrow window, what doesn't fit goes into a toolbar's » menu. The preview's state reads
+  shown is up to date), the tools bar under that (**Frame**, **Brush** and **Regions**: see
+  [Framing the picture](#framing-the-picture), [The detail brush](#the-detail-brush) and
+  [Editing regions](#editing-regions)) and the zoom under the page. On a narrow window, what doesn't fit goes into a toolbar's » menu. The preview's state reads
   **Up to date** (the page the settings make), **Out of date** (a setting that changes the page moved since; its
   tooltip names them), **Generating…**, or **Cancelled** / **Failed** with **· earlier preview** when the page asked
   for didn't come and the one shown is from before. How soon a change shows:
@@ -83,7 +85,7 @@ the zoom and the scroll:
 
 ### The detail brush
 
-On a photograph or a painting, you decide where the page spends its detail. The **Brush** button above the canvas
+On a photograph or a painting, you decide where the page spends its detail. The **Brush** button on the tools bar
 turns the brush on, and its tools float over the top of the canvas while it is: **More Detail**, **Simpler** and
 **Eraser**, the brush's size (a slider, with a dot as large as the brush), **Clear** and **Done**. The same brushes
 are in **Edit > Detail Brush**. With **More Detail** (Ctrl+Shift+M), drag over the page where you want smaller regions
@@ -178,7 +180,7 @@ with the same regions (a change to the lines or the numbers), and let go when th
 
 ### Editing regions
 
-Where the page got a region wrong, change it by hand, on the canvas. The **Regions** button above the canvas
+Where the page got a region wrong, change it by hand, on the canvas. The **Regions** button on the tools bar
 turns the region tools on; they float over the top of the canvas while they are, as the detail brush's do (the two
 take turns), and **Done** turns them off. The same tools are in **Edit > Regions**.
 
@@ -292,6 +294,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | File > Quit | Ctrl+Q on macOS and Linux (Windows: Alt+F4) |
 | Edit > Undo, Redo | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
 | Edit > Paste Picture | Ctrl+V |
+| Edit > Frame Picture | Ctrl+Shift+C |
 | Edit > Find Setting | Ctrl+F |
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Recolor: take a region's color | Alt+click it on the canvas |
@@ -363,6 +366,34 @@ picture copied from another app, or a file (or its path) copied. A picture dropp
 one there as one step to undo, and the settings stay; a project asks first if the work has unsaved changes. A file that
 can't be opened says why, and the work stays as it was. A picture opens up to 200 megapixels, in a file up to 512 MB:
 what opens can always be saved in a project and recovered. Ctrl+V in a text field pastes text there, as always.
+
+A photo from a phone or camera opens the way its camera held it: its EXIF orientation tag is applied as the picture's
+framing (below), so a photo stored sideways opens upright. A project saved before 2.0.45 opens as it was made.
+
+### Framing the picture
+
+**Frame** on the tools bar, **Edit > Frame Picture…** (Ctrl+Shift+C), or **Frame Picture…** under the picture on the
+Source page crops, turns,
+mirrors or straightens the picture before its page is made. The picture itself is never changed: the framing is kept
+with the settings, in the project, and is one step to undo.
+
+The dialog shows the whole picture as it is framed so far, the crop over it, the rest dimmed:
+- drag the crop's corners or edges to size it, its inside to move it; with the dialog's picture in focus, the arrow
+  keys move it (Ctrl: ten times further) and Shift+arrows move its right and bottom edges;
+- **Crop shape**: Free, the picture's own, or the paper's (the paper chosen, turned the way the crop is), so the page
+  fills the sheet;
+- **Turn Left**, **Turn Right** a quarter turn, **Mirror** left to right: the crop turns and flips with the picture,
+  on the same part of it;
+- **Straighten** up to 45 degrees either way, on the slider or in tenths of a degree in the box; or **Draw Level Line**
+  and draw along something that should be level (or upright), and the picture is turned to make it so. The corners
+  are cut so none is left blank, the picture keeping its shape;
+- **Reset**: the whole picture, as its camera held it.
+
+Below, how many of the picture's pixels the page is made of. Cropping, turning and mirroring move the pixels as they
+are (a crop here makes the same page as the picture cropped in another app); straightening resamples them.
+
+Your detail strokes and region edits stay where you painted them on the picture whatever its framing. An edit the
+crop leaves out is kept, and listed as not made, "outside the picture's frame"; framed wider, it is made again.
 
 ## Projects
 

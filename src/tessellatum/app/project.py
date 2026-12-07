@@ -3,8 +3,8 @@
 A project (``.tessellatum``) is a zip archive holding:
 
 - ``manifest.json``: the format and its version, the app's version, the settings by their registry names (the
-  registry's names are its stable IDs), the paints listed, the export's options, and the picture's file name, size and
-  SHA-256;
+  registry's names are its stable IDs), the paints listed, the picture's framing, the export's options, and the
+  picture's file name, size and SHA-256;
 - the picture's original bytes, as they were read (``source`` plus its suffix), so the project carries the picture
   itself, wherever it came from;
 - ``thumbnail.png``: the picture, small, for the lists of recent work.
@@ -45,6 +45,7 @@ import numpy as np
 from PIL import Image
 
 from tessellatum import __version__
+from tessellatum.app.errors import TessellatumError
 from tessellatum.app.snapshot import (
     DPI,
     FORMATS,
@@ -57,12 +58,13 @@ from tessellatum.core import settings, swatches
 from tessellatum.core.painting import Version
 from tessellatum.core.edits import KINDS as EDIT_KINDS
 from tessellatum.core.edits import RECOLOR, RegionEdit
+from tessellatum.core.framing import IDENTITY, MAX_ANGLE, Framing
 from tessellatum.core.strokes import KINDS as STROKE_KINDS
 from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH, DetailStroke
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 4
+FORMAT_VERSION = 5
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -95,8 +97,10 @@ MAX_EDIT_POINTS = 1_000_000
 _SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts")
 
 
-class ProjectError(Exception):
+class ProjectError(TessellatumError):
     """A project that can't be read (or written), with what is wrong in words."""
+
+    code = "bad-project"
 
 
 @dataclass(frozen=True)
@@ -164,11 +168,39 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
              **({"rgb": list(e.rgb)} if e.rgb is not None else {})}
             for e in snapshot.edits
         ],
+        **({} if snapshot.framing.is_identity else {"framing": framing_to_json(snapshot.framing)}),
         "export": {
             "version": options.version.value, "format": options.format, "palette_format": options.palette_format,
             "unit": options.unit, "dpi": options.dpi, "pixels": options.pixels,
         },
     }
+
+
+def framing_to_json(framing: Framing) -> dict:
+    """``framing`` as the manifest keeps it."""
+    return {
+        "size": list(framing.size) if framing.size is not None else None, "mirrored": framing.mirrored,
+        "quarter_turns": framing.quarter_turns, "angle": framing.angle, "crop": list(framing.crop),
+    }
+
+
+def _framing_from_json(data) -> Framing:
+    """The framing a manifest keeps (see ``framing_to_json``), checked; the identity if it keeps none."""
+    if data is None:
+        return IDENTITY
+    _expect(isinstance(data, dict), "its framing isn't a framing")
+    size, mirrored, turns = data.get("size"), data.get("mirrored", False), data.get("quarter_turns", 0)
+    angle, crop = data.get("angle", 0.0), data.get("crop", [0.0, 0.0, 1.0, 1.0])
+    _expect(size is None or (isinstance(size, list) and len(size) == 2
+                             and all(type(v) is int and 0 < v <= 1_000_000 for v in size)), "its framing has no size")
+    _expect(isinstance(mirrored, bool), "its framing is mirrored or not")
+    _expect(type(turns) is int and 0 <= turns <= 3, "its framing's turns are 0 to 3 quarter turns")
+    _expect(_number(angle) and abs(angle) <= MAX_ANGLE, "its framing's angle is too large")
+    _expect(isinstance(crop, list) and len(crop) == 4 and all(_number(v) for v in crop), "its framing has no crop")
+    try:
+        return Framing(None if size is None else tuple(size), mirrored, turns, angle, tuple(crop))
+    except ValueError as exc:
+        raise ProjectError(f"its framing is wrong: {exc}") from exc
 
 
 def _expect(condition: bool, what: str) -> None:
@@ -218,6 +250,7 @@ def settings_from_json(data) -> DocumentSettings:
         listed.append((name, tuple(rgb)))
     strokes = _strokes_from_json(data.get("strokes", []))
     edits = _edits_from_json(data.get("edits", []))
+    framing = _framing_from_json(data.get("framing"))
     export = data.get("export", {})
     _expect(isinstance(export, dict), "its export options aren't a table")
     base = ExportOptions()
@@ -238,7 +271,7 @@ def settings_from_json(data) -> DocumentSettings:
             "its export's size is wrong")
     try:
         return DocumentSettings(
-            **fields, values=values, paints=tuple(listed), strokes=strokes, edits=edits,
+            **fields, values=values, paints=tuple(listed), strokes=strokes, edits=edits, framing=framing,
             export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels),
         )
     except ValueError as exc:
@@ -339,8 +372,16 @@ def _from_3(data: dict) -> dict:
     return {**data, "format_version": 4}
 
 
+def _from_4(data: dict) -> dict:
+    """Version 4 (2.0.23 to 2.0.44) to 5 (2.0.45, the picture's framing): nothing to change, since a version 4 project
+    has no framing, which takes the identity: its picture as stored, even if a camera's EXIF tag says to turn it, as
+    its strokes and edits were painted on it so. Version 5 says that an older Tessellatum, which would leave the
+    framing out and make another page, refuses the project instead."""
+    return {**data, "format_version": 5}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
-_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3}
+_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
 
 
 def _migrate(data: dict) -> dict:
@@ -454,6 +495,8 @@ def read_project(path: Path) -> Project:
             raise ProjectError(f"its picture is damaged ({exc})") from exc
     _expect(hashlib.sha256(source_bytes).hexdigest() == digest, "its picture is damaged (it doesn't match its checksum)")
     image = decode_image(source_bytes)
+    height, width = image.shape[:2]
+    _expect(snapshot.framing.for_size((width, height)), "its framing was made for a picture of another size")
     return Project(snapshot, source_bytes, PurePosixPath(name.replace("\\", "/")).name or "picture", image,
                    app_version=str(info.get("app_version", "")), format_version=FORMAT_VERSION)
 

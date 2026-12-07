@@ -24,6 +24,7 @@ from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QPointF, QRectF, 
 from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QMainWindow,
@@ -43,6 +44,8 @@ from tessellatum import __version__
 from tessellatum.app import errors
 from tessellatum.app import project as projects
 from tessellatum.app.document import Document
+from tessellatum.app.exporting import legend_facts, mix_recipes, printed_facts
+from tessellatum.app import exporting
 from tessellatum.app.history import SETTINGS, History
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
 from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
@@ -65,6 +68,7 @@ from tessellatum.core.strokes import (
     MOST_SMOOTHING,
     MOST_STEPS,
     SIMPLER,
+    MAX_RADIUS,
     DetailStroke,
     levels_with_strokes,
     smoothing_with_strokes,
@@ -82,6 +86,8 @@ from tessellatum.gui.actions import FILE as FILE_MENU
 from tessellatum.gui.welcome import WelcomePage
 from tessellatum.app.presets import PresetStore
 from tessellatum.gui.controls_panel import DPI, PALETTE, ControlsPanel
+from tessellatum.core import framing as framings
+from tessellatum.gui.frame_dialog import FrameDialog
 from tessellatum.gui.export_dialog import ExportDialog, ExportState, palette_pixmap, pixmap_of, warnings_for
 from tessellatum.gui.notifications import (
     ERROR, INFO, SUCCESS, WARNING, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
@@ -94,6 +100,7 @@ from tessellatum.gui.preview_widget import (
 )
 from tessellatum.gui.status import BUSY, CANCELLED, DONE, FAILED, IDLE, StatusBar
 from tessellatum.gui import analysis
+from tessellatum.gui.theme import icons
 from tessellatum.gui.theme.tokens import COLORS, LIGHT
 from tessellatum.gui.palette_inspector import PaletteInspector
 from tessellatum.gui.region_inspector import RegionInspector, region_info
@@ -160,18 +167,25 @@ LIMIT_HATCH_ALPHA = 140  # the numbers under it still read
 log = logging.getLogger(__name__)
 
 
-def mix_recipes(palette_rgb, paints) -> list[list[str]]:
-    """How to mix each of the colors ``palette_rgb`` from ``paints`` ((name, RGB) each), as the legend writes it: up to
-    a second with many paints, so run off the GUI thread."""
-    found = mixing.recipes(palette_rgb, [rgb for _name, rgb in paints])
-    return [mixing.recipe_lines(recipe, paints) for recipe in found]
-
 def highlight_image(mask: np.ndarray, accent: tuple[int, int, int], isolate: bool, tint: int | None = None,
                     edge: int = 1) -> QImage:
     """An image over the page (ARGB, its size) that highlights the pixels of ``mask``: tinted in ``accent`` (at
     ``tint``'s alpha) and outlined in it ``edge`` pixels in, so the regions show on any page; with ``isolate``, every
     other pixel dimmed toward white."""
     return argb_image(highlight_pixels(mask, accent, isolate, tint, edge))
+
+
+def _on_picture(framing, points) -> tuple:
+    """``points``, shares of the page, as shares of the picture it was made of (see ``core.framing``), kept on it."""
+    if framing.is_identity:
+        return tuple((float(x), float(y)) for x, y in points)
+    mapped = np.clip(framing.to_picture(points), 0.0, 1.0)  # a point on the frame's edge, exactly on the picture
+    return tuple((float(x), float(y)) for x, y in mapped)
+
+
+def _on_page(points) -> bool:
+    """Whether every one of ``points`` (shares of the page) lies on it: not an edit the frame leaves out."""
+    return all(-1e-9 <= v <= 1 + 1e-9 for point in points for v in point)
 
 
 def _thinned(points) -> tuple:
@@ -265,13 +279,6 @@ FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden
 STALE_NAMED = 3  # how many changed settings the out-of-date status names
 
 
-def legend_facts(facts: page_facts.PageFacts, page: GeneratedPage, paint: bool) -> LegendFacts:
-    """``facts`` as ``page``'s legend prints them: the paragraph, and on ``paint`` (on paper) each color's paint."""
-    names = list(page.color_names or ())
-    ml = page_facts.swatch_ml_texts(facts, page.mixes, names) if paint else None
-    return LegendFacts(page_facts.legend_text(facts, names, paint), ml)
-
-
 class MainWindow(QMainWindow):
     def __init__(self, store: QSettings | None = None, presets: PresetStore | None = None,
                  recovery: RecoveryStore | None = None):
@@ -326,9 +333,24 @@ class MainWindow(QMainWindow):
         self.canvas_bar.setMovable(False)
         self.canvas_bar.addWidget(self.version_bar)
         self.canvas_bar.addWidget(self.compare_button)
-        # The detail brush (see ``core.strokes``): one button, so the view buttons keep their room, that turns the brush
-        # on and off; pressed while it is on. Its tools float over the canvas while it is (see ``gui.brush_island``).
-        # Made here, beside Compare, to come after it on the Tab path.
+        # Whether the page shown is what the settings make (see ``gui.freshness``).
+        self.freshness = freshness.FreshnessBadge()
+        self.canvas_bar.addWidget(self.freshness)
+        gap = QWidget()
+        gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.canvas_bar.addWidget(gap)
+        # The tools that change the page, on a bar of their own under the views, each an icon and its name, and room
+        # for more: Frame Picture (its dialog: the window's command, see ``frame_picture``), the detail brush and the
+        # region tools. The brush and the region tools are modes, one at a time, pressed while on; their own tools
+        # float over the canvas, just under this bar, while they are (``gui.brush_island``, ``gui.regions_island``).
+        self.tools_bar = QToolBar(translate("main_window", "Tools"))
+        self.tools_bar.setObjectName("toolsToolbar")
+        self.tools_bar.setMovable(False)
+        self.tools_bar.setIconSize(QSize(18, 18))
+        self.frame_tool_button = QToolButton()  # its command, its text and icon: ``_build_commands``
+        self.frame_tool_button.setObjectName("frameButton")
+        self.frame_tool_button.setAccessibleName(translate("main_window", "Frame Picture"))
+        # The detail brush (see ``core.strokes``): one button that turns the brush on and off.
         self.brush_button = QToolButton()
         self.brush_button.setObjectName("brushButton")
         self.brush_button.setText(translate("main_window", "Brush"))
@@ -337,9 +359,7 @@ class MainWindow(QMainWindow):
                                                           "simpler: the brush's tools show over the canvas")
         self.brush_button.setToolTip(self._brush_button_tip)
         self.brush_button.setCheckable(True)
-        self.canvas_bar.addWidget(self.brush_button)
-        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off; their tools float
-        # over the canvas while one is on (see ``gui.regions_island``).
+        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off.
         self.regions_button = QToolButton()
         self.regions_button.setObjectName("regionsButton")
         self.regions_button.setText(translate("main_window", "Regions"))
@@ -348,13 +368,10 @@ class MainWindow(QMainWindow):
                                                             "tools show over the canvas")
         self.regions_button.setToolTip(self._regions_button_tip)
         self.regions_button.setCheckable(True)
-        self.canvas_bar.addWidget(self.regions_button)
-        # Whether the page shown is what the settings make (see ``gui.freshness``).
-        self.freshness = freshness.FreshnessBadge()
-        self.canvas_bar.addWidget(self.freshness)
-        gap = QWidget()
-        gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self.canvas_bar.addWidget(gap)
+        for button in (self.frame_tool_button, self.brush_button, self.regions_button):
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.tools_bar.addWidget(button)
+        self._show_tool_icons()
         # The zoom, under the page: the bar above it keeps the views, the comparison and the page's freshness, which fit
         # on the default window with both panels open, and the zoom has the canvas's whole width.
         self.canvas_footer = QToolBar(translate("main_window", "Zoom"))
@@ -381,6 +398,7 @@ class MainWindow(QMainWindow):
         canvas_layout.setContentsMargins(0, 0, 0, 0)
         canvas_layout.setSpacing(0)
         canvas_layout.addWidget(self.canvas_bar)
+        canvas_layout.addWidget(self.tools_bar)
         # The brush's island, made with the commands, floats over the canvas, after the bar on the Tab path.
         self._canvas_pane = canvas_pane
         # What just happened, over the page: never a dialog in the way (see ``gui.notifications``).
@@ -584,9 +602,10 @@ class MainWindow(QMainWindow):
     # -- The document's picture and page ---------------------------------------
     @property
     def current_image_bgr(self) -> np.ndarray | None:
-        """The picture (BGR) the document holds, or None."""
+        """The picture (BGR) the document holds, framed as its settings say (see ``core.framing``), or None: what its
+        pages are made of."""
         source = self.document.source()
-        return None if source is None else source.image
+        return None if source is None else source.framed(self.document.settings().framing)
 
     @current_image_bgr.setter
     def current_image_bgr(self, image: np.ndarray | None) -> None:
@@ -618,9 +637,15 @@ class MainWindow(QMainWindow):
             ("open", self.open_image, c.open_button),
             ("generate", self.generate_preview, c.generate_button),
             ("export", self.open_export_dialog, c.export_button),
+            ("frame_picture", self.frame_picture, c.frame_button),
         ):
             commands[command_id].triggered.connect(method)
             button.setToolTip(commands[command_id].toolTip())
+        c.frame_button.clicked.connect(commands["frame_picture"].trigger)
+        commands["frame_picture"].setIconText(translate("main_window", "Frame"))  # its button's, on the tools bar
+        self.frame_tool_button.setDefaultAction(commands["frame_picture"])
+        self.frame_tool_button.setAccessibleName(translate("main_window", "Frame Picture"))
+        self.controls.settings_changed.connect(lambda _settings: self._show_framing())
         # The panel's buttons ask for the commands, so that each one works one way, from wherever it is asked.
         c.open_image_requested.connect(commands["open"].trigger)
         c.generate_requested.connect(commands["generate"].trigger)
@@ -771,6 +796,7 @@ class MainWindow(QMainWindow):
         if manager is not None:
             commands[THEME_ACTIONS[manager.mode()]].setChecked(True)
             manager.mode_changed.connect(self._show_theme_mode)  # a method: it stops with the window
+            manager.changed.connect(self._show_tool_icons)
         self._build_toolbar()
         self.activity_bar.activity_chosen.connect(self._on_activity_chosen)
         for category, command_id in ACTIVITY_ACTIONS.items():
@@ -805,6 +831,8 @@ class MainWindow(QMainWindow):
         picture = self.current_image_bgr is not None
         for command_id in ("save", "save_as", "close"):
             commands[command_id].setEnabled(picture)
+        commands["frame_picture"].setEnabled(picture and c.open_button.isEnabled())
+        c.frame_button.setEnabled(commands["frame_picture"].isEnabled())
         commands["cancel"].setEnabled(not c.progress_row.isHidden() and c.abort_button.isEnabled())
         for command_id in VERSION_ACTIONS.values():
             commands[command_id].setEnabled(self.version_bar.isEnabled())
@@ -1203,7 +1231,7 @@ class MainWindow(QMainWindow):
     def _source_shown(self) -> None:
         """Show the document's picture, just set, in the panel and the status bar."""
         source = self.document.source()
-        image, path = (None, None) if source is None else (source.image, source.path)
+        image, path = (None, None) if source is None else (self.current_image_bgr, source.path)  # framed
         self._drop_print_page()
         self.controls.set_export_enabled(False)
         self.version_bar.setEnabled(False)  # the preview left showing is the last picture's, until the next one
@@ -1216,8 +1244,43 @@ class MainWindow(QMainWindow):
         height, width = image.shape[:2]
         name = source.name or translate("main_window", "the picture")
         self.controls.set_picture_size((width, height), source.name or "")
+        self._framing_shown = self.controls.framing()
         self._say(translate("main_window", "Loaded {name}. Click \"Generate Preview\".").format(name=name))
         self._sync_commands()
+
+    # -- Framing the picture (see ``core.framing``) ---------------------------------------------------------------
+    def frame_picture(self) -> None:
+        """Frame Picture: crop, turn, mirror or straighten the picture in a dialog; one step to undo, and the page made
+        again."""
+        source = self.document.source()
+        if source is None:
+            return
+        height, width = source.image.shape[:2]
+        upright = framings.from_exif(framings.exif_orientation(source.data), (width, height)) if source.data             else framings.IDENTITY
+        paper = self.controls.get_page_style().paper_format
+        dialog = FrameDialog(source.image, self.controls.framing(), upright, paper.printable_mm(), self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.set_framing(dialog.framing())
+
+    def set_framing(self, framing) -> None:
+        """Frame the picture by ``framing`` (``core.framing.Framing``): one step to undo, and the page made again."""
+        if self.document.source() is None or framing == self.controls.framing():
+            return
+        self.controls.set_framing(framing, translate("main_window", "Frame Picture"))
+        self._generate_after_stroke()
+
+    def _show_framing(self) -> None:
+        """The panel's thumbnail and size, of the picture as framed, once the framing changed (a frame, an undo)."""
+        framing = self.controls.framing()
+        source = self.document.source()
+        if source is None or framing == getattr(self, "_framing_shown", None):
+            return
+        self._framing_shown = framing
+        image = source.framed(framing)
+        self.controls.set_thumbnail(_bgr_to_pixmap(image))
+        height, width = image.shape[:2]
+        self.controls.set_picture_size((width, height), source.name or "")
 
     def find_setting(self) -> None:
         """The focus in the settings search, the sidebar shown for it (out of focus mode, if in it)."""
@@ -1871,8 +1934,18 @@ class MainWindow(QMainWindow):
         welcome = self.current_image_bgr is None
         self.canvas_stack.setCurrentWidget(self.welcome if welcome else self.canvas_views)
         self.canvas_footer.setVisible(not welcome)
+        self.tools_bar.setVisible(not welcome)
         if welcome:
             self._show_welcome_recent()
+
+    def _show_tool_icons(self, _scheme: str | None = None) -> None:
+        """The tools bar's icons in the theme's colors (Frame's is its command's)."""
+        if not isValid(self.brush_button):
+            return
+        manager = theme.current()
+        colors = manager.colors() if manager is not None else COLORS[LIGHT]
+        self.brush_button.setIcon(icons.icon("brush", colors))
+        self.regions_button.setIcon(icons.icon("regions", colors))
 
     def _show_welcome_recent(self) -> None:
         if getattr(self, "welcome", None) is not None:
@@ -1917,7 +1990,17 @@ class MainWindow(QMainWindow):
             self.controls.set_edits((), translate("main_window", "Clear Region Edits"))
             if self._record_scheduled:
                 self._record_settings()
+        # And the framing, made for the last picture: this one is framed as its camera held it (its EXIF tag).
+        height, width = image.shape[:2]
+        upright = framings.from_exif(framings.exif_orientation(data), (width, height)) if data else framings.IDENTITY
+        if self.controls.framing() != upright:
+            self.controls.set_framing(upright, translate("main_window", "Frame Picture"))
+            if self._record_scheduled:
+                self._record_settings()
         self._show_source(image, path, data, name)
+        if not upright.is_identity:
+            self._say(translate("main_window", "Loaded {name}, turned as its camera held it. Click \"Generate "
+                                               "Preview\".").format(name=name or translate("main_window", "the picture")))
         if old is not None:  # a picture replaced in an open document: undoable, the loads kept with their hashes
             self.history.record_source(
                 old, self.document.source(), translate("main_window", "Open {0}").format(self.document.source().name)
@@ -2356,8 +2439,11 @@ class MainWindow(QMainWindow):
         if kind != ERASE and regions == smoothing == 0:
             self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
             return
+        framing = self.controls.framing()
         try:
-            stroke = DetailStroke(kind, radius, tuple(points), regions, smoothing)
+            # Painted on the page, kept on the picture (see ``core.framing``): its points and its brush there.
+            stroke = DetailStroke(kind, min(MAX_RADIUS, radius * framing.scale()), _on_picture(framing, points),
+                                  regions, smoothing)
         except ValueError:
             return  # nothing a brush could paint: no stroke
         self.controls.add_stroke(stroke)
@@ -2396,7 +2482,7 @@ class MainWindow(QMainWindow):
         model = page.model if page is not None else None
         if model is None or not model.drawn_from_colors:
             return None
-        strokes = tuple(self.controls.strokes())
+        strokes = self._page_strokes()
         if strokes == tuple(model.handling.strokes):
             return model.smoothing_areas
         h, w = model.region_id_map.shape
@@ -2412,7 +2498,7 @@ class MainWindow(QMainWindow):
             return None
         if not (self.commands["detail_areas"].isChecked() or self.brush_kind() is not None):
             return None
-        strokes = tuple(self.controls.strokes())
+        strokes = self._page_strokes()
         if strokes == tuple(model.handling.strokes):
             return model.detail_areas
         h, w = model.region_id_map.shape
@@ -2437,7 +2523,7 @@ class MainWindow(QMainWindow):
             if self._painting is None:
                 self._show_painting()
             self._show_paint()
-            if page is None or page.model is None or tuple(page.model.handling.edits) == tuple(self.controls.edits()):
+            if page is None or page.model is None or tuple(page.model.handling.edits) == self._page_edits():
                 self._clear_pending()
             self._show_edit_marks()
             self.commands["without_edits"].setChecked(False)  # a new page: with its edits, as made
@@ -2456,7 +2542,7 @@ class MainWindow(QMainWindow):
 
         self.jobs.start(INSPECTION, inspect, context=page, label=translate("main_window", "Measuring the page for "
                                                                                           "the inspectors"))
-        if self._repick is not None and tuple(model.handling.edits) == tuple(self.controls.edits()):
+        if self._repick is not None and tuple(model.handling.edits) == self._page_edits():
             # The page an edit asked for: its region picked again, wherever its id is now.
             kept = self._region_at_point(self._repick)
             self._repick = None
@@ -2666,7 +2752,8 @@ class MainWindow(QMainWindow):
         page = self.current_page
         if regions and page is not None and page.model is not None and self._paint is not None:
             ids = page.model.region_id_map
-            edits = tuple(RegionEdit(RECOLOR, (region_edits.anchor(ids, region),), self._paint) for region in regions)
+            edits = tuple(self._on_picture(RegionEdit(RECOLOR, (region_edits.anchor(ids, region),), self._paint))
+                          for region in regions)
             label = (translate("main_window", "Recolor Region") if len(edits) == 1
                      else translate("main_window", "Recolor Regions"))
             self._repick = None
@@ -2691,7 +2778,7 @@ class MainWindow(QMainWindow):
                 or not self.commands["show_edits"].isChecked():
             return [], []
         model = page.model
-        kept = set(self.controls.edits())
+        kept = set(self._page_edits())
         made, missed = [], []
         for index, edit in enumerate(model.handling.edits):
             if edit not in kept or index >= len(model.edit_outcomes):
@@ -2766,7 +2853,8 @@ class MainWindow(QMainWindow):
         edge) round: every edit whose footprint it touches taken away -- one made, the pixels it changed; one not made
         (or not on the page shown yet), its point or line -- one step to undo, and the page made again."""
         page = self.current_page
-        edits = tuple(self.controls.edits())
+        painted = tuple(self.controls.edits())
+        edits = self._page_edits()  # where they are on the page
         if page is None or page.model is None or not edits:
             return
         model = page.model
@@ -2782,16 +2870,18 @@ class MainWindow(QMainWindow):
         made = tuple(model.handling.edits)
         known = edits[: len(made)] == made
         kept = []
-        for index, edit in enumerate(edits):
+        for index, (edit, as_painted) in enumerate(zip(edits, painted)):
             footprint = model.edit_footprints[index] if known and index < len(model.edit_footprints) else None
             if footprint is not None:
                 hit = footprint.touches(stroke)
+            elif not _on_page(edit.points):
+                hit = False  # outside the frame: nothing of it on the page to erase
             elif edit.kind == SPLIT:
                 hit = bool((region_edits.split_line(edit.points, (w, h)) & stroke).any())
             else:
                 hit = any(stroke[y, x] for x, y in (region_edits.pixel_at(p, (w, h)) for p in edit.points))
             if not hit:
-                kept.append(edit)
+                kept.append(as_painted)
         if len(kept) == len(edits):
             return  # no edit there: nothing to undo
         self.controls.set_edits(tuple(kept), translate("main_window", "Erase Region Edits"))
@@ -3121,11 +3211,27 @@ class MainWindow(QMainWindow):
         self._add_edit(RegionEdit(MERGE, (region_edits.anchor(ids, region), target)), target,
                        translate("main_window", "Merge Regions"), ([region], self._region_rgb(into)))
 
+    def _page_edits(self) -> tuple:
+        """The region edits where they are on the page (see ``core.framing``): as the page was made with them, in
+        order; one outside the frame has a point off the page."""
+        return self.controls.framing().framed_edits(tuple(self.controls.edits()))
+
+    def _page_strokes(self) -> tuple:
+        """The detail strokes where they are on the page, as the page was made with them; those off it left out."""
+        return self.controls.framing().framed_strokes(tuple(self.controls.strokes()))
+
+    def _on_picture(self, edit: RegionEdit) -> RegionEdit:
+        """``edit``, made on the page, as the document keeps it: its points on the picture (see ``core.framing``)."""
+        framing = self.controls.framing()
+        if framing.is_identity:
+            return edit
+        return RegionEdit(edit.kind, _on_picture(framing, edit.points), edit.rgb)
+
     def _add_edit(self, edit: RegionEdit, repick, label: str, shown: tuple = ()) -> None:
         """Add ``edit`` (``label`` to undo), shown at once as ``shown`` says (``_show_pending``'s arguments), and
         make the page again, the region at ``repick`` picked on it."""
         self._repick = repick
-        self.controls.add_edit(edit, label)
+        self.controls.add_edit(self._on_picture(edit), label)
         if shown:
             self._show_pending(*shown)
         self._sync_edit_commands()
@@ -3212,7 +3318,7 @@ class MainWindow(QMainWindow):
     def _hint_edit(self, index: int) -> None:
         """Edit ``index`` pointed at in the list (-1 for none): the region it made pointed out on the canvas, a
         split's line drawn, or, for an edit not made, where it was asked marked."""
-        edits = self.controls.edits()
+        edits = self._page_edits()
         if not 0 <= index < len(edits):
             self.show_hint()
             return
@@ -3267,7 +3373,7 @@ class MainWindow(QMainWindow):
 
     def _pick_edit(self, index: int) -> None:
         """A row of the edits picked: its region picked on the canvas, centered."""
-        edits = self.controls.edits()
+        edits = self._page_edits()
         if 0 <= index < len(edits):
             points = edits[index].points
             # A split's line runs off its region at both ends: its middle is in it.
@@ -3278,7 +3384,7 @@ class MainWindow(QMainWindow):
     def edit_rows(self) -> list[EditRow]:
         """The edits as the list shows them: each with its outcome on the page shown, if that page was made with
         these edits."""
-        edits = tuple(self.controls.edits())
+        edits = self._page_edits()
         page = self.current_page
         model = page.model if page is not None else None
         made = model is not None and tuple(model.handling.edits) == edits
@@ -3953,19 +4059,9 @@ class MainWindow(QMainWindow):
 
         # The page facts, if the legend prints them: worked out for the page written, as the file is.
         chosen = self.controls.snapshot()
-        facts_settings, paint = chosen.facts_settings(), chosen.medium != difficulty.SCREEN_MEDIUM
 
         def legend_page_facts():
-            model = page.model
-            if not facts_settings.on_legend or model is None:
-                return None
-            height, width = model.region_id_map.shape
-            px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
-            facts = page_facts.page_facts(
-                model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm, page.mixes,
-                page.color_names, facts_settings, screen=not paint,
-            )
-            return legend_facts(facts, page, paint)
+            return printed_facts(page, chosen.facts_settings(), chosen.medium)
 
         # A palette written as several files: the save dialog asked about the name chosen, not about the others. Asked
         # here, of the page written: made again with the settings now, it can have more colors than the one shown.
@@ -3978,11 +4074,10 @@ class MainWindow(QMainWindow):
         # Written in the background, and not stopped once started: at 600 dpi on A2 the PNG takes seconds.
         self.controls.set_busy(True, cancellable=False)
         if fmt == PALETTE:
-            names = _palette_names(page)
             self._say(translate("main_window", "Writing the palette…"), BUSY)
             self.jobs.start(
                 SAVE,
-                lambda _p, _c: swatches.save_palette(path, page.palette_rgb, names=names),
+                lambda _p, _c: exporting.write_palette(page, path),
                 cancellable=False,
                 context=self._on_palette_saved,
                 label=translate("main_window", "Palette {0}").format(path.name),
@@ -3992,12 +4087,7 @@ class MainWindow(QMainWindow):
             self._say(translate("main_window", "Writing the PDF…"), BUSY)
 
             def save_pdf(_progress, _should_cancel):
-                export.save_pdf(
-                    page.drawing, page.palette_rgb, path, version=version, painting=page.painting,
-                    names=page.color_names or None, recipes=legend_recipes(), mixes=page.mixes or None,
-                    facts=legend_page_facts(),
-                )
-                return page.page.size
+                return exporting.write_pdf(page, path, version, recipes=legend_recipes(), facts=legend_page_facts())
 
             self.jobs.start(
                 SAVE, save_pdf, cancellable=False, label=translate("main_window", "PDF {0}").format(path.name),
@@ -4008,14 +4098,12 @@ class MainWindow(QMainWindow):
         # The vector page drawn in pixels, as the PDF prints it (see ``export.rasterize``), at the resolution asked
         # for.
         unit, value = resolution
-        printed_long_mm = max(print_scale(page.page.size, page.drawing.style.paper_format).printed_size_mm)
-        dpi = value if unit == DPI else value * MM_PER_INCH / printed_long_mm
+        dpi = value if unit == DPI else exporting.dpi_for_pixels(page, value)
         self._say(translate("main_window", "Drawing the PNG at {dpi:.0f} dpi…").format(dpi=dpi), BUSY)
         self.jobs.start(
             SAVE,
-            lambda _p, _c: export.export_png(
-                page.drawing, page.palette_rgb, path, dpi, version, page.painting, names=page.color_names or None,
-                recipes=legend_recipes(), mixes=page.mixes or None, facts=legend_page_facts(),
+            lambda _p, _c: exporting.write_png(
+                page, path, dpi, version, recipes=legend_recipes(), facts=legend_page_facts(),
             ),
             cancellable=False, label=translate("main_window", "PNG {0} at {dpi:.0f} dpi").format(path.name, dpi=dpi),
             context=lambda size: self._on_export_saved(page, path, size),
@@ -4258,15 +4346,3 @@ def _bgr_to_pixmap(image_bgr: np.ndarray) -> QPixmap:
     h, w, _ = rgb.shape
     qimage = QImage(rgb.tobytes(), w, h, w * 3, QImage.Format_RGB888)
     return QPixmap.fromImage(qimage)
-
-
-def _palette_names(page: GeneratedPage) -> list[str] | None:
-    """The names a palette file gives ``page``'s colors: the legend's, a mixed color's with its recipe after it,
-    "gray (1 Ivory black + 1 Titanium white)"."""
-    if not page.color_names:
-        return None
-    if not page.mixes:
-        return list(page.color_names)
-    return [
-        name if lines is None else f"{name} ({' + '.join(lines)})" for name, lines in zip(page.color_names, page.mixes)
-    ]

@@ -69,6 +69,8 @@ COMMANDS = (
     Command("redo", "&Redo", EDIT, "Redo what was undone", "redo", (QKeySequence.Redo, "Ctrl+Shift+Z")),
     Command("paste", "&Paste Picture", EDIT, "Open the picture copied, or the picture or project whose file was copied",
             "paste", (QKeySequence.Paste,)),
+    Command("frame_picture", "Fra&me Picture…", EDIT, "Crop, turn, mirror or straighten the picture before its "
+            "page is made; the picture itself is kept as it is", "crop", ("Ctrl+Shift+C",)),
     Command("find", "&Find Setting…", EDIT, "Search the settings by name or by what they do", "search", ("Ctrl+F",)),
     Command("preferences", "&Preferences…", EDIT, "How the app looks and works: theme, scale, units, the results kept",
             "settings", (QKeySequence.Preferences, "Ctrl+,"), role=QAction.PreferencesRole),

@@ -7,6 +7,10 @@ to make and export pages from it, and later undo, projects and recovery (H1, H3)
 Every change of the settings is one ``settings_changed`` with the new revision; an edit that changes nothing emits
 nothing. The picture's content hash, its identity for caches and stale-result checks, is worked out off the GUI
 thread and announced with ``source_identified``.
+
+The page is made of the picture framed as the settings say (``framed_image``, see ``core.framing``); the picture
+itself, its bytes and its hash stay as read, and the framing is in the settings' generation key, so the result cache
+tells framings apart without hashing framed pixels.
 """
 
 from __future__ import annotations
@@ -21,8 +25,10 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from tessellatum.app.snapshot import DocumentSettings
+from tessellatum.core.framing import Framing
 
 _tokens = itertools.count(1)
+FRAMED_KEPT = 2  # framed pictures kept per picture: the framing now and the one before, for an undo
 
 
 class _Hashes(QObject):
@@ -54,10 +60,28 @@ class Source:
     content_hash: str | None = None
     data: bytes | None = None  # the file's bytes, as read; None for a picture that came from no file
     name: str | None = None  # its file's name, the path's if it has one
+    # The picture framed, by framing, the latest last: one array per framing, so that the pipeline's stage cache,
+    # which knows a picture by its array, finds the stages it made of it.
+    _framed: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
         if self.name is None and self.path is not None:
             self.name = self.path.name
+
+    def framed(self, framing: Framing) -> np.ndarray:
+        """The picture framed by ``framing``: the picture itself for the identity, or one made for another size;
+        the same array each time for the same framing while it is one of the last ``FRAMED_KEPT``."""
+        height, width = self.image.shape[:2]
+        if framing.is_identity or not framing.for_size((width, height)):
+            return self.image
+        image = self._framed.pop(framing, None)
+        if image is None:
+            image = framing.apply(self.image)
+            image.flags.writeable = False  # shared by every page made of it, as the picture is
+        self._framed[framing] = image
+        while len(self._framed) > FRAMED_KEPT:
+            del self._framed[next(iter(self._framed))]
+        return image
 
 
 def content_hash(image: np.ndarray) -> str:

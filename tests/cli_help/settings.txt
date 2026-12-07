@@ -1,0 +1,22 @@
+usage: tessellatum-cli settings [-h] [-s FILE] [-p NAME] [--paper PAPER] [--set NAME=VALUE] [--list]
+                                [--json]
+
+Print the settings these arguments make, layered as convert layers them, as a settings file (JSON)
+to keep, edit and pass back with --settings. With --list, every setting, choice, paper and preset
+instead.
+
+options:
+  -h, --help                show this help message and exit
+
+settings (each over the one before):
+  -s FILE, --settings FILE  a settings file (tessellatum-cli settings writes one), or a project,
+                            whose settings are taken
+  -p NAME, --preset NAME    a difficulty preset: Beginner, Easy, Medium, Hard, Realistic, or one of
+                            your own
+  --paper PAPER             a paper by name (A4, Letter, "40 x 50 cm canvas") or a size: 210x297mm,
+                            8.5x11in
+  --set NAME=VALUE          any setting by name (tessellatum-cli settings --list), repeatable
+
+listing:
+  --list                    list every setting, choice, paper and preset
+  --json                    with --list: as one JSON document

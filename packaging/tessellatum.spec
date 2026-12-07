@@ -47,8 +47,25 @@ exe = EXE(
     icon=str(windows_icon) if windows_icon.exists() else None,
 )
 
+# The command line, tessellatum-cli: the same program as a console executable (Windows' windowed one can't print),
+# which main.py tells by its name and hands every argument to the command line. It shares the window's libraries.
+cli_exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="tessellatum-cli",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=True,
+    console=True,
+    icon=str(windows_icon) if windows_icon.exists() else None,
+)
+
 coll = COLLECT(
     exe,
+    cli_exe,
     a.binaries,
     a.zipfiles,
     a.datas,
@@ -65,4 +82,7 @@ if sys.platform == "darwin":
         name="Tessellatum.app",
         icon=str(macos_icon) if macos_icon.exists() else None,
         bundle_identifier="app.tessellatum.desktop",
+        # The bundle takes its kind from the last executable in it, tessellatum-cli, a console one, and PyInstaller
+        # marks a console app background-only: no menu bar, no Dock icon. The app is the window, so say so.
+        info_plist={"LSBackgroundOnly": False, "NSHighResolutionCapable": True},
     )

@@ -1,0 +1,175 @@
+"""Writing a made page to files: the one export path the window's Export, the Python API (``tessellatum.api``) and the
+command line share. Qt-free (a PNG is drawn by ``export.rasterize``, which imports QtGui and QtPdf itself).
+
+What the legend prints besides the colors is worked out here from the page and the document's settings: the recipes
+that mix each color from the painter's paints (``mix_recipes``), the page facts (``legend_facts``), and the names a
+palette file gives the colors (``palette_names``). ``export_warnings`` says what is wrong with an export before it is
+written, as data (a code, an English sentence and its numbers), which the window words in its own language.
+
+Every file is written to a temporary name beside it and renamed into place (``write_pdf``, ``write_png``,
+``write_palette``), so a file is never left half written by a failure or a stop.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+from typing import Callable, Mapping
+
+from tessellatum.core import difficulty, export, mixing, page_facts, swatches
+from tessellatum.core.legend import NAME_RECIPE, LegendFacts
+from tessellatum.core.painting import Version
+from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.print_size import MM_PER_INCH, print_scale
+
+LOW_DPI = 150  # under this, a PNG's lines and numbers print soft
+SMALL_NUMBER_PT = 3.0  # under this, numbers are for a screen, zoomed in, rather than for paper
+LOW, SMALL_NUMBERS, PROCREATE_SPLIT = "low-dpi", "small-numbers", "procreate-split"
+
+
+@dataclass(frozen=True)
+class Warning:  # noqa: A001 - an export's warning, by its own name in the API
+    """What an export gets warned of: ``code`` (one of ``LOW``, ``SMALL_NUMBERS``, ``PROCREATE_SPLIT``), the warning in
+    English (``message``), and the numbers it states (``values``)."""
+
+    code: str
+    message: str
+    values: Mapping[str, float] = field(default_factory=lambda: MappingProxyType({}))
+
+
+def export_warnings(fmt: str, dpi: float | None, palette_format: str, colors: int, smallest_pt: float,
+                    on_screen: bool) -> tuple[Warning, ...]:
+    """The warnings an export of ``fmt`` ("PNG", "PDF", "Palette") gets: at ``dpi`` (a PNG's), as ``palette_format``
+    (a palette's), of a page of ``colors`` colors whose numbers print down to ``smallest_pt``, colored on a screen or on
+    paper."""
+    found = []
+    if fmt == "PNG" and dpi is not None and dpi < LOW_DPI:
+        found.append(Warning(LOW, f"Under {LOW_DPI} dpi, the lines and numbers print soft: {dpi:.0f} dpi is for a "
+                                  "screen.", MappingProxyType({"dpi": float(dpi), "low_dpi": float(LOW_DPI)})))
+    if fmt == "Palette" and palette_format == swatches.PROCREATE and colors > swatches.PROCREATE_MAX_SWATCHES:
+        files = -(-colors // swatches.PROCREATE_MAX_SWATCHES)
+        found.append(Warning(
+            PROCREATE_SPLIT, f"Procreate holds {swatches.PROCREATE_MAX_SWATCHES} colors a palette: the {colors} colors "
+                             f"are written as {files} files, each named for the colors it holds.",
+            MappingProxyType({"colors": float(colors), "files": float(files),
+                              "most": float(swatches.PROCREATE_MAX_SWATCHES)})))
+    if fmt != "Palette" and not on_screen and smallest_pt < SMALL_NUMBER_PT:
+        found.append(Warning(
+            SMALL_NUMBERS, f"Numbers as small as {smallest_pt:g} pt are hard to read on paper; {SMALL_NUMBER_PT:g} pt "
+                           "or more reads well (Smallest number, on the Document page).",
+            MappingProxyType({"smallest_pt": float(smallest_pt), "small_pt": SMALL_NUMBER_PT})))
+    return tuple(found)
+
+
+# -- What the legend prints ------------------------------------------------------------------------------------------
+def mix_recipes(palette_rgb, paints) -> list[list[str]]:
+    """How to mix each of the colors ``palette_rgb`` from ``paints`` ((name, RGB) each), as the legend writes it: up to
+    a second with many paints, so off a window's GUI thread."""
+    found = mixing.recipes(palette_rgb, [rgb for _name, rgb in paints])
+    return [mixing.recipe_lines(recipe, paints) for recipe in found]
+
+
+def wants_recipes(legend: str, paints) -> bool:
+    """Whether a legend of ``legend`` detail prints recipes mixed from ``paints``."""
+    return legend == NAME_RECIPE and bool(paints)
+
+
+def legend_facts(facts: page_facts.PageFacts, page: GeneratedPage, paint: bool) -> LegendFacts:
+    """``facts`` as ``page``'s legend prints them: the paragraph, and on ``paint`` (on paper) each color's paint."""
+    names = list(page.color_names or ())
+    ml = page_facts.swatch_ml_texts(facts, page.mixes, names) if paint else None
+    return LegendFacts(page_facts.legend_text(facts, names, paint), ml)
+
+
+def facts_of(page: GeneratedPage, facts_settings: page_facts.FactsSettings, medium: str) -> page_facts.PageFacts:
+    """The page facts of ``page`` (made with a model), colored on ``medium``, as the Analysis page tells them."""
+    model = page.model
+    height, width = model.region_id_map.shape
+    px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
+    return page_facts.page_facts(
+        model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm, page.mixes,
+        page.color_names, facts_settings, screen=medium == difficulty.SCREEN_MEDIUM,
+    )
+
+
+def printed_facts(page: GeneratedPage, facts_settings: page_facts.FactsSettings, medium: str) -> LegendFacts | None:
+    """What ``page``'s legend prints of its facts, if the settings put them on it, else None."""
+    if not facts_settings.on_legend or page.model is None:
+        return None
+    return legend_facts(facts_of(page, facts_settings, medium), page, medium != difficulty.SCREEN_MEDIUM)
+
+
+def palette_names(page: GeneratedPage) -> list[str] | None:
+    """The names a palette file gives ``page``'s colors: the legend's, a mixed color's with its recipe after it,
+    "gray (1 Ivory black + 1 Titanium white)"."""
+    if not page.color_names:
+        return None
+    if not page.mixes:
+        return list(page.color_names)
+    return [
+        name if lines is None else f"{name} ({' + '.join(lines)})" for name, lines in zip(page.color_names, page.mixes)
+    ]
+
+
+def dpi_for_pixels(page: GeneratedPage, pixels: int) -> float:
+    """The resolution a PNG of ``page`` is drawn at to be ``pixels`` along its long edge."""
+    printed_long_mm = max(print_scale(page.page.size, page.drawing.style.paper_format).printed_size_mm)
+    return pixels * MM_PER_INCH / printed_long_mm
+
+
+# -- Writing ---------------------------------------------------------------------------------------------------------
+def _atomic(path: Path, write: Callable[[Path], object]):
+    """``write`` a file at a temporary name beside ``path`` (with its suffix), then rename it to ``path``."""
+    path = Path(path)
+    handle, temp = tempfile.mkstemp(prefix=f".{path.stem}-", suffix=path.suffix, dir=path.parent)
+    os.close(handle)
+    try:
+        result = write(Path(temp))
+        os.replace(temp, path)
+    except BaseException:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        raise
+    return result
+
+
+def write_pdf(page: GeneratedPage, path: Path, version: Version = Version.PAGE, recipes=None,
+              facts: LegendFacts | None = None) -> tuple[int, int]:
+    """``version`` of ``page`` (made as vectors) as a PDF at ``path``, its legend with ``recipes`` and ``facts``.
+    Returns the page's pixels (width, height)."""
+    _atomic(path, lambda temp: export.save_pdf(
+        page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
+        names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
+    ))
+    return page.page.size
+
+
+def write_png(page: GeneratedPage, path: Path, dpi: float, version: Version = Version.PAGE, recipes=None,
+              facts: LegendFacts | None = None) -> tuple[int, int]:
+    """``version`` of ``page`` (made as vectors) drawn as a PNG at ``dpi`` at ``path`` (see ``export.export_png``).
+    Returns the PNG's page's pixels (width, height)."""
+    return _atomic(path, lambda temp: export.export_png(
+        page.drawing, page.palette_rgb, temp, dpi, version, page.painting, names=page.color_names or None,
+        recipes=recipes, mixes=page.mixes or None, facts=facts,
+    ))
+
+
+def write_palette(page: GeneratedPage, path: Path) -> list[Path]:
+    """``page``'s colors as a palette file at ``path``, its format by its suffix (see ``swatches``): one file, or
+    Procreate's several (``swatches.palette_files``). Returns the files written."""
+    path = Path(path)
+    folder = Path(tempfile.mkdtemp(prefix=f".{path.stem}-", dir=path.parent))
+    try:
+        swatches.save_palette(folder / path.name, page.palette_rgb, names=palette_names(page))
+        written = swatches.palette_files(path, len(page.palette_rgb))
+        for target in written:
+            os.replace(folder / target.name, target)
+        return written
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)

@@ -43,12 +43,14 @@ The `dev` extra adds pytest, PyInstaller and RapidOCR (used only by the benchmar
 Produces a folder you can copy anywhere and double-click to run.
 
 - Windows: `powershell -ExecutionPolicy Bypass -File packaging\build_windows.ps1` → `dist\Tessellatum\Tessellatum.exe`
+  (and `tessellatum-cli.exe` beside it, the [command line](Command-Line-and-API))
 - Linux: `./packaging/build_linux.sh` → `dist/Tessellatum/Tessellatum`
 - macOS: `./packaging/build_macos.sh` → `dist/Tessellatum.app`
 
 The real output is `dist/Tessellatum/` (`dist/Tessellatum.app` on macOS); PyInstaller's `build/` folder is scratch
 space. `Tessellatum --self-test DIR` checks a build: it makes a page of a picture it draws itself and exports it into
-`DIR`, as the release workflow does with every build it publishes. If something is missing on your system, run the
+`DIR`, as the release workflow does with every build it publishes; it also converts a picture with the build's
+`tessellatum-cli`. If something is missing on your system, run the
 binary from a terminal to see the error.
 
 ## A first page

@@ -47,7 +47,8 @@ domain ([sources](tests/sample_images/SOURCES.md)).
 
 ![Tessellatum's window: the settings by category on the left, the coloring page and its legend in the middle, its palette on the right](docs/assets/screenshot.png)
 
-Pick a difficulty from Beginner to Realistic, or tune any of 40 settings; preview the page, its painted version and a
+Crop, turn or straighten the picture in the app (phone photos open upright); pick a difficulty from Beginner to
+Realistic, or tune any of 40 settings; preview the page, its painted version and a
 tinted painting guide; export a PNG at the resolution you choose (600 dpi by default) or a PDF of vector art, on A4 to A1, US Letter, Legal or Tabloid, a canvas size (40 × 50 cm and six more) or a custom size.
 Paint more detail or a simpler background where you want it with a detail brush, or simplify the whole background at
 once; recolor regions with a click or a drag, merge or split them by hand (or fix one the analysis flags), the edits kept when the page is made again. Compare two pages side by side, inspect a color or a single region on paper, check the page's paintability measures, see how hard
@@ -82,7 +83,7 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
 - Interactive speed: Numba-compiled kernels and multithreading, a preview in about 1–4 seconds.
 - Print output: a purpose-built vector PDF writer, and PNGs at any resolution rendered from the same vector page
   (QtPdf).
-- Quality assurance: 2,000+ automated tests, including pixel-exact equivalence tests, and a benchmark harness that
+- Quality assurance: 2,500+ automated tests, including pixel-exact equivalence tests, and a benchmark harness that
   scores every version on speed and image quality (ΔE00, SSIM, OCR error rate, edge F1); its paintability measures
   are also the app's live analysis of each page. The interface has its own benchmark (latency percentiles and
   memory, driven through the real window) and a screenshot regression check across themes and screen sizes.
@@ -92,6 +93,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
   numbers, right-to-left layout); undo and redo served from a content-addressed result cache; versioned project
   files saved atomically and validated on read, with crash recovery; standalone builds for Windows and Linux, each made,
   self-tested and released by GitHub Actions.
+- Automation: a command line for batch conversion (folders, several levels at once, JSON Lines reports, scriptable exit
+  codes) and a Qt-free Python API, both writing byte for byte what the app exports.
 
 ## How it works
 
@@ -113,10 +116,15 @@ The stages, their parameters and the reasoning behind them are in the wiki:
 Download the app for your system from the [latest release](https://github.com/maximshilo/tessellatum/releases/latest),
 unpack it anywhere and run it. No installer, no Python needed.
 
-- **Windows:** `Tessellatum-<version>-windows-x64.zip`, then `Tessellatum\Tessellatum.exe`.
+- **Windows:** `Tessellatum-<version>-windows-x64.zip`, then `Tessellatum\Tessellatum.exe` (the command line is
+  `tessellatum-cli.exe` beside it).
 - **macOS:** releases have no macOS build for now. Run it from source (below), or build `Tessellatum.app` with
   `packaging/build_macos.sh` ([details](https://github.com/maximshilo/tessellatum/wiki/Getting-Started)).
 - **Linux** (x86-64): `Tessellatum-<version>-linux-x64.tar.gz`, then `Tessellatum/Tessellatum`.
+
+**Without the window:** `tessellatum-cli convert photos -o pages -p Beginner,Medium` makes two levels of every
+picture in a folder, and `tessellatum.api` does the same from Python
+([command line and API](https://github.com/maximshilo/tessellatum/wiki/Command-Line-and-API)).
 
 **From source** (Python 3.10+), on Windows:
 
@@ -143,6 +151,7 @@ python3 -m venv .venv
 | | |
 |---|---|
 | [User guide](https://github.com/maximshilo/tessellatum/wiki/User-Guide) | Every setting, the difficulty levels, export formats |
+| [Command line and API](https://github.com/maximshilo/tessellatum/wiki/Command-Line-and-API) | `tessellatum-cli convert`, JSON Lines, exit codes; the Python API |
 | [How it works](https://github.com/maximshilo/tessellatum/wiki/How-It-Works) | The pipeline, stage by stage |
 | [Techniques](https://github.com/maximshilo/tessellatum/wiki/Techniques) | The machine-learning and image-analysis methods used |
 | [Architecture](https://github.com/maximshilo/tessellatum/wiki/Architecture) | Code organization, threading, caching |

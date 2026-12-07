@@ -32,6 +32,14 @@ flowchart TD
 
 ## The steps
 
+0. **Frame.** The picture is first framed as the painter asked (Edit > Frame Picture): mirrored, turned by quarter
+   turns, straightened and cropped, in that order. Mirroring, turns and crops move pixels exactly; straightening
+   resamples with a Lanczos filter and cuts the result to the largest rectangle of the picture's own shape inside it,
+   so no corner is blank. A photo's EXIF orientation tag sets the turn and mirror it opens with. The picture as read is
+   kept, and the framing is a setting: the result cache tells framings apart by it, not by hashing framed pixels. The
+   detail strokes and region edits are kept on the picture, and carried into the framed picture's frame for the steps
+   below; an edit with a point outside the frame isn't made.
+
 1. **Quantize.** The image is smoothed with an edge-preserving bilateral filter and reduced to a small palette of flat
    colors by k-means clustering in CIELAB. Colors a painter could not tell apart or mix, closer than the color margin
    (4 ΔE00 at every level), are then merged into the color their pixels average to, so a photograph of fur or stone

@@ -8,6 +8,42 @@ from __future__ import annotations
 
 import errno
 
+class TessellatumError(Exception):
+    """A failure the API (``tessellatum.api``) and the command line report: ``code`` names its kind, as the command
+    line's JSON does, and the message says what went wrong in words."""
+
+    code = "internal"
+
+    def __init__(self, message: str, code: str | None = None):
+        super().__init__(message)
+        if code is not None:
+            self.code = code
+
+
+class PictureError(TessellatumError):
+    """A picture that can't be opened: missing, unreadable, or too large."""
+
+    code = "unreadable"
+
+
+class SettingsError(TessellatumError):
+    """Settings that can't be made: an unknown setting or preset, a value out of range, a settings file that is wrong."""
+
+    code = "bad-settings"
+
+
+class WriteError(TessellatumError):
+    """A file that can't be written."""
+
+    code = "cannot-write"
+
+
+class Cancelled(TessellatumError):
+    """Work stopped because the caller asked (``cancel`` returned True)."""
+
+    code = "cancelled"
+
+
 # What failed, as the window asks for it: making a page (a preview, a page to export, its print layout) or writing a
 # file.
 MAKING, WRITING = "making", "writing"
