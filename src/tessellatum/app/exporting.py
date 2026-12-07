@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from tessellatum.core import difficulty, export, mixing, page_facts, svg, swatches
+from tessellatum.core import difficulty, export, mixing, page_facts, svg, swatches, tiling
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import GeneratedPage
@@ -28,12 +28,12 @@ from tessellatum.core.print_size import MM_PER_INCH, print_scale
 
 LOW_DPI = 150  # under this, a PNG's lines and numbers print soft
 SMALL_NUMBER_PT = 3.0  # under this, numbers are for a screen, zoomed in, rather than for paper
-LOW, SMALL_NUMBERS, PROCREATE_SPLIT = "low-dpi", "small-numbers", "procreate-split"
+LOW, SMALL_NUMBERS, PROCREATE_SPLIT, ONE_SHEET = "low-dpi", "small-numbers", "procreate-split", "one-sheet"
 
 
 @dataclass(frozen=True)
 class Warning:  # noqa: A001 - an export's warning, by its own name in the API
-    """What an export gets warned of: ``code`` (one of ``LOW``, ``SMALL_NUMBERS``, ``PROCREATE_SPLIT``), the warning in
+    """What an export gets warned of: ``code`` (one of ``LOW``, ``SMALL_NUMBERS``, ``PROCREATE_SPLIT``, ``ONE_SHEET``), the warning in
     English (``message``), and the numbers it states (``values``)."""
 
     code: str
@@ -42,11 +42,14 @@ class Warning:  # noqa: A001 - an export's warning, by its own name in the API
 
 
 def export_warnings(fmt: str, dpi: float | None, palette_format: str, colors: int, smallest_pt: float,
-                    on_screen: bool) -> tuple[Warning, ...]:
+                    on_screen: bool, tiled: tuple[str, tuple[float, float]] | None = None) -> tuple[Warning, ...]:
     """The warnings an export of ``fmt`` ("PNG", "PDF", "SVG", "Palette") gets: at ``dpi`` (a PNG's), as ``palette_format``
     (a palette's), of a page of ``colors`` colors whose numbers print down to ``smallest_pt``, colored on a screen or on
-    paper."""
+    paper; ``tiled``, a PDF's (sheet's name, the page's printed size in mm) if it is tiled."""
     found = []
+    if fmt == "PDF" and tiled is not None and tiling.fits_one_sheet(tiled[1], tiling.tile_sheet(tiled[0])):
+        found.append(Warning(ONE_SHEET, f"The page fits on one sheet of {tiled[0]}: it needs no tiling (Print on: "
+                                        "Its paper)."))
     if fmt == "PNG" and dpi is not None and dpi < LOW_DPI:
         found.append(Warning(LOW, f"Under {LOW_DPI} dpi, the lines and numbers print soft: {dpi:.0f} dpi is for a "
                                   "screen.", MappingProxyType({"dpi": float(dpi), "low_dpi": float(LOW_DPI)})))
@@ -140,14 +143,29 @@ def _atomic(path: Path, write: Callable[[Path], object]):
 
 
 def write_pdf(page: GeneratedPage, path: Path, version: Version = Version.PAGE, recipes=None,
-              facts: LegendFacts | None = None) -> tuple[int, int]:
-    """``version`` of ``page`` (made as vectors) as a PDF at ``path``, its legend with ``recipes`` and ``facts``.
-    Returns the page's pixels (width, height)."""
-    _atomic(path, lambda temp: export.save_pdf(
-        page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
-        names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
-    ))
+              facts: LegendFacts | None = None, tile: str | None = None,
+              overlap_mm: float = tiling.OVERLAP_MM) -> tuple[int, int]:
+    """``version`` of ``page`` (made as vectors) as a PDF at ``path``, its legend with ``recipes`` and ``facts``: on its
+    paper, or with ``tile`` (a sheet's name, see ``tiling.TILE_SHEETS``) over sheets of it, overlapping by
+    ``overlap_mm`` (see ``tiling``). Returns the page's pixels (width, height)."""
+    if tile is None:
+        _atomic(path, lambda temp: export.save_pdf(
+            page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
+            names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
+        ))
+    else:
+        sheet = tiling.tile_sheet(tile)
+        _atomic(path, lambda temp: tiling.save_tiled_pdf(
+            page.drawing, page.palette_rgb, temp, sheet, overlap_mm, version=version, painting=page.painting,
+            names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
+        ))
     return page.page.size
+
+
+def tile_grid(page: GeneratedPage, tile: str, overlap_mm: float = tiling.OVERLAP_MM) -> tiling.TileGrid:
+    """The sheets of ``tile`` ``page`` prints on, overlapping by ``overlap_mm``."""
+    paper = page.drawing.style.paper_format
+    return tiling.tile_grid(print_scale(page.drawing.size, paper).printed_size_mm, tiling.tile_sheet(tile), overlap_mm)
 
 
 def write_svg(page: GeneratedPage, path: Path, version: Version = Version.PAGE, recipes=None,

@@ -119,6 +119,20 @@ def _across(span: float, window: float, overlap: float) -> int:
     return math.ceil((span - overlap) / (window - overlap) - 1e-9)
 
 
+def default_sheet(paper: PaperFormat) -> PaperFormat:
+    """The sheet a page made for ``paper`` is tiled onto unless another is asked for: Letter where the paper is sized
+    in inches, A4 otherwise."""
+    return LETTER if paper.inches else A4
+
+
+def tile_sheet(name: str) -> PaperFormat:
+    """The sheet named ``name`` (any case) a page can be tiled onto (see ``TILE_SHEETS``). Raises ValueError."""
+    for sheet_name, sheet in TILE_SHEETS.items():
+        if sheet_name.lower() == str(name).strip().lower():
+            return sheet
+    raise ValueError(f"there is no sheet {name!r} to tile onto: {', '.join(TILE_SHEETS)}")
+
+
 def fits_one_sheet(page_mm: tuple[float, float], sheet: PaperFormat) -> bool:
     """Whether a page printed ``page_mm`` large fits the printable area of one ``sheet``, either way round."""
     return any(page_mm[0] <= w + 1e-9 and page_mm[1] <= h + 1e-9 for w, h in (sheet.printable_mm(False),

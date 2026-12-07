@@ -250,7 +250,14 @@ def _warnings(page: api.Page, output: Output, args):
     if output.format == "png":
         dpi = args.dpi if args.pixels is None else dpi_for_pixels(page._page, args.pixels)
         return page.warnings("png", dpi)
+    if output.format == "pdf":
+        return page.warnings("pdf", tile=_tile(args))
     return page.warnings(output.format, palette_format=args.palette_format)
+
+
+def _tile(args) -> str | bool | None:
+    """The sheet ``--tile`` asks for, as ``api.save_pdf`` takes it."""
+    return True if args.tile == "auto" else args.tile
 
 
 # -- The run ---------------------------------------------------------------------------------------------------------
@@ -263,7 +270,7 @@ def _exists(output: Output, colors: int | None) -> bool:
 def _write(output: Output, picture: api.Picture, settings, page: api.Page, args) -> list[Path]:
     output.path.parent.mkdir(parents=True, exist_ok=True)
     if output.format == "pdf":
-        return [api.save_pdf(page, output.path, variant=output.variant)]
+        return [api.save_pdf(page, output.path, variant=output.variant, tile=_tile(args), overlap_mm=args.overlap)]
     if output.format == "svg":
         return [api.save_svg(page, output.path, variant=output.variant)]
     if output.format == "png":

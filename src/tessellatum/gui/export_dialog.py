@@ -51,12 +51,15 @@ class ExportState:
 
 
 def warnings_for(fmt: str, dpi: float | None, palette_format: str, colors: int, smallest_pt: float,
-                 on_screen: bool) -> tuple[str, ...]:
+                 on_screen: bool, tiled: tuple[str, tuple[float, float]] | None = None) -> tuple[str, ...]:
     """The warnings an export of ``fmt`` gets (see ``exporting.export_warnings``), each a sentence in the interface's
     language: at ``dpi`` (a PNG's), as ``palette_format`` (a palette's), of a page of ``colors`` colors whose numbers
-    print down to ``smallest_pt``, colored on a screen or on paper."""
+    print down to ``smallest_pt``, colored on a screen or on paper; ``tiled``, a tiled PDF's (sheet, printed size)."""
     found = []
-    for warning in export_warnings(fmt, dpi, palette_format, colors, smallest_pt, on_screen):
+    for warning in export_warnings(fmt, dpi, palette_format, colors, smallest_pt, on_screen, tiled):
+        if warning.code == exporting.ONE_SHEET:
+            found.append(translate("export_dialog", "The page fits on one sheet of {0}: it needs no tiling (Print on: "
+                                                    "Its paper).").format(tiled[0]))
         if warning.code == exporting.LOW:
             found.append(translate("export_dialog", "Under {LOW_DPI} dpi, the lines and numbers print soft: {dpi:.0f} "
                                                     "dpi is for a screen.").format(LOW_DPI=LOW_DPI, dpi=dpi))
