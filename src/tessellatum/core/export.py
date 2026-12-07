@@ -166,7 +166,9 @@ def save_pdf(
       letters and the ink over it, solid, as above; no line and no number;
     - the tinted version fills them with their wash (``painting.tint_rgb``) and
       prints the page over it, drawn as above, in the Multiply blend mode: the
-      page's grays multiplied by the wash, as on the tinted image.
+      page's grays multiplied by the wash, as on the tinted image;
+    - the lines version prints the page as above without its leaders and
+      numbers.
 
     The legend gets portrait sheets of its own, across the printable width
     from the top margin: its swatches, ``legend.SWATCH_MM`` squares in their
@@ -264,7 +266,7 @@ def _page_sheet(
     pt_per_px = _PT_PER_MM / scale.px_per_mm
     if not isinstance(version, Version):
         raise ValueError(f"no such version of the page: {version!r}")
-    if version is not Version.PAGE and painting is None:
+    if version in (Version.COMPLETED, Version.TINTED) and painting is None:
         raise ValueError(f"the {version.value.lower()} version needs what the page is painted with")
 
     ops = [
@@ -272,10 +274,10 @@ def _page_sheet(
         # Half of a line on the page's edge falls off the paper, as on the page.
         f"0 0 {width} {height} re W n",
     ]
-    if version is Version.PAGE:
+    if version in (Version.PAGE, Version.LINES):
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
         resources = {"Font": {"F1": numbers}, "ExtGState": {"Dk": darken}}
-        ops += _page_ops(drawing, scale.px_per_mm)
+        ops += _page_ops(drawing, scale.px_per_mm, numbered=version is Version.PAGE)
     elif version is Version.COMPLETED:
         resources = {}
         ops += _fill_ops(painting, painting.palette_rgb, scale.px_per_mm, drawing.style.line_smoothing_mm, paper)
@@ -302,10 +304,10 @@ def _page_sheet(
     document.page(sheet, "\n".join(ops), resources)
 
 
-def _page_ops(drawing: PageDrawing, px_per_mm: float) -> list[str]:
+def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> list[str]:
     """The page as it prints, in its pixels: its lines, letters, ink, leaders and numbers, with the resources /F1 (the
-    numbers' font) and /Dk (the Darken blend mode). The lines are a path or several, each within the cell budget (see
-    ``PATH_CELL_BUDGET``)."""
+    numbers' font) and /Dk (the Darken blend mode); not ``numbered``, without the leaders and numbers (the lines
+    version). The lines are a path or several, each within the cell budget (see ``PATH_CELL_BUDGET``)."""
     style = drawing.style
     line_width = style.line_width_mm * px_per_mm
     ops = [f"1 J 1 j {_num(line_width)} w"]
@@ -314,6 +316,8 @@ def _page_ops(drawing: PageDrawing, px_per_mm: float) -> list[str]:
         for group in _stroke_groups(drawing.strokes, line_width, _cell_scale(drawing.size)):
             ops += [_path(group, offset=0.5), "S"]
     ops += _picture_ink_ops(drawing, darken=True)
+    if not numbered:
+        return ops
     leaders = [label.leader for label in drawing.labels if label.leader is not None]
     if leaders:
         leader_width = style.leader_width_mm * px_per_mm

@@ -231,6 +231,7 @@ def test_a_preview_is_the_window_s_and_draws_its_variants(picture_path):
     drawn = page.image()
     assert drawn.size == made.page.size and drawn.mode == "RGB"
     assert np.array_equal(np.asarray(page.image("completed")), np.asarray(made.image(Version.COMPLETED)))
+    assert np.array_equal(np.asarray(page.image("lines")), np.asarray(made.image(Version.LINES)))
     with pytest.raises(api.SettingsError, match="no variant"):
         page.image("sketch")
 

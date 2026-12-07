@@ -71,7 +71,7 @@ back as the window widens. The layout is kept between runs; **View > Reset Layou
 
 ## The views
 
-Every preview is drawn in three versions, and the bar above it switches between them and the picture itself, keeping
+Every preview is drawn in four versions, and the bar above it switches between them and the picture itself, keeping
 the zoom and the scroll:
 
 - **Page**: the coloring page as it prints.
@@ -80,6 +80,9 @@ the zoom and the scroll:
   letters of a sign) shows on top, and paper the page leaves bare stays white.
 - **Tinted**: the page under a faint wash of its colors, each 40% of the way from white, with the lines, numbers and
   ink showing through as through a translucent paint: a guide to paint from.
+- **Lines**: the page without its numbers and their leaders: its lines and what it prints of the picture itself. To
+  trace onto a canvas, or to paint from the picture with the lines as a guide. Exported like the others, with its
+  legend.
 - **Original**: the picture itself, in the page's place, so a point of the page is the same point of the picture. It
   is shown, never exported.
 
@@ -303,7 +306,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |
-| View > Page, Completed, Tinted, Original | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4 |
+| View > Page, Completed, Tinted, Original, Lines | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4, Ctrl+5 |
 | View > Zoom In, Zoom Out | Ctrl+plus, Ctrl+minus |
 | View > Fit Page, 100% | Ctrl+0, Ctrl+Alt+0 |
 | View > Rulers, Grid | Ctrl+R, Ctrl+' |

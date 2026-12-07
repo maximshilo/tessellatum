@@ -55,6 +55,13 @@ REGIONS_MENU = QT_TRANSLATE_NOOP("actions", "Re&gions")
 # The views a comparison can be with, by the key of their command.
 COMPARE_WITH = {**{v.name.lower(): v for v in Version}, "original": ORIGINAL, "previous": PREVIOUS}
 
+# The versions' shortcuts: Ctrl+1 to Ctrl+3 as they always were, the Original Ctrl+4, the lines, added later, Ctrl+5;
+# and the lines' mnemonic, where L is Reset Layout's.
+VERSION_KEYS = {
+    Version.PAGE: "Ctrl+1", Version.COMPLETED: "Ctrl+2", Version.TINTED: "Ctrl+3", Version.LINES: "Ctrl+5",
+}
+VERSION_LABELS = {Version.LINES: "Li&nes"}
+
 COMMANDS = (
     Command("open", "&Open…", FILE, "Open a picture to make a page of, or a project saved before", "open",
             (QKeySequence.Open,)),
@@ -121,8 +128,9 @@ COMMANDS = (
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
     Command("cancel", "&Cancel", GENERATE, "Stop making the page", "cancel", ("Esc",)),
-    *(Command(f"show_{v.name.lower()}", f"&{v.value}", VIEW, v.description, None, (f"Ctrl+{i}",), checkable=True)
-      for i, v in enumerate(Version, start=1)),
+    *(Command(f"show_{v.name.lower()}", VERSION_LABELS.get(v, f"&{v.value}"), VIEW, v.description, None,
+              (VERSION_KEYS[v],), checkable=True)
+      for v in Version),
     Command("show_original", "O&riginal", VIEW, ORIGINAL_DESCRIPTION, None, ("Ctrl+4",), checkable=True),
     Command("zoom_in", "Zoom &In", VIEW, "Zoom in; the mouse wheel zooms too", "zoom_in", (QKeySequence.ZoomIn, "Ctrl+=")),
     Command("zoom_out", "Zoom &Out", VIEW, "Zoom out; the mouse wheel zooms too", "zoom_out", (QKeySequence.ZoomOut,)),

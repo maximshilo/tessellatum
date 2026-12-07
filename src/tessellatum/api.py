@@ -54,7 +54,7 @@ __all__ = [
 Settings = DocumentSettings
 PRESETS: tuple[str, ...] = tuple(difficulty.PRESETS)  # the built-in difficulty presets, easiest first
 PAPERS: tuple[str, ...] = tuple(print_size.PAPERS)  # the papers by name (and a custom size, see ``settings``)
-VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED}
+VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED, "lines": Version.LINES}
 FORMATS = {"pdf": "PDF", "png": "PNG", "palette": "Palette"}
 SETTINGS_FORMAT = "tessellatum-settings"
 SETTINGS_VERSION = 1
@@ -377,7 +377,7 @@ class Page:
 
     def image(self, variant: str = "page"):
         """The page drawn as a picture (a Pillow RGB image, the page's own pixels, without the legend): ``"page"``,
-        ``"completed"`` (painted in) or ``"tinted"``."""
+        ``"completed"`` (painted in), ``"tinted"`` or ``"lines"`` (without its numbers)."""
         return self._page.image(_version(variant))
 
     def warnings(self, format: str, dpi: float | None = None,  # noqa: A002 - the API's word
@@ -463,8 +463,9 @@ def _writing(path: Path, write):
 
 
 def save_pdf(page: Page, path, *, variant: str = "page") -> Path:
-    """``page`` as a PDF at ``path``: the ``variant`` ("page", "completed" painted in, "tinted" painting guide) as
-    vector art on its paper, then its legend. Written whole or not at all. Raises ``WriteError``."""
+    """``page`` as a PDF at ``path``: the ``variant`` ("page", "completed" painted in, "tinted" painting guide,
+    "lines" without its numbers) as vector art on its paper, then its legend. Written whole or not at all. Raises
+    ``WriteError``."""
     version = _version(variant)
     path = Path(path)
     _writing(path, lambda p: exporting.write_pdf(page._page, p, version, page._recipes(), page._legend_facts()))
