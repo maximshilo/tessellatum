@@ -99,6 +99,8 @@ def test_levels_variants_and_formats_name_their_files(capsysbinary, tmp_path):
                      "cat-Easy.png", "cat-Easy.tessellatum"]
     assert {r["level"] for r in records} == {"Beginner", "Easy"}
     assert max(Image.open(tmp_path / "cat-Easy.png").size) >= 600
+    code, _, _ = _convert(capsysbinary, picture, "--variant", "lines")
+    assert code == cli.EXIT_OK and (tmp_path / "cat-lines.pdf").read_bytes().startswith(b"%PDF")
     # The project opens with the level's settings.
     _, settings = api.open_project(tmp_path / "cat-Beginner.tessellatum")
     assert settings.preset == "Beginner"

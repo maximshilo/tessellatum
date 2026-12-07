@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.54] - 2026-12-08
+
+### Added
+- A fourth version of the page, **Lines**: the page without its numbers and their leaders, its lines and what it
+  prints of the picture itself, to trace onto a canvas or to paint from the picture. The bar over the canvas and
+  View > Lines (Ctrl+5) show it; it exports as a PDF or a PNG with its legend, and `--variant lines` and
+  `Page.image("lines")` give it.
+
 ## [2.0.53] - 2026-12-07
 
 ### Changed

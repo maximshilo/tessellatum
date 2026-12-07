@@ -3900,6 +3900,7 @@ class MainWindow(QMainWindow):
                 Version.PAGE: translate("main_window", "page"),
                 Version.COMPLETED: translate("main_window", "completed"),
                 Version.TINTED: translate("main_window", "tinted"),
+                Version.LINES: translate("main_window", "lines"),
             }[version]
             if fmt == "PNG":
                 dpi = self.controls.get_export_dpi(max(width_mm, height_mm))

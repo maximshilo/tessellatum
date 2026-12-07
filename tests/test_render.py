@@ -655,3 +655,20 @@ def test_a_page_drawn_before_is_taken_only_for_the_same_lines_size_and_style():
         arguments = dict(style=style, labels=first.labels, reuse=first) | other
         with pytest.raises(ValueError, match="same strokes, size and style"):
             render_page(size, regions, ids, **arguments)
+
+
+def test_the_lines_are_the_page_without_its_numbers_and_their_leaders():
+    size = (300, 400)
+    ids = _square_too_small_for_its_number(size)
+    regions = extract_regions(ids, np.array([0, 1], dtype=np.int32))
+    style = PageStyle()
+
+    rendered = render_page(size, regions, ids, style)
+
+    assert any(label.leader is not None for label in rendered.labels)
+    unnumbered = render_page(size, regions, ids, style, labels=[])
+    lines = np.asarray(rendered.lines)
+    assert rendered.lines.mode == "L"
+    np.testing.assert_array_equal(lines, np.asarray(unnumbered.image)[:, :, 0])
+    page = np.asarray(rendered.image)[:, :, 0]
+    assert (lines >= page).all() and (lines > page).any()  # the numbers and leaders only ever darken it

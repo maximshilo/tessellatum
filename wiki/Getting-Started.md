@@ -59,7 +59,7 @@ binary from a terminal to see the error.
    (Ctrl+V), or click one of the examples. A project saved before opens the same way, or from **Recent projects**.
 2. The **Generation** page (left) sets the difficulty: Medium is the default. Click **Generate Preview** (F5) on the
    toolbar; the status bar says what it is doing, and Cancel (Esc) stops it.
-3. Above the page, switch between **Page**, **Completed**, **Tinted** and the **Original**; zoom with the mouse wheel,
+3. Above the page, switch between **Page**, **Completed**, **Tinted**, **Lines** and the **Original**; zoom with the mouse wheel,
    pan by dragging. The inspector (right) lists the page's colors: pick one to see where it goes.
 4. Change a setting: the lines, numbers and tone redraw by themselves; anything else marks the preview **Out of date**
    until the next Generate Preview. Ctrl+Z undoes it, and a page made before comes back at once.

@@ -22,8 +22,8 @@ output:
   -o PATH, --output PATH      a folder to write into (made if missing), or a file name when one file
                               is written; by default beside each input
   -f LIST, --format LIST      pdf, png, palette, project, by commas (default: pdf)
-  --variant LIST              page, completed (painted in), tinted (the painting guide), by commas,
-                              for PDFs and PNGs (default: page)
+  --variant LIST              page, completed (painted in), tinted (the painting guide), lines
+                              (without numbers), by commas, for PDFs and PNGs (default: page)
   --dpi DPI                   a PNG's resolution (default: 600)
   --pixels N                  instead: a PNG's long edge in pixels
   --palette-format {gpl,ase,swatches}

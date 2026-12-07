@@ -15,6 +15,12 @@ from the same regions, palette and ink as the page:
   ``TINT_OPACITY`` of the way from white to the paint, and the lines, numbers
   and ink showing through it as they would through a translucent paint: the
   page multiplied by the wash. A guide to paint from.
+
+And one more shows it bare:
+
+- **Lines**: the page without its numbers and their leaders: its lines and what it prints of the picture itself.
+  To trace onto a canvas, or to paint from the picture with the lines as a guide. On line art, the hatching a number
+  cleared stays clear, as on the page.
 """
 
 from __future__ import annotations
@@ -40,6 +46,7 @@ class Version(Enum):
     PAGE = "Page"
     COMPLETED = "Completed"
     TINTED = "Tinted"
+    LINES = "Lines"  # last, so the others keep their places, as in shortcuts
 
     @property
     def description(self) -> str:
@@ -52,6 +59,7 @@ _DESCRIPTIONS = {
     "the picture's printed ink on top.",
     Version.TINTED: "The page with its colors laid on faintly, the lines and numbers showing through: "
     "a guide to paint from.",
+    Version.LINES: "The page's lines without its numbers: to trace onto a canvas, or to paint from the picture.",
 }
 
 
@@ -106,10 +114,17 @@ def tinted(page: Image.Image, painting: Painting) -> Image.Image:
     return Image.fromarray(out.astype(np.uint8), "RGB")
 
 
-def render_version(version: Version, page: Image.Image, painting: Painting | None) -> Image.Image:
-    """The image of ``version`` of a page: ``page`` itself, or it painted with ``painting``."""
+def render_version(
+    version: Version, page: Image.Image, painting: Painting | None, lines: Image.Image | None = None
+) -> Image.Image:
+    """The image of ``version`` of a page: ``page`` itself, it painted with ``painting``, or its ``lines`` (the page
+    without its numbers and leaders, see ``render.RenderedPage.lines``)."""
     if version is Version.PAGE:
         return page
+    if version is Version.LINES:
+        if lines is None:
+            raise ValueError("the lines version needs the page drawn without its numbers")
+        return lines.convert("RGB")
     if version not in (Version.COMPLETED, Version.TINTED):
         raise ValueError(f"no such version of the page: {version!r}")
     if painting is None:

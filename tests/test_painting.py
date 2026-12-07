@@ -103,3 +103,15 @@ def test_the_page_version_is_the_page_itself_and_a_painted_one_needs_what_it_is_
     with pytest.raises(ValueError, match="completed version"):
         render_version(Version.COMPLETED, page, None)
     assert all(version.description for version in Version)
+
+
+def test_the_lines_version_is_the_page_drawn_without_its_numbers():
+    page = Image.new("RGB", (12, 8), "white")
+    lines = Image.new("L", (12, 8), LINE_GRAY)
+
+    drawn = render_version(Version.LINES, page, None, lines)
+    assert drawn.mode == "RGB" and (np.asarray(drawn) == LINE_GRAY).all()
+    with pytest.raises(ValueError, match="lines version"):
+        render_version(Version.LINES, page, _painting())
+    # Added last, so the versions kept before it keep their places (shortcuts, stored projects).
+    assert [v.value for v in Version] == ["Page", "Completed", "Tinted", "Lines"]

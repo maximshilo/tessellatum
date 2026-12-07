@@ -25,7 +25,7 @@ PROG = "tessellatum-cli"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
 COMMANDS = ("convert", "settings")
 FORMATS = ("pdf", "png", "palette", "project")
-VARIANTS = ("page", "completed", "tinted")
+VARIANTS = ("page", "completed", "tinted", "lines")
 PALETTE_FORMATS = ("gpl", "ase", "swatches")
 TURNS = (90, 180, 270)
 MAX_ANGLE = 45.0  # the straightening's most, either way (``core.framing.MAX_ANGLE``, not imported: it loads NumPy)
@@ -144,8 +144,8 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument("-f", "--format", metavar="LIST", type=_listed(FORMATS), default=["pdf"],
                      help="pdf, png, palette, project, by commas (default: pdf)")
     out.add_argument("--variant", metavar="LIST", type=_listed(VARIANTS), default=["page"],
-                     help="page, completed (painted in), tinted (the painting guide), by commas, for PDFs and PNGs "
-                          "(default: page)")
+                     help="page, completed (painted in), tinted (the painting guide), lines (without numbers), by "
+                          "commas, for PDFs and PNGs (default: page)")
     size = out.add_mutually_exclusive_group()
     size.add_argument("--dpi", type=_positive(float), default=600.0, help="a PNG's resolution (default: 600)")
     size.add_argument("--pixels", metavar="N", type=_positive(int), help="instead: a PNG's long edge in pixels")

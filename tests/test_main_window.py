@@ -394,7 +394,9 @@ def test_every_version_of_a_preview_is_drawn_with_it_and_the_bar_switches_betwee
         assert shown[version] == page.image(version).getpixel(middle)
     assert shown[Version.PAGE] == (255, 255, 255)  # bare paper, to paint
     assert shown[Version.COMPLETED] in page.palette_rgb  # painted
-    assert len(set(shown.values())) == len(Version)  # each version its own
+    assert shown[Version.LINES] == shown[Version.PAGE]  # the lines are the page, bare where it has no number
+    assert len(set(shown.values())) == len(Version) - 1  # each other version its own
+    assert page.image(Version.LINES).tobytes() != page.image(Version.PAGE).tobytes()  # but for its numbers
 
     # Switching keeps the view where it is; a new preview of the picture keeps the version shown, and the view.
     window.preview.zoom_by(2)
