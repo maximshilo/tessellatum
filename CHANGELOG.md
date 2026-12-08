@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.60] - 2026-12-08
+
+### Fixed
+- The tests free every window they open. Closing one had only scheduled its deletion, which never ran outside an event
+  loop, so each window stayed in memory to the end of the run until the Linux CI runner ran out of it and was shut
+  down part-way through the tests.
+
 ## [2.0.58] - 2026-12-08
 
 ### Changed

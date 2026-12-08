@@ -1,3 +1,4 @@
+import gc
 import sys
 import threading
 
@@ -45,6 +46,26 @@ def _unsaved_changes_let_go(monkeypatch):
     if window is not None:
         monkeypatch.setattr(window.MainWindow, "_ask_unsaved", lambda self, name: window.DISCARD_CHANGES)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _windows_freed(_unsaved_changes_let_go):
+    """Every window a test leaves open is closed and freed once it ends. A window's own fixture closes it and calls
+    ``deleteLater``, but ``processEvents`` outside an event loop never runs a deferred delete: each window (its page,
+    its pictures, its dialogs) stayed alive to the end of the run, some 100-400 MB a test, until a 16 GB CI runner ran
+    out of memory. Torn down before ``_unsaved_changes_let_go``, so closing never asks about unsaved changes."""
+    yield
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() if widgets is not None else None
+    if app is None:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    for widget in app.topLevelWidgets():
+        widget.close()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
 
 
 @pytest.fixture
