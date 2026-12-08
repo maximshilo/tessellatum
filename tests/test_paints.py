@@ -7,8 +7,8 @@ import pytest
 from tessellatum.core import difficulty, pipeline, quantize, swatches
 from tessellatum.core.color import bgr_to_lab, ciede2000
 from tessellatum.core.color_names import legend_names, name_colors
-from tessellatum.core.legend import NAME_PT, _wrap, plain, text_width_mm
-from tessellatum.core.paints import MOST_PAINTS, distinct, paints_text, parse_paints, read_palette_file
+from tessellatum.core.legend import DETAIL_PT, NAME_PT, TEXT_COLUMN_MM, _MM_PER_PT, _wrap, plain, recipe_line, text_width_mm
+from tessellatum.core.paints import MOST_PAINTS, distinct, paints_text, parse_paints, read_palette_file, without_code
 from tessellatum.core.pipeline import Handling
 
 MM_PER_PT = 25.4 / 72
@@ -163,3 +163,14 @@ def test_a_name_too_long_for_its_two_lines_is_cut_at_a_word_with_dots():
     assert len(lines) == 2 and lines[-1].endswith(" ...")
     assert all(text_width_mm(line, NAME_PT * MM_PER_PT) <= 30.5 for line in lines)
     assert " ".join(lines)[: -len(" ...")] in name
+
+
+def test_a_colour_index_code_ends_a_name_and_a_recipe_line_drops_it_before_cutting_the_name():
+    assert without_code("Ultramarine blue (PB29)") == "Ultramarine blue"
+    assert without_code("Phthalo blue (PB15:3)") == "Phthalo blue" and without_code("Mars black (PBk11)") == "Mars black"
+    assert without_code("Blue (my mix)") == "Blue (my mix)" and without_code("PB29 blue") == "PB29 blue"
+    size = DETAIL_PT * _MM_PER_PT
+    assert recipe_line("1 Ultramarine blue (PB29)", size) == "1 Ultramarine blue (PB29)"  # fits: kept
+    long = "1 Cadmium red medium (PR108)"
+    assert text_width_mm(long, size) > TEXT_COLUMN_MM
+    assert recipe_line(long, size) == "1 Cadmium red medium"  # the code goes, the name stays whole

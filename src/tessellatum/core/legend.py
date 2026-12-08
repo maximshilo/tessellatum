@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from tessellatum.core.color_names import hex_code, name_colors
+from tessellatum.core.paints import without_code
 from tessellatum.core.print_size import MM_PER_INCH, PT_PER_INCH
 
 # A swatch's size on paper, so that a legend prints as large on an export as on a preview of the same picture, and a
@@ -165,7 +166,7 @@ def swatch_texts(
             lines.append((detail_line(rgb), detail_mm, DETAIL_GRAY))
         elif detail == NAME_RECIPE and recipes is not None and i < len(recipes):
             for step in recipes[i]:
-                lines.append((_wrap(plain(step), detail_mm, TEXT_COLUMN_MM, 1)[0], detail_mm, DETAIL_GRAY))
+                lines.append((recipe_line(step, detail_mm), detail_mm, DETAIL_GRAY))
         # Baselines one under the other; the block, from the first line's capitals to the last baseline, centered.
         baselines = [0.0]
         for _, next_size, _ in lines[1:]:
@@ -194,6 +195,15 @@ def plain(text: str) -> str:
 def text_width_mm(text: str, size_mm: float) -> float:
     """How far ``text`` runs, written ``size_mm`` an em, in the legend's font."""
     return _advance(text) * size_mm
+
+
+def recipe_line(step: str, size_mm: float) -> str:
+    """A recipe's step ("1 Cadmium red medium (PR108)") as one line of the text column: a paint's Colour Index code is
+    left off before anything else when the line is too long for it, so the name stays whole."""
+    text = plain(step)
+    if text_width_mm(text, size_mm) > TEXT_COLUMN_MM:
+        text = without_code(text)
+    return _wrap(text, size_mm, TEXT_COLUMN_MM, 1)[0]
 
 
 def _wrap(text: str, size_mm: float, width_mm: float, most: int) -> list[str]:

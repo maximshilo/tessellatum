@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.58] - 2026-12-08
+
+### Changed
+- The sample kits' paints made of one pigment carry its Colour Index code, as tube labels print it: "Titanium white
+  (PW6)", "Ultramarine blue (PB29)", "Burnt umber (PBr7)" in **Basic acrylics (12)**, **Primaries (5)** and **Earth
+  palette (8)**, so a kit's paint can be matched to a tube of any maker. Hues and mixtures (lemon yellow, sap green,
+  the primary yellow, red and blue), pencils and grays keep their names. The names show in the paints list, the legend
+  and its mixing recipes; a recipe line too long for the legend's column leaves the code off rather than cutting the
+  name. Pages are unchanged.
+
 ## [2.0.57] - 2026-12-08
 
 ### Added
