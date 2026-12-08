@@ -79,7 +79,7 @@ SUBJECT_KEYS = (
 # The faces the pipeline found: None for versions that don't look for faces (before 0.1.33), and the recall also
 # unless the image's manifest entry has faces.
 FOUND_FACE_KEYS = ("faces_found", "face_found_recall", "stray_faces")
-# The subject the pipeline found, against the image's exact mask (``tests/sample_images/subjects/``, from 2.0.59): None
+# The subject the pipeline found, against the image's exact mask (``tests/sample_images/subjects/``, from 2.0.61): None
 # without a mask, or for versions that don't report their subject.
 FOUND_SUBJECT_KEYS = ("subject_found_iou", "subject_found_cutoff", "subject_found_islands", "subject_found_edge_f")
 # The lines of text the pipeline found: None for versions that don't look for text (before 0.1.40); the recall also unless

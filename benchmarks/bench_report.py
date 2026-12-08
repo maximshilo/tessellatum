@@ -361,7 +361,7 @@ METRICS = (
         target=Target(1.0),
     ),
     Metric("stray_faces", "stray faces ↓", "{:d}", better="lower", sigma=0, sigma_export=0, target=Target(0)),
-    # The subject the pipeline found, against the image's exact mask (blank-background T4, 2.0.59): void pixels left
+    # The subject the pipeline found, against the image's exact mask (blank-background T4, 2.0.61): void pixels left
     # out. It only informs until a version is held to it.
     Metric("subject_found_iou", "subject found IoU", "{:.3f}"),
     Metric("subject_found_cutoff", "subject cut off", "{:.1%}"),
