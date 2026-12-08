@@ -659,3 +659,32 @@ def test_difficulty_scores_are_the_app_s_page_facts():
     scores = bench_case.difficulty_scores(page_data, scale, 24)
     expected = page_facts.difficulty(24, np.full(100, 9.0), 30)
     assert scores == {"difficulty_score": expected.score, "difficulty_value": pytest.approx(expected.value)}
+
+
+def test_the_subject_found_is_scored_against_the_images_mask_when_it_has_one(tmp_path):
+    image = tmp_path / "picture.jpg"
+    (tmp_path / "subjects").mkdir()
+    mask = np.zeros((40, 60), np.uint8)
+    mask[10:30, 20:40] = 255
+    cv2.imwrite(str(tmp_path / "subjects" / "picture.png"), mask)
+    # The page is twice the mask's size: the mask is scaled to it.
+    found = np.zeros((80, 120), bool)
+    found[20:60, 40:80] = True
+    scores = bench_case.found_subject_scores(SimpleNamespace(subject=found), image)
+    assert scores["subject_found_iou"] == 1.0 and scores["subject_found_cutoff"] == 0.0
+    # No mask, or a version that doesn't report its subject: None.
+    none = dict.fromkeys(bench_case.FOUND_SUBJECT_KEYS)
+    assert bench_case.found_subject_scores(SimpleNamespace(subject=found), tmp_path / "other.jpg") == none
+    assert bench_case.found_subject_scores(SimpleNamespace(subject=None), image) == none
+
+
+def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
+    images = Path(__file__).parent / "sample_images"
+    manifest = json.loads((images / "manifest.json").read_text(encoding="utf-8"))["images"]
+    outlined = [name for name, entry in manifest.items() if entry.get("subjects")]
+    assert outlined
+    for name in outlined:
+        mask = cv2.imread(str(bench_case.subject_mask_path(images / name)), cv2.IMREAD_UNCHANGED)
+        assert mask is not None and mask.ndim == 2, name
+        assert mask.shape[::-1] == tuple(manifest[name]["size"]), name
+        assert set(np.unique(mask)) <= {0, 128, 255} and (mask == 255).any(), name

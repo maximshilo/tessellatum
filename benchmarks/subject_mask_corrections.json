@@ -1,0 +1,34 @@
+{
+  "l-painting-face-juan-de-pareja.jpg": {
+    "one_model": "void"
+  },
+  "l-photo-lion.jpg": {
+    "one_model": "void"
+  },
+  "l-photo-portrait-lock-keeper-1909.jpg": {
+    "polygons": [
+      {
+        "set": "void",
+        "note": "the pole he holds: half inside the hand outline, so neither answer is right",
+        "polygon": [
+          [
+            579,
+            8
+          ],
+          [
+            657,
+            28
+          ],
+          [
+            171,
+            2021
+          ],
+          [
+            93,
+            2001
+          ]
+        ]
+      }
+    ]
+  }
+}

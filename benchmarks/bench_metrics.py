@@ -1864,6 +1864,51 @@ def page_diff_fraction(page_a: np.ndarray, page_b: np.ndarray) -> float:
     return float(np.any(page_a != page_b, axis=2).mean())
 
 
+# An exact subject mask's values (``tests/sample_images/subjects/``, made by make_subject_masks.py): void is not scored.
+MASK_SUBJECT, MASK_VOID = 255, 128
+# How far a subject's edge may be from the mask's and still count as on it: a share of the page's diagonal, about what
+# the DAVIS benchmark's contour accuracy allows (FINDINGS: 1%).
+SUBJECT_EDGE_TOLERANCE = 0.01
+
+
+def subject_mask_match(found: np.ndarray, reference: np.ndarray) -> dict[str, float | None]:
+    """How well ``found`` (HxW bool, a subject as the page sees it) matches ``reference``, an exact mask (HxW uint8:
+    ``MASK_SUBJECT``, ``MASK_VOID``, anything else background) of the same size.
+
+    ``subject_found_iou`` is the overlap over the union, ``subject_found_cutoff`` the share of the subject left out,
+    ``subject_found_islands`` the background taken in as a share of the subject, ``subject_found_edge_f`` the
+    F-measure of the two edges, each within ``SUBJECT_EDGE_TOLERANCE`` of the other. Void pixels count for none of
+    them, nor do edge pixels beside void. All None when the reference holds no subject.
+    """
+    found = np.asarray(found, dtype=bool)
+    subject = reference == MASK_SUBJECT
+    valid = reference != MASK_VOID
+    if found.shape != subject.shape or not subject.any():
+        return dict.fromkeys(("subject_found_iou", "subject_found_cutoff", "subject_found_islands", "subject_found_edge_f"))
+    found_valid = found & valid
+    union = (found_valid | subject).sum()
+    near_void = cv2.dilate((~valid).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+
+    def edge(mask: np.ndarray) -> np.ndarray:
+        m = mask.astype(np.uint8)
+        return (m - cv2.erode(m, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_REPLICATE)).astype(bool) & ~near_void
+
+    edge_found, edge_ref = edge(found_valid), edge(subject)
+    tolerance = SUBJECT_EDGE_TOLERANCE * float(np.hypot(*subject.shape))
+    edge_f = 0.0
+    if edge_found.any() and edge_ref.any():
+        to_ref = cv2.distanceTransform((~edge_ref).astype(np.uint8), cv2.DIST_L2, 5)
+        to_found = cv2.distanceTransform((~edge_found).astype(np.uint8), cv2.DIST_L2, 5)
+        precision, recall = float((to_ref[edge_found] <= tolerance).mean()), float((to_found[edge_ref] <= tolerance).mean())
+        edge_f = 0.0 if precision + recall == 0 else 2 * precision * recall / (precision + recall)
+    return {
+        "subject_found_iou": float((found_valid & subject).sum() / union),
+        "subject_found_cutoff": float((subject & ~found).sum() / subject.sum()),
+        "subject_found_islands": float((found_valid & ~subject).sum() / subject.sum()),
+        "subject_found_edge_f": edge_f,
+    }
+
+
 def boundary_map(region_id_map: np.ndarray) -> np.ndarray:
     """1-px region boundaries: pixels whose left or upper neighbor is another region."""
     boundary = np.zeros(region_id_map.shape, dtype=bool)

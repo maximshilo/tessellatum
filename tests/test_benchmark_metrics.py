@@ -1663,3 +1663,29 @@ def test_a_painting_larger_than_its_source_is_area_averaged_down_to_it():
     assert down.shape == (20, 30, 3) and down[0, 15, 0] == 100  # half and half
     same = np.zeros((20, 30, 3), dtype=np.uint8)
     assert bm.painting_at(same, (30, 20)) is same
+
+
+def test_a_found_subject_is_scored_against_an_exact_mask_with_void_left_out():
+    reference = np.zeros((100, 100), np.uint8)
+    reference[20:80, 20:80] = bm.MASK_SUBJECT  # 3600 px of subject
+    exact = bm.subject_mask_match(reference == bm.MASK_SUBJECT, reference)
+    assert exact == {"subject_found_iou": 1.0, "subject_found_cutoff": 0.0, "subject_found_islands": 0.0,
+                     "subject_found_edge_f": 1.0}
+    # A tenth of the subject cut off, and as much background taken in: IoU 3240 / 3960.
+    found = reference == bm.MASK_SUBJECT
+    found[20:26, 20:80] = False
+    found[80:86, 20:80] = True
+    scores = bm.subject_mask_match(found, reference)
+    assert scores["subject_found_iou"] == pytest.approx(3240 / 3960)
+    assert scores["subject_found_cutoff"] == pytest.approx(0.1) and scores["subject_found_islands"] == pytest.approx(0.1)
+    # Moved 6 px against a tolerance of 1.4 px: the moved edges miss, the two sides still meet.
+    assert 0.3 < scores["subject_found_edge_f"] < 0.8
+    # The same mistakes where the mask is void count for nothing.
+    reference[14:26, 20:80] = bm.MASK_VOID
+    reference[80:86, 20:80] = bm.MASK_VOID
+    scores = bm.subject_mask_match(found, reference)
+    assert scores["subject_found_cutoff"] == 0.0 and scores["subject_found_islands"] == 0.0
+    assert scores["subject_found_iou"] == 1.0 and scores["subject_found_edge_f"] == 1.0
+    # No subject in the mask, or a found subject of another size: nothing to score.
+    assert set(bm.subject_mask_match(found, np.zeros_like(reference)).values()) == {None}
+    assert set(bm.subject_mask_match(found[:50], reference).values()) == {None}

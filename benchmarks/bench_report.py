@@ -361,6 +361,10 @@ METRICS = (
         target=Target(1.0),
     ),
     Metric("stray_faces", "stray faces ↓", "{:d}", better="lower", sigma=0, sigma_export=0, target=Target(0)),
+    # The subject the pipeline found, against the image's exact mask (blank-background T4, 2.0.61): void pixels left
+    # out. It only informs until a version is held to it.
+    Metric("subject_found_iou", "subject found IoU", "{:.3f}"),
+    Metric("subject_found_cutoff", "subject cut off", "{:.1%}"),
     Metric("face_de00_mean", "face ΔE00 ↓", "{:.2f}", "resembles", "lower", sigma=0.078, sigma_export=0.082, relative=True),
     Metric("face_ssim", "face SSIM ↑", "{:.3f}", "resembles", "higher", sigma=0.016, sigma_export=0.038),
     Metric("features_lost", "features lost ↓", "{:d}", "resembles", "lower", sigma=0.35, sigma_export=0.29, target=Target(0)),
