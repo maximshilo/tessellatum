@@ -1,6 +1,7 @@
 """The paints dialog lists the painter's paints as rows, adds them from a color picker or a kit, and round-trips them."""
 
 import os
+import re
 
 import pytest
 
@@ -150,6 +151,21 @@ def test_each_kit_s_colors_are_distinct_named_and_keep_the_presets_margin(kit):
     apart = ciede2000(lab[:, None], lab[None])
     np.fill_diagonal(apart, np.inf)
     assert apart.min() >= 4.0  # the presets' color margin
+    # A paint of one pigment names it by its Colour Index code; the list reads back as it was written.
+    coded = [name for name, _ in kit.paints if re.search(r"\(P[A-Za-z]+\d", name)]
+    assert all(re.fullmatch(r"[A-Z][a-z ]+ \(P(Bk|Br|W|Y|R|B|G)\d+\)", name) for name in coded)
+    assert parse_paints(paints_text(kit.paints)).paints == kit.paints
+
+
+def test_the_kits_give_each_single_pigment_paint_its_colour_index_code():
+    codes = dict(name.rsplit(" (", 1) for kit in paint_kits.KITS for name, _ in kit.paints if name.endswith(")"))
+    assert codes == {
+        "Titanium white": "PW6)", "Mars black": "PBk11)", "Ivory black": "PBk9)", "Cadmium yellow medium": "PY35)",
+        "Yellow ochre": "PY43)", "Cadmium red medium": "PR108)", "Alizarin crimson": "PR83)",
+        "Ultramarine blue": "PB29)", "Phthalo blue": "PB15)", "Burnt sienna": "PBr7)", "Burnt umber": "PBr7)",
+        "Raw sienna": "PBr7)", "Raw umber": "PBr7)", "Green earth": "PG23)",
+    }
+    assert not any("(" in name for kit in ("pencils", "grays") for name, _ in paint_kits.kit(kit).paints)
 
 
 def test_the_grays_kit_steps_evenly_in_lightness():

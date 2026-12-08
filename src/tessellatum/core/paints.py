@@ -32,6 +32,8 @@ _HEX = re.compile(r"(?<![0-9A-Za-z])#?([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})(?![0-9A-Za
 _TRIPLE = re.compile(r"(?<![\d.])(\d{1,3})\s*[,;\s]\s*(\d{1,3})\s*[,;\s]\s*(\d{1,3})(?![\d.])")
 # The most paints a set may hold: a 150-pencil box and then some. More are left off, and said so.
 MOST_PAINTS = 256
+# A paint name's closing Colour Index generic name, as tube labels print it: "Ultramarine blue (PB29)", "(PB15:3)".
+_COLOUR_INDEX = re.compile(r"\s+\(P(?:Bk|Br|W|Y|O|R|V|B|G|M)\d+(?::\d+)?\)$")
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,11 @@ def parse_paints(text: str) -> ParsedPaints:
         name = " ".join((line[:start] + " " + line[end:]).replace("\t", " ").split()).strip(" -:,;|")
         paints.append((name, rgb))
     return ParsedPaints(tuple(paints), tuple(rejected))
+
+
+def without_code(name: str) -> str:
+    """``name`` without the Colour Index code it ends with, if any: "Ultramarine blue (PB29)" is "Ultramarine blue"."""
+    return _COLOUR_INDEX.sub("", name)
 
 
 def paints_text(paints: tuple[Paint, ...] | list[Paint]) -> str:

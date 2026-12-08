@@ -515,7 +515,9 @@ records the resolution that prints it on this paper.
   for), **Colored pencils (24)**, **Earth palette (8)** and **Grays (6)** (black to white in even steps of
   lightness). With paints listed, it asks whether the kit **replaces** them (the default) or is **added**. A kit's
   colors are typical of its pigments, not any maker's: real tubes and pencils differ a little, so replace a color with
-  your own (picked from a photo of your swatches) where it matters.
+  your own (picked from a photo of your swatches) where it matters. A paint made of one pigment carries that pigment's
+  Colour Index code, as tube labels print it ("Ultramarine blue (PB29)", "Burnt umber (PBr7)"), so you can match it
+  to a tube of any maker; hues and mixtures such as lemon yellow and sap green have no single code.
 - **Load palette file…** adds the colors of a GIMP (`.gpl`), Adobe Swatch Exchange (`.ase`) or Procreate
   (`.swatches`) palette, or a text file, so a palette exported from the app reads back.
 - **Edit as text** shows the list as lines of text, to paste a list or type one: a paint a line, a hex code

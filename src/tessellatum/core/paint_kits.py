@@ -5,6 +5,11 @@ representative sRGB value, approximate -- real tubes and pencils of the same nam
 a swatch painted thick to one painted thin. A kit is a starting point: replace a color with one's own (picked from a
 photo of one's swatches, say) where it differs.
 
+A paint named for one pigment carries that pigment's Colour Index generic name, as tubes print it on their labels
+(ASTM D4302): "Ultramarine blue (PB29)". A painter matches it to a tube of any maker by that code. Hues and mixtures
+(lemon yellow, sap green, the primary yellow, red and blue), pencils and grays have no single pigment, so no code. Phthalo blue is given as
+PB15, the family whose variants (PB15:1, PB15:3, PB15:6) makers choose among.
+
 The colors of a kit are far enough apart that the legend can keep every one (the presets' color margin, 4 CIEDE2000).
 """
 
@@ -39,26 +44,26 @@ KITS: tuple[Kit, ...] = (
         "Acrylics",
         "Basic acrylics (12)",
         (
-            ("Titanium white", (246, 246, 241)),
-            ("Mars black", (34, 32, 32)),
+            ("Titanium white (PW6)", (246, 246, 241)),
+            ("Mars black (PBk11)", (34, 32, 32)),
             ("Lemon yellow", (250, 232, 40)),
-            ("Cadmium yellow medium", (252, 186, 3)),
-            ("Yellow ochre", (198, 145, 58)),
-            ("Cadmium red medium", (204, 36, 40)),
-            ("Alizarin crimson", (140, 22, 46)),
-            ("Ultramarine blue", (36, 44, 150)),
-            ("Phthalo blue", (8, 62, 125)),
+            ("Cadmium yellow medium (PY35)", (252, 186, 3)),
+            ("Yellow ochre (PY43)", (198, 145, 58)),
+            ("Cadmium red medium (PR108)", (204, 36, 40)),
+            ("Alizarin crimson (PR83)", (140, 22, 46)),
+            ("Ultramarine blue (PB29)", (36, 44, 150)),
+            ("Phthalo blue (PB15)", (8, 62, 125)),
             ("Sap green", (78, 108, 40)),
-            ("Burnt sienna", (138, 68, 38)),
-            ("Burnt umber", (86, 56, 40)),
+            ("Burnt sienna (PBr7)", (138, 68, 38)),
+            ("Burnt umber (PBr7)", (86, 56, 40)),
         ),
     ),
     Kit(
         "Primaries",
         "Primaries (5)",
         (
-            ("Titanium white", (246, 246, 241)),
-            ("Mars black", (34, 32, 32)),
+            ("Titanium white (PW6)", (246, 246, 241)),
+            ("Mars black (PBk11)", (34, 32, 32)),
             ("Primary yellow", (252, 210, 0)),
             ("Primary red", (210, 32, 48)),
             ("Primary blue", (0, 84, 160)),
@@ -98,14 +103,14 @@ KITS: tuple[Kit, ...] = (
         "Earth",
         "Earth palette (8)",
         (
-            ("Titanium white", (246, 246, 241)),
-            ("Ivory black", (40, 38, 37)),
-            ("Yellow ochre", (198, 145, 58)),
-            ("Raw sienna", (178, 108, 48)),
-            ("Burnt sienna", (138, 68, 38)),
-            ("Raw umber", (112, 90, 62)),
-            ("Burnt umber", (86, 56, 40)),
-            ("Green earth", (112, 124, 92)),
+            ("Titanium white (PW6)", (246, 246, 241)),
+            ("Ivory black (PBk9)", (40, 38, 37)),
+            ("Yellow ochre (PY43)", (198, 145, 58)),
+            ("Raw sienna (PBr7)", (178, 108, 48)),
+            ("Burnt sienna (PBr7)", (138, 68, 38)),
+            ("Raw umber (PBr7)", (112, 90, 62)),
+            ("Burnt umber (PBr7)", (86, 56, 40)),
+            ("Green earth (PG23)", (112, 124, 92)),
         ),
     ),
     Kit(

@@ -186,8 +186,8 @@ def test_a_page_with_mixes_lists_them_after_the_paints_with_their_recipes(sample
     export.save_pdf(page.drawing, page.palette_rgb, tmp_path / "page.pdf", names=page.color_names, mixes=page.mixes)
     sheet = pdf_reading.sheets((tmp_path / "page.pdf").read_bytes())[1]["content"]
     assert f"({PAINTS_HEADING})" in sheet and f"({MIXED_HEADING})" in sheet
-    for lines in page.mixes[start:]:
-        assert all(f"({line})" in sheet for line in lines)
+    for lines in page.mixes[start:]:  # a kit's paint names its pigment, "(PW6)", its brackets escaped in a PDF string
+        assert all("(" + line.replace("(", r"\(").replace(")", r"\)") + ")" in sheet for line in lines)
 
 
 def test_the_legend_s_sections_number_on_and_a_mix_never_comes_before_a_paint():
