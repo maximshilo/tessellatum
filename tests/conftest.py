@@ -50,20 +50,45 @@ def _unsaved_changes_let_go(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _windows_freed(_unsaved_changes_let_go):
-    """Every window a test leaves open is closed and freed once it ends. A window's own fixture closes it and calls
+    """Every window a test opens is closed and freed once it ends. A window's own fixture closes it and calls
     ``deleteLater``, but ``processEvents`` outside an event loop never runs a deferred delete: each window (its page,
     its pictures, its dialogs) stayed alive to the end of the run, some 100-400 MB a test, until a 16 GB CI runner ran
-    out of memory. Torn down before ``_unsaved_changes_let_go``, so closing never asks about unsaved changes."""
+    out of memory. Windows open before the test (a module fixture's, shared by its tests), and the dialogs a test
+    gives them, are left to that fixture, whose deletion runs at the next test's start. Torn down before
+    ``_unsaved_changes_let_go``, so closing never asks about unsaved changes."""
+    widgets = sys.modules.get("PySide6.QtWidgets")
+    app = widgets.QApplication.instance() if widgets is not None else None
+    if app is not None:
+        _delete_deferred()
+    before = _top_level_widgets()
     yield
+    import shiboken6
+
+    for key, widget in _top_level_widgets().items():
+        parent = widget.parentWidget()
+        if key not in before and (parent is None or shiboken6.getCppPointer(parent)[0] not in before):
+            widget.close()
+            widget.deleteLater()
+    _delete_deferred()
+
+
+def _top_level_widgets() -> dict:
+    """The application's top-level widgets by their C++ object (a Python wrapper can be made anew each time)."""
     widgets = sys.modules.get("PySide6.QtWidgets")
     app = widgets.QApplication.instance() if widgets is not None else None
     if app is None:
+        return {}
+    import shiboken6
+
+    return {shiboken6.getCppPointer(w)[0]: w for w in app.topLevelWidgets()}
+
+
+def _delete_deferred() -> None:
+    """Run the deletions ``deleteLater`` scheduled, which ``processEvents`` outside an event loop never does."""
+    if "PySide6.QtWidgets" not in sys.modules:
         return
     from PySide6.QtCore import QCoreApplication, QEvent
 
-    for widget in app.topLevelWidgets():
-        widget.close()
-        widget.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     gc.collect()
 
