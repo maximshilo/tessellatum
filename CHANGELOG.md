@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.59] - 2026-12-08
+
+### Added
+- Exact subject masks for the 12 benchmark images that outline a subject (`tests/sample_images/subjects/`): where the
+  subject's edge runs, pixel by pixel, with the edges no eye can place left unscored. Made from two reference subject
+  models' findings within the hand outline and checked by eye against each picture
+  (`benchmarks/make_subject_masks.py`). The benchmark scores the subject the app finds against them (overlap, the
+  share cut off, the background taken in, the edges); they only inform. Pages are unchanged.
+
 ## [2.0.58] - 2026-12-08
 
 ### Changed

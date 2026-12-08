@@ -79,6 +79,9 @@ SUBJECT_KEYS = (
 # The faces the pipeline found: None for versions that don't look for faces (before 0.1.33), and the recall also
 # unless the image's manifest entry has faces.
 FOUND_FACE_KEYS = ("faces_found", "face_found_recall", "stray_faces")
+# The subject the pipeline found, against the image's exact mask (``tests/sample_images/subjects/``, from 2.0.59): None
+# without a mask, or for versions that don't report their subject.
+FOUND_SUBJECT_KEYS = ("subject_found_iou", "subject_found_cutoff", "subject_found_islands", "subject_found_edge_f")
 # The lines of text the pipeline found: None for versions that don't look for text (before 0.1.40); the recall also unless
 # the image's manifest entry has text, and the stray lines unless it has none.
 FOUND_TEXT_KEYS = ("text_lines_found", "text_found_recall", "stray_text_lines")
@@ -148,6 +151,7 @@ class PageData:
     printed_ink: np.ndarray | None = None
     ink_gray: int = 0  # the gray the printed ink is in, 0 black to 255 white
     faces: list | None = None  # the faces the pipeline found in the picture (``faces.Face``); None before 0.1.33
+    subject: np.ndarray | None = None  # HxW bool: the subject the pipeline found; None for versions that don't say
     # HxW bool: where a region may be half as large, each of its pixels counting twice towards min_region_area_px (the
     # faces found); None before 0.1.34, which held every region to min_region_area_px.
     detail: np.ndarray | None = None
@@ -189,6 +193,7 @@ def page_data_from_analysis(analysis) -> PageData:
         printed_ink=getattr(analysis, "printed_ink", None),  # before 0.1.28 no version printed ink
         ink_gray=int(getattr(analysis, "ink_gray", 0)),
         faces=getattr(analysis, "faces", None),  # before 0.1.33 no version looked for faces
+        subject=getattr(analysis, "subject", None),
         detail=getattr(analysis, "detail", None),  # before 0.1.34 every region was held to one smallest size
         text=getattr(analysis, "text", None),  # before 0.1.40 no version looked for text
         lettering_area=getattr(analysis, "lettering_area", None),  # before 0.1.41 no version printed lettering
@@ -648,6 +653,7 @@ def main() -> int:
         # The picture's subject should get more of the page's detail than its background, and be painted closely.
         quality.update(dict.fromkeys(SUBJECT_KEYS))
         subjects = annotations.subjects if annotations else ()
+        quality.update(found_subject_scores(page_data, args.image))
         if subjects:
             subject = bm.outline_pixels(page_data.region_id_map.shape, [s.outline for s in subjects])
             quality.update(bm.subject_detail(page_data.region_id_map, subject, print_scale.px_per_mm))
@@ -793,6 +799,26 @@ def found_ink_scores(page_data: PageData, ink, image_info, scale) -> dict:
     quality.update(bm.found_ink_match(found, ink, scale.mm_to_px(bm.INK_LINE_TOLERANCE_MM)))
     quality["ink_reference_exact"] = bool(image_info.exact_colors)
     return quality
+
+
+def subject_mask_path(image: Path) -> Path:
+    """Where ``image``'s exact subject mask is kept, if it has one (see make_subject_masks.py)."""
+    return image.parent / "subjects" / f"{image.stem}.png"
+
+
+def found_subject_scores(page_data: PageData, image: Path) -> dict:
+    """The subject the pipeline found against ``image``'s exact mask, scaled to the page (``bm.subject_mask_match``)."""
+    import cv2
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    path = subject_mask_path(image)
+    if page_data.subject is None or not path.exists():
+        return dict.fromkeys(FOUND_SUBJECT_KEYS)
+    reference = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    h, w = page_data.subject.shape
+    reference = cv2.resize(reference, (w, h), interpolation=cv2.INTER_NEAREST)
+    return bm.subject_mask_match(page_data.subject, reference)
 
 
 def found_face_scores(page_data: PageData, faces) -> tuple[dict, list | None, list | None]:

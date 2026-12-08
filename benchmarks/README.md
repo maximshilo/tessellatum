@@ -258,6 +258,18 @@ primary one: the report's per-case tables list the image under it.
   outlines were traced by GrabCut from a rough polygon drawn by hand at 800 px,
   simplified to within 1.5 px there, and checked by eye.
 
+  An outline says *what* the subject is, loosely (it takes in the gap between
+  an arm and a body). From 2.0.59 each outlined image also has an **exact
+  subject mask**, `subjects/<image stem>.png` beside it: 8-bit gray at the
+  image's size, 255 subject, 0 background, 128 **void** (not scored, as in
+  PASCAL VOC: an edge no eye can place, such as dark hair on a dark ground,
+  the lion's mane, the lock keeper's pole). `make_subject_masks.py` makes them:
+  inside an outline, subject where either of two reference subject models
+  (IS-Net general-use, BiRefNet-lite; fetched by hand, SHA-256 pinned, neither
+  shipped) finds it; around it, a band 2% of the diagonal wide, only where both
+  do; then the corrections of a check by eye of every mask against its picture
+  (`subject_mask_corrections.json`). Scored by `bench_metrics.subject_mask_match`.
+
 Code reads the manifest with `bench_manifest.load_directory(images_dir)` or
 `bench_manifest.find_image(path)`; `ImageInfo.scaled_to((width, height))`
 converts the annotations to an output size.
@@ -443,6 +455,7 @@ whether a brush can paint the bands a gradient breaks into:
 | text found recall | share of the pixels in the image's text boxes that lie in the text found; `case.json` gives each block's own share under `text_matches` | higher |
 | stray text lines | lines of text found on an image without annotated text | lower (0) |
 | subject ΔE00, subject SSIM | ΔE00 mean and SSIM on the image's subject, inside its outlines (from the manifest's `subjects`) | lower, higher |
+| subject found IoU, subject cut off | the subject the pipeline found (`PageAnalysis.subject`), against the image's exact mask, void left out: overlap over union, and the share of the subject it misses; `case.json` also has the background it takes in as a share of the subject (`subject_found_islands`) and the F-measure of the two edges within 1% of the page's diagonal (`subject_found_edge_f`). From 2.0.59; it only informs until a version is held to it | informational |
 | subject detail | how many times denser the subject's regions are than the background's, per area on paper, each region counted by its share of each; `case.json` also records both, as `subject_density` and `background_density` (regions per 100 cm²), and the ratio as `subject_density_ratio`. A subject in front of a plain wall is many times denser on any page, so it only informs | informational |
 | text CER source / page / painting | character error rate of OCR inside the image's text boxes, against their annotated text: on the source (how much OCR reads there at all), the page and the painting; `case.json` records the OCR engine under `ocr`, and what it read in each block under `text_blocks` | lower (0) |
 | labels on text | numbers overlapping a text box | lower (0) |
