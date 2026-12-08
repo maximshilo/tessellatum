@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.56] - 2026-12-08
+
+### Development
+- `core/tiling.py` prints a page larger than the printer's sheet as a PDF of A4, Letter, A3 or Tabloid sheets that
+  overlap (10 mm by default): the fewest sheets, upright or turned, centered on the page. Each sheet holds its window
+  of the page at the page's own size; a number a sheet's edge crosses prints whole on it, out into the margin. The
+  margins name the sheet ("B2: column B of 3, row 2 of 4") and its neighbors by the edges they share, mark where each
+  overlap starts and ends, and carry a 50 mm bar (2 in on Letter and Tabloid) to check the print's size. An assembly
+  map comes first and the legend last. The app, the command line and the API reach it in the next version.
+- `export._page_content` and `_number_ops` split out of the page's sheet, and `_Document.form`: PDFs are unchanged.
+
 ## [2.0.55] - 2026-12-08
 
 ### Added

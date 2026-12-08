@@ -257,23 +257,36 @@ def _page_sheet(
 ) -> None:
     """The page's sheet, drawn in the page's pixels, y down, mapped onto where the print model puts the page; with
     ``bare``, a sheet the page's printed size, with no margins."""
-    width, height = drawing.size
     paper = drawing.style.paper_format
     scale = print_scale(drawing.size, paper)
     printed_w, printed_h = scale.printed_size_mm
     sheet = (printed_w, printed_h) if bare else _sheet_size_mm(scale.landscape, paper)
     left, top = (sheet[0] - printed_w) / 2, (sheet[1] - printed_h) / 2
     pt_per_px = _PT_PER_MM / scale.px_per_mm
+    content, resources = _page_content(document, drawing, numbers, version, painting)
+    ops = [
+        f"q {_num(pt_per_px, 8)} 0 0 {_num(-pt_per_px, 8)} {_num(left * _PT_PER_MM)} {_num((sheet[1] - top) * _PT_PER_MM)} cm",
+        *content,
+        "Q",
+    ]
+    document.page(sheet, "\n".join(ops), resources)
+
+
+def _page_content(
+    document: _Document, drawing: PageDrawing, numbers: int, version: Version, painting: Painting | None
+) -> tuple[list[str], dict[str, dict[str, int]]]:
+    """``version`` of the page as it prints, in its pixels, y down, clipped to it, with the resources it uses: what
+    a sheet maps onto where it prints the page (see ``_page_sheet``)."""
+    width, height = drawing.size
+    paper = drawing.style.paper_format
+    scale = print_scale(drawing.size, paper)
     if not isinstance(version, Version):
         raise ValueError(f"no such version of the page: {version!r}")
     if version in (Version.COMPLETED, Version.TINTED) and painting is None:
         raise ValueError(f"the {version.value.lower()} version needs what the page is painted with")
 
-    ops = [
-        f"q {_num(pt_per_px, 8)} 0 0 {_num(-pt_per_px, 8)} {_num(left * _PT_PER_MM)} {_num((sheet[1] - top) * _PT_PER_MM)} cm",
-        # Half of a line on the page's edge falls off the paper, as on the page.
-        f"0 0 {width} {height} re W n",
-    ]
+    # Half of a line on the page's edge falls off the paper, as on the page.
+    ops = [f"0 0 {width} {height} re W n"]
     if version in (Version.PAGE, Version.LINES):
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
         resources = {"Font": {"F1": numbers}, "ExtGState": {"Dk": darken}}
@@ -300,8 +313,7 @@ def _page_sheet(
         ops.append("q /Mu gs /Pg Do Q")
     else:
         raise ValueError(f"no such version of the page: {version!r}")
-    ops.append("Q")
-    document.page(sheet, "\n".join(ops), resources)
+    return ops, resources
 
 
 def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> list[str]:
@@ -326,16 +338,23 @@ def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> 
         ops += [_path([np.array(leader, dtype=np.float64)], offset=0.5) + " S" for leader in leaders]
         ops += [_disk(x + 0.5, y + 0.5, dot) for _, (x, y) in leaders]
         ops.append("Q")
-    if drawing.labels:
-        ops.append("BT")
-        fill = None
-        for label in drawing.labels:
-            if style.label_fill(label) != fill:  # a number with a leader prints in the leaders' gray
-                fill = style.label_fill(label)
-                ops.append(f"{_gray(fill)} g")
-            x, y = number_origin(label)
-            ops.append(f"/F1 {_num(label.font_size)} Tf 1 0 0 -1 {_num(x)} {_num(y)} Tm {_text(label.text)} Tj")
-        ops.append("ET")
+    return ops + _number_ops(drawing, drawing.labels)
+
+
+def _number_ops(drawing: PageDrawing, labels: Sequence) -> list[str]:
+    """``labels``, numbers of the page laid out in ``drawing``, as its sheet prints them, in its pixels: text in the
+    font /F1, each in its gray."""
+    if not labels:
+        return []
+    ops = ["BT"]
+    fill = None
+    for label in labels:
+        if drawing.style.label_fill(label) != fill:  # a number with a leader prints in the leaders' gray
+            fill = drawing.style.label_fill(label)
+            ops.append(f"{_gray(fill)} g")
+        x, y = number_origin(label)
+        ops.append(f"/F1 {_num(label.font_size)} Tf 1 0 0 -1 {_num(x)} {_num(y)} Tm {_text(label.text)} Tj")
+    ops.append("ET")
     return ops
 
 
@@ -870,6 +889,11 @@ def _postscript_name(data: bytes, name: int) -> str:
     return "Numbers"
 
 
+def _listed(resources: dict[str, dict[str, int]]) -> str:
+    """A resources dictionary's entries: each kind of resource, its names and their objects."""
+    return " ".join(f"/{kind} << {' '.join(f'/{name} {ref} 0 R' for name, ref in refs.items())} >>" for kind, refs in resources.items())
+
+
 @lru_cache(maxsize=1)
 def _number_font() -> _TrueType:
     """The font the page's numbers are written in (see ``labels.font``)."""
@@ -931,13 +955,20 @@ class _Document:
         if self.keep:
             self.sheets.append((sheet_mm, content, resources))
         contents = self.stream("", content.encode("latin-1"))
-        listed = " ".join(f"/{kind} << {' '.join(f'/{name} {ref} 0 R' for name, ref in refs.items())} >>" for kind, refs in resources.items())
+        listed = _listed(resources)
         width, height = (v * _PT_PER_MM for v in sheet_mm)
         self._pages.append(
             self.add(
                 f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_num(width)} {_num(height)}] "
                 f"/Resources << {listed} >> /Contents {contents} 0 R >>".encode()
             )
+        )
+
+    def form(self, bbox: tuple[float, float, float, float], content: str, resources: dict[str, dict[str, int]]) -> int:
+        """A form XObject: ``content`` drawn wherever it is placed, within ``bbox``, with its ``resources``."""
+        return self.stream(
+            f"/Type /XObject /Subtype /Form /BBox [{' '.join(_num(v) for v in bbox)}] /Resources << {_listed(resources)} >> ",
+            content.encode("latin-1"),
         )
 
     def to_bytes(self) -> bytes:
