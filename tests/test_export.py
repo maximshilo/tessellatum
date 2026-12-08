@@ -594,3 +594,16 @@ def test_a_paint_s_path_is_smoothed_as_the_page_s_lines_are(tmp_path, monkeypatc
         export.save_pdf(drawing, PALETTE, tmp_path / "painted.pdf", version=version, painting=painting)
     assert smoothing == [smoothing_length_px(size), smoothing_length_px(size, 1.5)]
     assert smoothing[1] > smoothing[0]
+
+
+def test_the_lines_version_prints_the_page_without_its_numbers_and_leaders(tmp_path):
+    drawing = _full_page().drawing
+    assert drawing.labels and any(label.leader is not None for label in drawing.labels)
+    unnumbered = dataclasses.replace(drawing, labels=[])
+
+    export.save_pdf(drawing, PALETTE, tmp_path / "lines.pdf", version=Version.LINES)
+    export.save_pdf(unnumbered, PALETTE, tmp_path / "bare.pdf")
+    assert (tmp_path / "lines.pdf").read_bytes() == (tmp_path / "bare.pdf").read_bytes()  # no painting needed
+    lines = np.asarray(export.rasterize(drawing, 150, Version.LINES))
+    np.testing.assert_array_equal(lines, np.asarray(export.rasterize(unnumbered, 150)))
+    assert (lines != np.asarray(export.rasterize(drawing, 150))).any()

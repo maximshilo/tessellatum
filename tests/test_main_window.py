@@ -212,6 +212,43 @@ def test_a_png_and_a_pdf_are_exported_at_300_dpi_on_a4(drive, tmp_path):
     assert len(drive.dialogs) == 2 and drive.exported()
 
 
+def test_an_svg_export_is_the_page_as_vector_art_with_its_legend_and_regions(drive, tmp_path):
+    drive.window.current_image_bgr = _blocks((1600, 1000))
+    controls = drive.window.controls
+    controls.svg_radio.setChecked(True)
+    controls.version_combo.setCurrentIndex(controls.version_combo.findData(Version.LINES))
+    drive.window.generate_preview()
+    drive.wait()
+    assert drive.window.export_state().summary.startswith("An SVG of the lines: vector art")
+    drive.save_path = str(tmp_path / "page.svg")
+    drive.window.export_page()
+    drive.wait()
+    data = (tmp_path / "page.svg").read_bytes()
+    assert data.startswith(b"<?xml") and b'id="page"' in data and b'id="legend"' in data and b'id="regions"' in data
+    assert drive.exported()
+
+
+def test_a_tiled_pdf_export_says_how_many_sheets_and_warns_when_one_would_do(drive, tmp_path):
+    drive.window.current_image_bgr = _blocks((1600, 1000))
+    controls = drive.window.controls
+    controls.pdf_radio.setChecked(True)
+    controls.paper_combo.setCurrentText("A2")
+    controls.tile_combo.setCurrentIndex(controls.tile_combo.findData("A4"))
+    drive.window.generate_preview()
+    drive.wait()
+    state = drive.window.export_state()
+    assert re.match(r"A PDF of the page over \d+ sheets of A4, \d+ × \d+, joined into vector art ", state.summary)
+    assert not any("one sheet" in w for w in state.warnings)
+    drive.save_path = str(tmp_path / "tiled.pdf")
+    drive.window.export_page()
+    drive.wait()
+    sheets = pdf_reading.sheets((tmp_path / "tiled.pdf").read_bytes())
+    assert "sheets of A4" in sheets[0]["content"] and len(sheets) > 3
+    controls.paper_combo.setCurrentText("A4")
+    assert "The page fits on one sheet of A4: it needs no tiling (Print on: Its paper)." in (
+        drive.window.export_state().warnings)
+
+
 def test_an_export_s_legend_prints_the_page_facts_once_asked(drive, tmp_path):
     drive.window.current_image_bgr = _blocks((1600, 1000))
     controls = drive.window.controls
@@ -394,7 +431,9 @@ def test_every_version_of_a_preview_is_drawn_with_it_and_the_bar_switches_betwee
         assert shown[version] == page.image(version).getpixel(middle)
     assert shown[Version.PAGE] == (255, 255, 255)  # bare paper, to paint
     assert shown[Version.COMPLETED] in page.palette_rgb  # painted
-    assert len(set(shown.values())) == len(Version)  # each version its own
+    assert shown[Version.LINES] == shown[Version.PAGE]  # the lines are the page, bare where it has no number
+    assert len(set(shown.values())) == len(Version) - 1  # each other version its own
+    assert page.image(Version.LINES).tobytes() != page.image(Version.PAGE).tobytes()  # but for its numbers
 
     # Switching keeps the view where it is; a new preview of the picture keeps the version shown, and the view.
     window.preview.zoom_by(2)

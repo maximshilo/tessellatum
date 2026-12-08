@@ -349,13 +349,14 @@ class GeneratedPage:
     # Each legend color's recipe if it is mixed from the painter's paints, None if it is one of them; empty with no
     # mixing (see ``Handling.mix_paints``). The legend lists the mixed colors after the paints.
     mixes: list[list[str] | None] = field(default_factory=list)
+    lines: Image.Image | None = None  # "L": ``page`` without its numbers and leaders (the lines version)
     _images: dict[Version, Image.Image] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def image(self, version: Version = Version.PAGE) -> Image.Image:
         """``version`` of the page (see ``painting``): the page itself, or it painted in. Each is drawn once, when first
         asked for, and kept, so ``page`` and ``painting`` are not to be changed after that."""
         if version not in self._images:
-            self._images[version] = render_version(version, self.page, self.painting)
+            self._images[version] = render_version(version, self.page, self.painting, self.lines)
         return self._images[version]
 
 
@@ -884,6 +885,7 @@ def draw_page(
         drawing=rendered.drawing,
         painting=painting,
         model=model,
+        lines=rendered.lines,
     )
 
 
@@ -1420,4 +1422,5 @@ def _make_page(
         drawing=rendered.drawing,
         painting=painting,
         model=model,
+        lines=rendered.lines,
     )

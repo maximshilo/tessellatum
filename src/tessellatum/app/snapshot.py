@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Mapping
 
-from tessellatum.core import difficulty, settings, swatches
+from tessellatum.core import difficulty, settings, swatches, tiling
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.painting import Version
@@ -34,7 +34,7 @@ from tessellatum.core.settings import (  # noqa: F401 - the registry's names for
     SWITCHES,
 )
 
-PNG, PDF, PALETTE = "PNG", "PDF", "Palette"
+PNG, PDF, SVG, PALETTE = "PNG", "PDF", "SVG", "Palette"
 # The detail strokes, as ``changed_entries`` names them (no entry of the registry: they are painted, not set) and as
 # the app says them.
 STROKES, STROKES_LABEL = "strokes", "Detail strokes"
@@ -57,6 +57,8 @@ class ExportOptions:
     unit: str = DPI
     dpi: int = DEFAULT_DPI
     pixels: int | None = None  # None until first asked for in pixels
+    tile: str | None = None  # a PDF printed over sheets of this (see ``tiling.TILE_SHEETS``), or on its own paper
+    overlap_mm: float = tiling.OVERLAP_MM  # how much of the page neighboring sheets both print
 
 
 def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_TONE) -> dict[str, float]:

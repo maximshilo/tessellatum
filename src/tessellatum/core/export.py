@@ -166,7 +166,9 @@ def save_pdf(
       letters and the ink over it, solid, as above; no line and no number;
     - the tinted version fills them with their wash (``painting.tint_rgb``) and
       prints the page over it, drawn as above, in the Multiply blend mode: the
-      page's grays multiplied by the wash, as on the tinted image.
+      page's grays multiplied by the wash, as on the tinted image;
+    - the lines version prints the page as above without its leaders and
+      numbers.
 
     The legend gets portrait sheets of its own, across the printable width
     from the top margin: its swatches, ``legend.SWATCH_MM`` squares in their
@@ -255,27 +257,40 @@ def _page_sheet(
 ) -> None:
     """The page's sheet, drawn in the page's pixels, y down, mapped onto where the print model puts the page; with
     ``bare``, a sheet the page's printed size, with no margins."""
-    width, height = drawing.size
     paper = drawing.style.paper_format
     scale = print_scale(drawing.size, paper)
     printed_w, printed_h = scale.printed_size_mm
     sheet = (printed_w, printed_h) if bare else _sheet_size_mm(scale.landscape, paper)
     left, top = (sheet[0] - printed_w) / 2, (sheet[1] - printed_h) / 2
     pt_per_px = _PT_PER_MM / scale.px_per_mm
-    if not isinstance(version, Version):
-        raise ValueError(f"no such version of the page: {version!r}")
-    if version is not Version.PAGE and painting is None:
-        raise ValueError(f"the {version.value.lower()} version needs what the page is painted with")
-
+    content, resources = _page_content(document, drawing, numbers, version, painting)
     ops = [
         f"q {_num(pt_per_px, 8)} 0 0 {_num(-pt_per_px, 8)} {_num(left * _PT_PER_MM)} {_num((sheet[1] - top) * _PT_PER_MM)} cm",
-        # Half of a line on the page's edge falls off the paper, as on the page.
-        f"0 0 {width} {height} re W n",
+        *content,
+        "Q",
     ]
-    if version is Version.PAGE:
+    document.page(sheet, "\n".join(ops), resources)
+
+
+def _page_content(
+    document: _Document, drawing: PageDrawing, numbers: int, version: Version, painting: Painting | None
+) -> tuple[list[str], dict[str, dict[str, int]]]:
+    """``version`` of the page as it prints, in its pixels, y down, clipped to it, with the resources it uses: what
+    a sheet maps onto where it prints the page (see ``_page_sheet``)."""
+    width, height = drawing.size
+    paper = drawing.style.paper_format
+    scale = print_scale(drawing.size, paper)
+    if not isinstance(version, Version):
+        raise ValueError(f"no such version of the page: {version!r}")
+    if version in (Version.COMPLETED, Version.TINTED) and painting is None:
+        raise ValueError(f"the {version.value.lower()} version needs what the page is painted with")
+
+    # Half of a line on the page's edge falls off the paper, as on the page.
+    ops = [f"0 0 {width} {height} re W n"]
+    if version in (Version.PAGE, Version.LINES):
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
         resources = {"Font": {"F1": numbers}, "ExtGState": {"Dk": darken}}
-        ops += _page_ops(drawing, scale.px_per_mm)
+        ops += _page_ops(drawing, scale.px_per_mm, numbered=version is Version.PAGE)
     elif version is Version.COMPLETED:
         resources = {}
         ops += _fill_ops(painting, painting.palette_rgb, scale.px_per_mm, drawing.style.line_smoothing_mm, paper)
@@ -298,14 +313,13 @@ def _page_sheet(
         ops.append("q /Mu gs /Pg Do Q")
     else:
         raise ValueError(f"no such version of the page: {version!r}")
-    ops.append("Q")
-    document.page(sheet, "\n".join(ops), resources)
+    return ops, resources
 
 
-def _page_ops(drawing: PageDrawing, px_per_mm: float) -> list[str]:
+def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> list[str]:
     """The page as it prints, in its pixels: its lines, letters, ink, leaders and numbers, with the resources /F1 (the
-    numbers' font) and /Dk (the Darken blend mode). The lines are a path or several, each within the cell budget (see
-    ``PATH_CELL_BUDGET``)."""
+    numbers' font) and /Dk (the Darken blend mode); not ``numbered``, without the leaders and numbers (the lines
+    version). The lines are a path or several, each within the cell budget (see ``PATH_CELL_BUDGET``)."""
     style = drawing.style
     line_width = style.line_width_mm * px_per_mm
     ops = [f"1 J 1 j {_num(line_width)} w"]
@@ -314,6 +328,8 @@ def _page_ops(drawing: PageDrawing, px_per_mm: float) -> list[str]:
         for group in _stroke_groups(drawing.strokes, line_width, _cell_scale(drawing.size)):
             ops += [_path(group, offset=0.5), "S"]
     ops += _picture_ink_ops(drawing, darken=True)
+    if not numbered:
+        return ops
     leaders = [label.leader for label in drawing.labels if label.leader is not None]
     if leaders:
         leader_width = style.leader_width_mm * px_per_mm
@@ -322,16 +338,23 @@ def _page_ops(drawing: PageDrawing, px_per_mm: float) -> list[str]:
         ops += [_path([np.array(leader, dtype=np.float64)], offset=0.5) + " S" for leader in leaders]
         ops += [_disk(x + 0.5, y + 0.5, dot) for _, (x, y) in leaders]
         ops.append("Q")
-    if drawing.labels:
-        ops.append("BT")
-        fill = None
-        for label in drawing.labels:
-            if style.label_fill(label) != fill:  # a number with a leader prints in the leaders' gray
-                fill = style.label_fill(label)
-                ops.append(f"{_gray(fill)} g")
-            x, y = number_origin(label)
-            ops.append(f"/F1 {_num(label.font_size)} Tf 1 0 0 -1 {_num(x)} {_num(y)} Tm {_text(label.text)} Tj")
-        ops.append("ET")
+    return ops + _number_ops(drawing, drawing.labels)
+
+
+def _number_ops(drawing: PageDrawing, labels: Sequence) -> list[str]:
+    """``labels``, numbers of the page laid out in ``drawing``, as its sheet prints them, in its pixels: text in the
+    font /F1, each in its gray."""
+    if not labels:
+        return []
+    ops = ["BT"]
+    fill = None
+    for label in labels:
+        if drawing.style.label_fill(label) != fill:  # a number with a leader prints in the leaders' gray
+            fill = drawing.style.label_fill(label)
+            ops.append(f"{_gray(fill)} g")
+        x, y = number_origin(label)
+        ops.append(f"/F1 {_num(label.font_size)} Tf 1 0 0 -1 {_num(x)} {_num(y)} Tm {_text(label.text)} Tj")
+    ops.append("ET")
     return ops
 
 
@@ -630,7 +653,7 @@ def _legend_sheet(
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
     facts: LegendFacts | None = None,
-) -> None:
+) -> list[float]:
     """The legend's portrait sheets of ``paper``, drawn in millimeters from the top-left margin, y down, with ``detail``
     beside each swatch, the colors called ``names``, mixed as ``recipes`` say; with ``mixes``, in two sections, as the
     page's legend (see ``legend.legend_sections``); with ``facts``, their paragraph at the top of the first sheet,
@@ -641,13 +664,14 @@ def _legend_sheet(
     its first row, a further sheet starting under a heading that says what it continues (see ``_continued``). On A4, 40
     colors numbered only take a quarter of the sheet and 64 with their details 243 mm of its 277 (with mixed colors, in
     two sections, at most 271), so they fit one sheet, placed as they always were; on Letter, 259 mm high, the longest
-    go on to a second."""
+    go on to a second. Returns how far down each sheet the legend reaches, in millimeters from its top margin."""
     area_w, area_h = paper.printable_mm()
     cell = SWATCH_MM + SWATCH_GAP_MM
     ml = facts.ml if facts is not None else None
     lines = facts_lines(facts.text, area_w - 2 * SWATCH_GAP_MM) if facts is not None and facts.text else []
     # Each sheet: each section's part on it, its heading's line, if it has one, then its rows.
     sheets: list[list[tuple]] = [[]]
+    heights: list[float] = []  # each full sheet's
     height = facts_height_mm(lines)
     for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes, ml):
         width = cell_mm(cell_detail, ml is not None)
@@ -660,6 +684,7 @@ def _legend_sheet(
             room = int((area_h - SWATCH_GAP_MM - top) // cell)  # rows that fit below it
             if room < 1 and sheets[-1]:
                 sheets.append([])
+                heights.append(height)
                 height = 0.0
                 continue
             taken = min(rows - row, max(1, room))
@@ -671,6 +696,7 @@ def _legend_sheet(
     for index, placed in enumerate(sheets):
         ops = _legend_ops(placed, palette_rgb, paper, lines if index == 0 else ())
         document.page(_sheet_size_mm(False, paper), ops, {"Font": {"F1": numbers}})
+    return heights + [height]
 
 
 def _continued(heading: str) -> str:
@@ -863,6 +889,11 @@ def _postscript_name(data: bytes, name: int) -> str:
     return "Numbers"
 
 
+def _listed(resources: dict[str, dict[str, int]]) -> str:
+    """A resources dictionary's entries: each kind of resource, its names and their objects."""
+    return " ".join(f"/{kind} << {' '.join(f'/{name} {ref} 0 R' for name, ref in refs.items())} >>" for kind, refs in resources.items())
+
+
 @lru_cache(maxsize=1)
 def _number_font() -> _TrueType:
     """The font the page's numbers are written in (see ``labels.font``)."""
@@ -873,11 +904,22 @@ def _number_font() -> _TrueType:
 
 
 class _Document:
-    """A PDF being written: objects numbered from 1 in the order added, the catalog and page tree first."""
+    """A PDF being written: objects numbered from 1 in the order added, the catalog and page tree first.
 
-    def __init__(self) -> None:
+    With ``keep``, it also keeps each sheet's size, content and resources (``sheets``) and each stream's content
+    uncompressed (``streams``, by object number), for drawing the same again in another format (see ``svg``).
+    """
+
+    def __init__(self, keep: bool = False) -> None:
         self._objects: list[bytes] = [b"", b""]  # 1 is the catalog and 2 the page tree, filled in last
         self._pages: list[int] = []
+        self.keep = keep
+        self.sheets: list[tuple[tuple[float, float], str, dict[str, dict[str, int]]]] = []
+        self.streams: dict[int, tuple[str, bytes]] = {}
+
+    def body(self, number: int) -> bytes:
+        """Object ``number``'s body, as added."""
+        return self._objects[number - 1]
 
     def add(self, body: bytes) -> int:
         self._objects.append(body)
@@ -886,7 +928,10 @@ class _Document:
     def stream(self, entries: str, data: bytes) -> int:
         """A Flate-compressed stream; ``entries`` are its dictionary's own, each followed by a space."""
         packed = zlib.compress(data)
-        return self.add(f"<< {entries}/Filter /FlateDecode /Length {len(packed)} >>\nstream\n".encode() + packed + b"\nendstream")
+        number = self.add(f"<< {entries}/Filter /FlateDecode /Length {len(packed)} >>\nstream\n".encode() + packed + b"\nendstream")
+        if self.keep:
+            self.streams[number] = (entries, data)
+        return number
 
     def font(self, face: _TrueType) -> int:
         """``face`` embedded whole, as a simple font of printable ASCII: the numbers' digits and the legend's text."""
@@ -907,14 +952,23 @@ class _Document:
         )
 
     def page(self, sheet_mm: tuple[float, float], content: str, resources: dict[str, dict[str, int]]) -> None:
+        if self.keep:
+            self.sheets.append((sheet_mm, content, resources))
         contents = self.stream("", content.encode("latin-1"))
-        listed = " ".join(f"/{kind} << {' '.join(f'/{name} {ref} 0 R' for name, ref in refs.items())} >>" for kind, refs in resources.items())
+        listed = _listed(resources)
         width, height = (v * _PT_PER_MM for v in sheet_mm)
         self._pages.append(
             self.add(
                 f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_num(width)} {_num(height)}] "
                 f"/Resources << {listed} >> /Contents {contents} 0 R >>".encode()
             )
+        )
+
+    def form(self, bbox: tuple[float, float, float, float], content: str, resources: dict[str, dict[str, int]]) -> int:
+        """A form XObject: ``content`` drawn wherever it is placed, within ``bbox``, with its ``resources``."""
+        return self.stream(
+            f"/Type /XObject /Subtype /Form /BBox [{' '.join(_num(v) for v in bbox)}] /Resources << {_listed(resources)} >> ",
+            content.encode("latin-1"),
         )
 
     def to_bytes(self) -> bytes:

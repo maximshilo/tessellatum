@@ -233,6 +233,9 @@ class RenderedPage:
     # ``ink_gray``: the printed ink solid, and the letters in the lines of text in their own tones; none of the lines,
     # the numbers or their leaders: what still shows on the page painted in (see ``painting``).
     picture_ink: np.ndarray | None = None
+    # "L": the page without its numbers and their leaders: its lines, letters and printed ink (the lines version, see
+    # ``painting``).
+    lines: Image.Image | None = None
     # What drawing the page again with other numbers takes from this one rather than drawing it again (see
     # ``render_page``'s ``reuse``): the ink of the lines alone, as ``ink_coverage`` gives it, and each leader's, by its
     # two points: the page's pixel its window starts at, and the ink in it.
@@ -396,6 +399,7 @@ def render_page(
         paper[lettering_area] = letters[lettering_area]
     if inked:
         paper[solid(ink)] = min(int(ink_gray), PAPER)
+    lines = Image.fromarray(paper.copy(), "L")  # the page so far: without its leaders and numbers
     if any(label.leader is not None for label in labels):  # most pages have none, and white paper changes nothing
         np.minimum(paper, paper_under(leader_coverage, style.leader_gray), out=paper)
     page = Image.fromarray(paper, "L").convert("RGB")
@@ -431,6 +435,7 @@ def render_page(
         printed_ink=ink if inked else None,
         drawing=drawing,
         picture_ink=picture_ink,
+        lines=lines,
         line_ink=lines_only,
         leader_ink=leader_ink,
     )

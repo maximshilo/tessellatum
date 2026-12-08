@@ -24,9 +24,11 @@ from tessellatum import __version__
 PROG = "tessellatum-cli"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
 COMMANDS = ("convert", "settings")
-FORMATS = ("pdf", "png", "palette", "project")
-VARIANTS = ("page", "completed", "tinted")
+FORMATS = ("pdf", "png", "svg", "palette", "project")
+VARIANTS = ("page", "completed", "tinted", "lines")
 PALETTE_FORMATS = ("gpl", "ase", "swatches")
+TILE_SHEETS = ("a4", "letter", "a3", "tabloid")  # ``core.tiling.TILE_SHEETS``, by name, any case
+MAX_OVERLAP = 50.0  # mm (``core.tiling.MAX_OVERLAP_MM``)
 TURNS = (90, 180, 270)
 MAX_ANGLE = 45.0  # the straightening's most, either way (``core.framing.MAX_ANGLE``, not imported: it loads NumPy)
 PICTURES = (".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff", ".gif")  # what Open takes, by extension
@@ -100,6 +102,16 @@ def _positive(kind):
     return parse
 
 
+def _overlap(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a number") from None
+    if not 0 <= value <= MAX_OVERLAP:
+        raise argparse.ArgumentTypeError(f"{text}: 0 to {MAX_OVERLAP:g} mm")
+    return value
+
+
 def _add_settings_arguments(parser: argparse.ArgumentParser, levels: bool) -> None:
     group = parser.add_argument_group("settings (each over the one before)")
     group.add_argument("-s", "--settings", metavar="FILE", type=Path,
@@ -142,13 +154,19 @@ def parser() -> argparse.ArgumentParser:
                      help="a folder to write into (made if missing), or a file name when one file is written; by "
                           "default beside each input")
     out.add_argument("-f", "--format", metavar="LIST", type=_listed(FORMATS), default=["pdf"],
-                     help="pdf, png, palette, project, by commas (default: pdf)")
+                     help="pdf, png, svg, palette, project, by commas (default: pdf)")
     out.add_argument("--variant", metavar="LIST", type=_listed(VARIANTS), default=["page"],
-                     help="page, completed (painted in), tinted (the painting guide), by commas, for PDFs and PNGs "
-                          "(default: page)")
+                     help="page, completed (painted in), tinted (the painting guide), lines (without numbers), by "
+                          "commas, for PDFs, PNGs and SVGs (default: page)")
     size = out.add_mutually_exclusive_group()
     size.add_argument("--dpi", type=_positive(float), default=600.0, help="a PNG's resolution (default: 600)")
     size.add_argument("--pixels", metavar="N", type=_positive(int), help="instead: a PNG's long edge in pixels")
+    out.add_argument("--tile", metavar="SHEET", nargs="?", const="auto", type=str.lower,
+                     choices=(*TILE_SHEETS, "auto"),
+                     help="print a PDF's page over sheets of a4, letter, a3 or tabloid that overlap, to tape together, "
+                          "after a map of how they join; alone, letter for a paper sized in inches, else a4")
+    out.add_argument("--overlap", metavar="MM", type=_overlap, default=10.0,
+                     help="how much of the page neighboring tiled sheets both print, in mm (default: 10)")
     out.add_argument("--palette-format", choices=PALETTE_FORMATS, default="gpl",
                      help="gpl (GIMP, Krita, Inkscape), ase (Adobe), swatches (Procreate) (default: gpl)")
     out.add_argument("--overwrite", action="store_true", help="replace files that exist")

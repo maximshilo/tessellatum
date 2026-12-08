@@ -11,7 +11,8 @@ pytest.importorskip("PySide6")
 from PySide6.QtCore import QSettings, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from tessellatum.core import difficulty, settings  # noqa: E402
+from tessellatum.core import difficulty, settings, tiling  # noqa: E402
+from tessellatum.core.print_size import PAPERS, print_scale  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
 from tessellatum.core.pipeline import Handling  # noqa: E402
 from tessellatum.core.render import TONES, PageStyle  # noqa: E402
@@ -428,6 +429,35 @@ def test_the_png_s_resolution_is_asked_for_in_dpi_or_pixels_and_shown_as_both():
     panel.pdf_radio.setChecked(True)  # a PDF is vector art: no resolution of its own
     assert not panel.resolution_spin.isEnabled() and not panel.dpi_buttons[600].isEnabled()
     assert "vector" in panel.resolution_readout.text()
+    panel.svg_radio.setChecked(True)  # so is an SVG
+    assert not panel.resolution_spin.isEnabled() and "regions as shapes" in panel.resolution_readout.text()
+    assert panel.get_output_format() == "SVG" and panel.snapshot().export.format == "SVG"
+
+
+def test_a_pdf_prints_on_its_paper_or_over_sheets_of_a4_letter_a3_or_tabloid():
+    panel = ControlsPanel()
+    panel.set_picture_size((3000, 2000))
+    assert not panel.tile_combo.isEnabled()  # a PNG's
+    panel.pdf_radio.setChecked(True)
+    assert panel.tile_combo.isEnabled() and not panel.overlap_spin.isEnabled()  # on its paper: no overlap
+    assert panel.snapshot().export.tile is None and "vector art" in panel.resolution_readout.text()
+    panel.paper_combo.setCurrentText("A2")
+    panel.tile_combo.setCurrentIndex(panel.tile_combo.findData("A4"))
+    assert panel.overlap_spin.isEnabled() and panel.overlap_spin.value() == 10
+    printed = print_scale((3000, 2000), PAPERS["A2"]).printed_size_mm
+    grid = tiling.tile_grid(printed, tiling.A4)
+    assert panel.resolution_readout.text() == (
+        f"The PDF prints the page over {grid.count} sheets of A4, {grid.columns} × {grid.rows}, overlapping by 10 mm.")
+    panel.overlap_spin.setValue(20)
+    assert panel.snapshot().export.tile == "A4" and panel.snapshot().export.overlap_mm == 20
+    panel.paper_combo.setCurrentText("A4")
+    assert panel.resolution_readout.text() == "The page fits on one sheet of A4: it needs no tiling."
+    panel.svg_radio.setChecked(True)  # only a PDF is tiled
+    assert not panel.tile_combo.isEnabled() and not panel.overlap_spin.isEnabled()
+    # Shown again from a snapshot, and reset.
+    other = ControlsPanel()
+    other.show_settings(panel.snapshot())
+    assert other.snapshot().export == panel.snapshot().export
 
 
 def test_the_png_s_resolution_is_capped_at_what_a_png_takes_on_its_paper():

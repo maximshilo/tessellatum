@@ -71,7 +71,7 @@ back as the window widens. The layout is kept between runs; **View > Reset Layou
 
 ## The views
 
-Every preview is drawn in three versions, and the bar above it switches between them and the picture itself, keeping
+Every preview is drawn in four versions, and the bar above it switches between them and the picture itself, keeping
 the zoom and the scroll:
 
 - **Page**: the coloring page as it prints.
@@ -80,6 +80,9 @@ the zoom and the scroll:
   letters of a sign) shows on top, and paper the page leaves bare stays white.
 - **Tinted**: the page under a faint wash of its colors, each 40% of the way from white, with the lines, numbers and
   ink showing through as through a translucent paint: a guide to paint from.
+- **Lines**: the page without its numbers and their leaders: its lines and what it prints of the picture itself. To
+  trace onto a canvas, or to paint from the picture with the lines as a guide. Exported like the others, with its
+  legend.
 - **Original**: the picture itself, in the page's place, so a point of the page is the same point of the picture. It
   is shown, never exported.
 
@@ -303,7 +306,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |
-| View > Page, Completed, Tinted, Original | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4 |
+| View > Page, Completed, Tinted, Original, Lines | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4, Ctrl+5 |
 | View > Zoom In, Zoom Out | Ctrl+plus, Ctrl+minus |
 | View > Fit Page, 100% | Ctrl+0, Ctrl+Alt+0 |
 | View > Rulers, Grid | Ctrl+R, Ctrl+' |
@@ -757,7 +760,7 @@ Every export is the preview's page laid out once to print, at 300 dpi on its pap
 3,272 px depending on the picture's shape -- however many pixels the picture has: its regions are the preview's, its
 lines and ink redrawn there, its numbers placed there once, as small as **Smallest number** asks. The PDF and the PNG
 are both drawn from that layout, so they number the page the same way, each number at the same place on paper.
-**Version** picks which of the three versions to export, in either format; the legend comes with each.
+**Version** picks which of the four versions to export, in any format; the legend comes with each.
 
 - **PDF**: two sheets of vector art, of the page's paper. The page fills the printable area inside 10 mm margins, centered, on a
   landscape sheet when the picture is wider than tall. Its lines are paths of the width asked for and its numbers text,
@@ -767,8 +770,27 @@ are both drawn from that layout, so they number the page the same way, each numb
   sheet of its own (A4 for an A1 page; more than one where a long legend doesn't fit), its swatches 12 mm squares in
   their exact colors, their names and codes as text a PDF reader can
   search and copy.
+
+  **Print on** prints a page larger than your printer takes over sheets of **A4**, **Letter**, **A3** or
+  **Tabloid** instead (**Its paper**, the default, prints it on the paper it is made for). The page keeps its size:
+  an A2 page comes out as A4 sheets, the fewest, upright or turned, that overlap by **Overlap** (10 mm by default) to
+  be taped together. The export dialog says how many ("8 sheets of A4, 4 × 2"), and warns when the page fits on one.
+  The PDF starts with a map: the page drawn small, each sheet's window over it, named by column letter and row number
+  (B2). Each sheet then holds its window of the page, its name and place in the top margin, its neighbors' names by
+  the edges they share, short marks in the margins at both ends of each overlap, and a 50 mm bar (2 in on Letter and
+  Tabloid) to measure: print at 100% (**Actual size**), since a print dialog set to fit the page to the sheet shrinks
+  it. A number a sheet's edge cuts through prints whole on it, out into the margin, so no number is ever cut. Lay
+  each sheet over its neighbor so the page lines up across the overlap, between the marks, and tape it from the
+  back. The legend comes last, on the same paper.
 - **PNG**: the page above its legend in one image: the PDF's page drawn in pixels, at the **Resolution** asked
   for, which the file records, so it prints as large as the PDF's page.
+- **SVG**: the PDF's page and legend as one vector drawing, for Inkscape, a browser or a cutting machine's software:
+  the page at its printed size in millimeters, the legend under it. It is drawn from the PDF's own drawing, so it is
+  the same page. Its numbers and words are the font's outlines rather than text, so they look the same in every
+  program (some replace a font, and some refuse text). Under the page, hidden, each region is a closed shape, grouped
+  by color (`color-7` is the legend's color 7): show them in Inkscape to color the page in on a screen, a fill per
+  region, or to cut it. The tinted version's wash and the leaders' darkening are CSS blend modes, which browsers and
+  Inkscape draw.
 - **Palette**: the legend's colors as a palette file, for coloring the page in a painting app with exactly its
   colors; the Colors page and the export dialog suggest it when **Coloring on** is Screen. Each color is named by its number and its name on the
   legend ("7 dusty rose"), in the legend's order. **Palette** picks the format:

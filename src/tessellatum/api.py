@@ -38,7 +38,7 @@ from tessellatum.app.exporting import Warning as ExportWarning
 from tessellatum.app.presets import PresetStore
 from tessellatum.app.project import ProjectError
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, page_facts, pipeline, print_size, swatches
+from tessellatum.core import difficulty, export, page_facts, pipeline, print_size, swatches, tiling
 from tessellatum.core import settings as registry
 from tessellatum.core.framing import IDENTITY, Framing, exif_orientation, from_exif
 from tessellatum.core.painting import Version
@@ -48,14 +48,14 @@ __all__ = [
     "Cancelled", "ExportWarning", "Framing", "IDENTITY", "PAPERS", "PRESETS", "Page", "Picture", "PictureError",
     "ProjectError", "SettingInfo", "Settings", "SettingsError", "TessellatumError", "VARIANTS", "WriteError",
     "__version__", "framed", "make_page", "open_picture", "open_project", "read_settings", "save_palette", "save_pdf",
-    "save_png", "save_project", "setting_names", "settings", "settings_text",
+    "save_png", "save_project", "save_svg", "setting_names", "settings", "settings_text",
 ]
 
 Settings = DocumentSettings
 PRESETS: tuple[str, ...] = tuple(difficulty.PRESETS)  # the built-in difficulty presets, easiest first
 PAPERS: tuple[str, ...] = tuple(print_size.PAPERS)  # the papers by name (and a custom size, see ``settings``)
-VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED}
-FORMATS = {"pdf": "PDF", "png": "PNG", "palette": "Palette"}
+VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED, "lines": Version.LINES}
+FORMATS = {"pdf": "PDF", "png": "PNG", "svg": "SVG", "palette": "Palette"}
 SETTINGS_FORMAT = "tessellatum-settings"
 SETTINGS_VERSION = 1
 _MM = {"mm": 1.0, "cm": 10.0, "in": 25.4}
@@ -377,20 +377,32 @@ class Page:
 
     def image(self, variant: str = "page"):
         """The page drawn as a picture (a Pillow RGB image, the page's own pixels, without the legend): ``"page"``,
-        ``"completed"`` (painted in) or ``"tinted"``."""
+        ``"completed"`` (painted in), ``"tinted"`` or ``"lines"`` (without its numbers)."""
         return self._page.image(_version(variant))
 
     def warnings(self, format: str, dpi: float | None = None,  # noqa: A002 - the API's word
-                 palette_format: str = "gpl") -> tuple[ExportWarning, ...]:
-        """What writing the page as ``format`` ("pdf", "png", "palette") gets warned of (at ``dpi``, a PNG's; as
-        ``palette_format``, a palette's), as the Export dialog warns."""
+                 palette_format: str = "gpl", tile: str | bool | None = None) -> tuple[ExportWarning, ...]:
+        """What writing the page as ``format`` ("pdf", "png", "svg", "palette") gets warned of (at ``dpi``, a PNG's; as
+        ``palette_format``, a palette's; tiled onto ``tile``, a PDF's, as ``save_pdf`` takes it), as the Export dialog
+        warns."""
         fmt = FORMATS.get(format)
         if fmt is None:
             raise SettingsError(f"there is no format {format!r}: {', '.join(FORMATS)}")
+        sheet = _tile_sheet(self, tile)
+        drawing = self._page.drawing
+        tiled = None if sheet is None else (sheet, print_size.print_scale(drawing.size, drawing.style.paper_format).printed_size_mm)
         return exporting.export_warnings(
             fmt, dpi, "." + palette_format.lstrip("."), self.colors, self.settings.values["min_label_pt"],
-            self.settings.medium == difficulty.SCREEN_MEDIUM,
+            self.settings.medium == difficulty.SCREEN_MEDIUM, tiled,
         )
+
+    def sheets(self, tile: str | bool = True, overlap_mm: float = tiling.OVERLAP_MM) -> tuple[int, int]:
+        """How many sheets of ``tile`` (as ``save_pdf`` takes it) the page is printed over, overlapping by
+        ``overlap_mm``: (columns, rows)."""
+        sheet = _tile_sheet(self, tile)
+        _overlap(sheet, overlap_mm)
+        grid = exporting.tile_grid(self._page, sheet, overlap_mm)
+        return grid.columns, grid.rows
 
     def _recipes(self):
         """The legend's recipes, mixed once, if it prints them."""
@@ -462,12 +474,48 @@ def _writing(path: Path, write):
         raise WriteError(f"{path.name} can't be written ({exc.strerror or exc})") from exc
 
 
-def save_pdf(page: Page, path, *, variant: str = "page") -> Path:
-    """``page`` as a PDF at ``path``: the ``variant`` ("page", "completed" painted in, "tinted" painting guide) as
-    vector art on its paper, then its legend. Written whole or not at all. Raises ``WriteError``."""
+def save_pdf(page: Page, path, *, variant: str = "page", tile: str | bool | None = None,
+             overlap_mm: float = tiling.OVERLAP_MM) -> Path:
+    """``page`` as a PDF at ``path``: the ``variant`` ("page", "completed" painted in, "tinted" painting guide,
+    "lines" without its numbers) as vector art on its paper, then its legend. With ``tile`` ("A4", "Letter", "A3",
+    "Tabloid", or True: Letter for a paper sized in inches, else A4), the page is printed over sheets of it that overlap
+    by ``overlap_mm``, after a map of how they join, and the legend on that paper. Written whole or not at all. Raises
+    ``WriteError``, or ``SettingsError`` for a sheet or an overlap there isn't."""
+    version = _version(variant)
+    sheet = _tile_sheet(page, tile)
+    if sheet is not None:
+        _overlap(sheet, overlap_mm)
+    path = Path(path)
+    _writing(path, lambda p: exporting.write_pdf(page._page, p, version, page._recipes(), page._legend_facts(),
+                                                 tile=sheet, overlap_mm=overlap_mm))
+    return path
+
+
+def _tile_sheet(page: Page, tile: str | bool | None) -> str | None:
+    """The name of the sheet ``tile`` asks ``page`` to be tiled onto, or None."""
+    if tile is None or tile is False:
+        return None
+    if tile is True:
+        return tiling.default_sheet(page._page.drawing.style.paper_format).name
+    try:
+        return tiling.tile_sheet(tile).name
+    except ValueError as exc:
+        raise SettingsError(str(exc)) from None
+
+
+def _overlap(sheet: str, overlap_mm: float) -> None:
+    if not tiling.MIN_OVERLAP_MM <= overlap_mm <= tiling.MAX_OVERLAP_MM:
+        raise SettingsError(f"an overlap is {tiling.MIN_OVERLAP_MM:g} to {tiling.MAX_OVERLAP_MM:g} mm, not "
+                            f"{overlap_mm:g}")
+
+
+def save_svg(page: Page, path, *, variant: str = "page") -> Path:
+    """``page`` as an SVG at ``path``: the ``variant`` as vector art at its printed size, its legend under it, and its
+    regions as shapes, hidden, grouped by color (to color on a screen or to cut). Written whole or not at all. Raises
+    ``WriteError``."""
     version = _version(variant)
     path = Path(path)
-    _writing(path, lambda p: exporting.write_pdf(page._page, p, version, page._recipes(), page._legend_facts()))
+    _writing(path, lambda p: exporting.write_svg(page._page, p, version, page._recipes(), page._legend_facts()))
     return path
 
 

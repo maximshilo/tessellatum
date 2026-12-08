@@ -30,8 +30,8 @@ from tessellatum.cli import (
 from tessellatum.core import page_facts, swatches
 from tessellatum.core.framing import IDENTITY, Framing
 
-EXTENSIONS = {"pdf": ".pdf", "png": ".png", "project": PROJECT}
-VARIANT_FORMATS = ("pdf", "png")  # the formats a variant other than the page is written in
+EXTENSIONS = {"pdf": ".pdf", "png": ".png", "svg": ".svg", "project": PROJECT}
+VARIANT_FORMATS = ("pdf", "png", "svg")  # the formats a variant other than the page is written in
 _WILDCARDS = set("*?[")
 
 
@@ -113,7 +113,7 @@ def single_file(output: Path | None) -> bool:
     """Whether ``--output`` names a file rather than a folder: a file's extension, and no folder there."""
     if output is None or output.is_dir():
         return False
-    return output.suffix.lower() in (".pdf", ".png", PROJECT, *("." + f for f in PALETTE_FORMATS))
+    return output.suffix.lower() in (".pdf", ".png", ".svg", PROJECT, *("." + f for f in PALETTE_FORMATS))
 
 
 def plan(inputs: list[Input], args, levels: list[str | None]) -> None:
@@ -250,7 +250,14 @@ def _warnings(page: api.Page, output: Output, args):
     if output.format == "png":
         dpi = args.dpi if args.pixels is None else dpi_for_pixels(page._page, args.pixels)
         return page.warnings("png", dpi)
+    if output.format == "pdf":
+        return page.warnings("pdf", tile=_tile(args))
     return page.warnings(output.format, palette_format=args.palette_format)
+
+
+def _tile(args) -> str | bool | None:
+    """The sheet ``--tile`` asks for, as ``api.save_pdf`` takes it."""
+    return True if args.tile == "auto" else args.tile
 
 
 # -- The run ---------------------------------------------------------------------------------------------------------
@@ -263,7 +270,9 @@ def _exists(output: Output, colors: int | None) -> bool:
 def _write(output: Output, picture: api.Picture, settings, page: api.Page, args) -> list[Path]:
     output.path.parent.mkdir(parents=True, exist_ok=True)
     if output.format == "pdf":
-        return [api.save_pdf(page, output.path, variant=output.variant)]
+        return [api.save_pdf(page, output.path, variant=output.variant, tile=_tile(args), overlap_mm=args.overlap)]
+    if output.format == "svg":
+        return [api.save_svg(page, output.path, variant=output.variant)]
     if output.format == "png":
         return [api.save_png(page, output.path, dpi=args.dpi, pixels=args.pixels, variant=output.variant)]
     if output.format == "palette":

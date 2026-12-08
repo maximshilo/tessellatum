@@ -125,7 +125,7 @@ CHECKS = {
     "FP-60": lambda w: w.welcome is not None,
     "FP-61": lambda w: _in_menu(w, "show_original"),
     # 5. Export
-    "FP-70": lambda w: w.controls.version_combo.count() == 3,
+    "FP-70": lambda w: w.controls.version_combo.count() == len(Version),
     "FP-71": lambda w: all(r is not None for r in (w.controls.png_radio, w.controls.pdf_radio,
                                                    w.controls.palette_radio)),
     "FP-72": lambda w: w.controls.palette_combo.count() == 3 and callable(swatches.save_palette),

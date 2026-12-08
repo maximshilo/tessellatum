@@ -88,6 +88,20 @@ def test_a_folder_with_a_bad_file_writes_the_rest_and_exits_1(capsysbinary, tmp_
     assert (tmp_path / "out" / "deeper" / "c.pdf").exists()
 
 
+def test_tile_prints_a_pdf_over_sheets_as_the_api_does(capsysbinary, tmp_path):
+    picture = _picture(tmp_path / "cat.png")
+    code, records, _ = _convert(capsysbinary, picture, "--paper", "A2", "--tile", "letter", "--overlap", "15", "--json")
+    assert code == cli.EXIT_OK and records[0]["format"] == "pdf"
+    page = api.make_page(api.open_picture(picture), api.settings(paper="A2"))
+    expected = api.save_pdf(page, tmp_path / "api.pdf", tile="Letter", overlap_mm=15).read_bytes()
+    assert (tmp_path / "cat.pdf").read_bytes() == expected
+    code, _, _ = _convert(capsysbinary, picture, "--paper", "A2", "--overwrite", "--tile")  # alone: A4, for A2
+    assert code == cli.EXIT_OK
+    assert (tmp_path / "cat.pdf").read_bytes() == api.save_pdf(page, tmp_path / "a4.pdf", tile="A4").read_bytes()
+    code, _, err = _convert(capsysbinary, picture, "--overlap", "80")
+    assert code == cli.EXIT_USAGE and "0 to 50 mm" in err
+
+
 def test_levels_variants_and_formats_name_their_files(capsysbinary, tmp_path):
     picture = _picture(tmp_path / "cat.png")
     code, records, _ = _convert(capsysbinary, picture, "-p", "beginner,Easy", "-f", "pdf,png,project",
@@ -99,6 +113,10 @@ def test_levels_variants_and_formats_name_their_files(capsysbinary, tmp_path):
                      "cat-Easy.png", "cat-Easy.tessellatum"]
     assert {r["level"] for r in records} == {"Beginner", "Easy"}
     assert max(Image.open(tmp_path / "cat-Easy.png").size) >= 600
+    code, _, _ = _convert(capsysbinary, picture, "--variant", "lines")
+    assert code == cli.EXIT_OK and (tmp_path / "cat-lines.pdf").read_bytes().startswith(b"%PDF")
+    code, _, _ = _convert(capsysbinary, picture, "-f", "svg", "--variant", "lines")
+    assert code == cli.EXIT_OK and (tmp_path / "cat-lines.svg").read_bytes().startswith(b"<?xml")
     # The project opens with the level's settings.
     _, settings = api.open_project(tmp_path / "cat-Beginner.tessellatum")
     assert settings.preset == "Beginner"
@@ -159,7 +177,7 @@ def test_an_output_file_is_for_one_file_only(capsysbinary, tmp_path):
     (["--set", "num_colours=3"], "did you mean num_colors"),
     (["-p", "Expert"], "there is no preset"),
     (["-p", "Easy,easy"], "names a preset twice"),
-    (["-f", "pdf,tiff"], "give one or more of pdf, png, palette, project"),
+    (["-f", "pdf,tiff"], "give one or more of pdf, png, svg, palette, project"),
     (["--crop", "0.5,0,0.4,1"], "left before right"),
     (["--straighten", "60"], "from -45 to 45"),
     (["--turn", "45"], "invalid choice"),

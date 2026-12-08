@@ -19,6 +19,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QDoubleSpinBox,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -51,10 +52,11 @@ from tessellatum.app.snapshot import (  # noqa: F401 - the panel's names for the
     PICTURE_COLORS,
     PIXELS,
     PNG,
+    SVG,
     DocumentSettings,
     ExportOptions,
 )
-from tessellatum.core import difficulty, export, settings, swatches
+from tessellatum.core import difficulty, export, settings, swatches, tiling
 from tessellatum.core.framing import IDENTITY as NO_FRAMING
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.paints import distinct, paints_text, parse_paints
@@ -141,6 +143,12 @@ def advanced_subsection_key(category: str, section: str) -> str:
     ``ControlsPanel.sections`` names it: "Generation · Advanced · Edges"."""
     return f"{advanced_key(category)} · {section.replace(ADVANCED_PREFIX, '')}"
 
+SVG_TOOLTIP = QT_TRANSLATE_NOOP(
+    "controls_panel",
+    "The page as vector art for Inkscape, a browser or a cutting machine's software, at its printed size, its "
+    "legend under it. Its regions are in it as shapes, hidden, grouped by color: shown, they can be colored in on a "
+    "screen, or cut."
+)
 PALETTE_TOOLTIP = QT_TRANSLATE_NOOP(
     "controls_panel",
     "The legend's colors as a palette file, for coloring the page in a painting app with exactly its colors, each "
@@ -158,6 +166,18 @@ DPI_PRESETS = (150, 300, 600)
 # 7.2 s and draws it at 600 dpi in 3.1 s more, at 1.1 GB, within the 15 s and 2 GB a default may take (D-012).
 MIN_DPI = 72
 MIN_PIXELS = 500
+PRINT_ON_TOOLTIP = QT_TRANSLATE_NOOP(
+    "controls_panel",
+    "Its paper: the PDF prints the page on the paper it is made for. A4, Letter, A3 or Tabloid: a page larger than the "
+    "printer takes is printed over several sheets of it, at its own size, to tape together: each sheet named and its "
+    "neighbors named in its margins, a map of how they join first, and on each sheet a bar to check it printed at its "
+    "size. A number cut by a sheet's edge prints whole on both sheets."
+)
+OVERLAP_TOOLTIP = QT_TRANSLATE_NOOP(
+    "controls_panel",
+    "How much of the page two neighboring sheets both print: one sheet is laid over the other there, the page lined "
+    "up across it, between the marks in the margins. Printers leave a margin of their own; 10 mm leaves room."
+)
 RESOLUTION_TOOLTIP = QT_TRANSLATE_NOOP(
     "controls_panel",
     "How finely the PNG is drawn: in dots per inch on its paper, or in pixels along its long edge, the other worked "
@@ -185,6 +205,8 @@ _PALETTE_FORMAT_KEY = "export/palette"
 _UNIT_KEY = "export/unit"
 _DPI_KEY = "export/dpi"
 _PIXELS_KEY = "export/pixels"
+_TILE_KEY = "export/tile"
+_OVERLAP_KEY = "export/overlap"
 # The preset and the tone the fields are compared with while the difficulty or the tone is Custom: the last named.
 _PRESET_BASE_KEY = "settings/preset_base"
 _TONE_BASE_KEY = "settings/tone_base"
@@ -407,6 +429,8 @@ class ControlsPanel(QWidget):
                                                                   "preview can show each of them."))
         self.png_radio = QRadioButton(translate("controls_panel", "PNG (image)"))
         self.pdf_radio = QRadioButton(translate("controls_panel", "PDF"))
+        self.svg_radio = QRadioButton(translate("controls_panel", "SVG"))
+        self.svg_radio.setToolTip(translate("controls_panel", SVG_TOOLTIP))
         self.palette_radio = QRadioButton(translate("controls_panel", "Palette"))
         self.palette_radio.setToolTip(translate("controls_panel", PALETTE_TOOLTIP))
         self.png_radio.setChecked(True)
@@ -423,7 +447,31 @@ class ControlsPanel(QWidget):
         format_layout.setContentsMargins(0, 0, 0, 0)
         format_layout.addWidget(self.png_radio)
         format_layout.addWidget(self.pdf_radio)
+        format_layout.addWidget(self.svg_radio)
         format_layout.addWidget(self.palette_radio)
+        self.tile_combo = ChoiceCombo()
+        self.tile_combo.addItem(translate("controls_panel", "Its paper"), None)
+        for name in tiling.TILE_SHEETS:
+            self.tile_combo.addItem(name, name)
+        self.tile_combo.setToolTip(translate("controls_panel", PRINT_ON_TOOLTIP))
+        self.tile_combo.setAccessibleName(translate("controls_panel", "Print on"))
+        self.overlap_spin = QDoubleSpinBox()
+        self.overlap_spin.setRange(tiling.MIN_OVERLAP_MM, tiling.MAX_OVERLAP_MM)
+        self.overlap_spin.setDecimals(0)
+        self.overlap_spin.setSingleStep(1)
+        self.overlap_spin.setSuffix(translate("controls_panel", " mm"))
+        self.overlap_spin.setValue(tiling.OVERLAP_MM)
+        self.overlap_spin.setToolTip(translate("controls_panel", OVERLAP_TOOLTIP))
+        self.overlap_spin.setAccessibleName(translate("controls_panel", "Overlap"))
+        self.overlap_label = QLabel(translate("controls_panel", "Overlap"))
+        self.overlap_label.setToolTip(translate("controls_panel", OVERLAP_TOOLTIP))
+        self.overlap_label.setBuddy(self.overlap_spin)
+        tile_row = QWidget()
+        tile_layout = QHBoxLayout(tile_row)
+        tile_layout.setContentsMargins(0, 0, 0, 0)
+        tile_layout.addWidget(self.tile_combo, 1)
+        tile_layout.addWidget(self.overlap_label)
+        tile_layout.addWidget(self.overlap_spin)
         self._picture_size: tuple[int, int] | None = None
         self.resolution_spin = QSpinBox()
         self.resolution_spin.setGroupSeparatorShown(True)
@@ -463,6 +511,8 @@ class ControlsPanel(QWidget):
         export_form = QFormLayout()
         export_form.addRow(translate("controls_panel", "Version"), self.version_combo)
         export_form.addRow(translate("controls_panel", "Format"), format_row)
+        export_form.addRow(translate("controls_panel", "Print on"), tile_row)
+        export_form.labelForField(tile_row).setToolTip(translate("controls_panel", PRINT_ON_TOOLTIP))
         export_form.addRow(translate("controls_panel", "Palette"), self.palette_combo)
         export_form.labelForField(self.palette_combo).setToolTip(translate("controls_panel", PALETTE_TOOLTIP))
         export_form.addRow(self.screen_hint)
@@ -538,10 +588,12 @@ class ControlsPanel(QWidget):
         self.paints_button.clicked.connect(self.edit_paints)
         self.resolution_unit.currentIndexChanged.connect(lambda _index: self._on_unit_changed())
         self.resolution_spin.valueChanged.connect(lambda _value: self._on_resolution_edited())
-        for radio in (self.png_radio, self.pdf_radio, self.palette_radio):
+        for radio in (self.png_radio, self.pdf_radio, self.svg_radio, self.palette_radio):
             radio.toggled.connect(lambda checked: checked and self._on_format_changed())
         self.version_combo.currentIndexChanged.connect(lambda _index: self._save())
         self.palette_combo.currentIndexChanged.connect(lambda _index: self._save())
+        self.tile_combo.currentIndexChanged.connect(lambda _index: self._on_format_changed())
+        self.overlap_spin.valueChanged.connect(lambda _value: self._on_format_changed())
         for check in self._switches.values():
             check.toggled.connect(lambda _checked: self._on_switch_changed())
         self.background_combo.currentTextChanged.connect(lambda _name: self._save())
@@ -1082,6 +1134,8 @@ class ControlsPanel(QWidget):
             self.legend_combo.setCurrentText(DEFAULT_LEGEND_DETAIL)
             self.legend_facts_check.setChecked(False)
             self.palette_combo.setCurrentIndex(0)
+            self.tile_combo.setCurrentIndex(0)
+            self.overlap_spin.setValue(tiling.OVERLAP_MM)
             self.colors_from_combo.setCurrentText(PICTURE_COLORS)  # the paints listed are kept, for next time
             self.mix_check.setChecked(False)
             self._show_paints()
@@ -1122,6 +1176,8 @@ class ControlsPanel(QWidget):
         self._store.setValue(_LEGEND_KEY, self.legend_combo.currentText())
         self._store.setValue(_LEGEND_FACTS_KEY, self.legend_facts_check.isChecked())
         self._store.setValue(_PALETTE_FORMAT_KEY, self.palette_combo.currentData())
+        self._store.setValue(_TILE_KEY, self.tile_combo.currentData() or "")
+        self._store.setValue(_OVERLAP_KEY, self.overlap_spin.value())
         self._store.setValue(_COLORS_FROM_KEY, self.colors_from_combo.currentText())
         self._store.setValue(_PAINTS_KEY, paints_text(self._paints))
         self._store.setValue(_MIX_KEY, self.mix_check.isChecked())
@@ -1177,6 +1233,13 @@ class ControlsPanel(QWidget):
             palette_format = self._store.value(_PALETTE_FORMAT_KEY)
             if palette_format in swatches.FORMATS:
                 self.palette_combo.setCurrentIndex(self.palette_combo.findData(palette_format))
+            tile = self._store.value(_TILE_KEY)
+            if tile in tiling.TILE_SHEETS:
+                self.tile_combo.setCurrentIndex(self.tile_combo.findData(tile))
+            try:
+                self.overlap_spin.setValue(float(self._store.value(_OVERLAP_KEY)))
+            except (TypeError, ValueError):
+                pass
             for name, control in self.controls.items():
                 kept = self._store.value(control.setting.key)
                 try:
@@ -1242,11 +1305,13 @@ class ControlsPanel(QWidget):
             framing=self._framing,
             export=ExportOptions(
                 version=self.version_combo.currentData(),
-                format=PALETTE if self.palette_radio.isChecked() else PDF if self.pdf_radio.isChecked() else PNG,
+                format=self._format(),
                 palette_format=self.palette_combo.currentData(),
                 unit=self._unit(),
                 dpi=self._dpi,
                 pixels=self._pixels,
+                tile=self.tile_combo.currentData(),
+                overlap_mm=self.overlap_spin.value(),
             ),
         )
 
@@ -1288,9 +1353,12 @@ class ControlsPanel(QWidget):
             self._framing = snapshot.framing
             options = snapshot.export
             self.version_combo.setCurrentIndex(self.version_combo.findData(options.version))
-            radio = {PNG: self.png_radio, PDF: self.pdf_radio, PALETTE: self.palette_radio}[options.format]
+            radio = {PNG: self.png_radio, PDF: self.pdf_radio, SVG: self.svg_radio,
+                     PALETTE: self.palette_radio}[options.format]
             radio.setChecked(True)
             self.palette_combo.setCurrentIndex(self.palette_combo.findData(options.palette_format))
+            self.tile_combo.setCurrentIndex(0 if options.tile is None else self.tile_combo.findData(options.tile))
+            self.overlap_spin.setValue(options.overlap_mm)
             self._dpi, self._pixels = options.dpi, options.pixels
             self.resolution_unit.setCurrentIndex(self.resolution_unit.findData(options.unit))
             # A custom sheet's size can change with the paper staying Custom (an undo): what depends on it, shown again.
@@ -1473,8 +1541,30 @@ class ControlsPanel(QWidget):
             self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
 
     def get_output_format(self) -> str:
-        """"PNG", "PDF", or "Palette": the legend's colors as a palette file (see ``get_palette_format``)."""
+        """"PNG", "PDF", "SVG", or "Palette": the legend's colors as a palette file (see ``get_palette_format``)."""
         return self.snapshot().export.format
+
+    def _tiles_text(self) -> str:
+        """What a tiled PDF is printed on: how many sheets, if the picture is known."""
+        sheet = tiling.tile_sheet(self.tile_combo.currentData())
+        overlap = self.overlap_spin.value()
+        if self._picture_size is None:
+            return translate("controls_panel", "The PDF prints the page over sheets of {sheet}, overlapping by "
+                                               "{overlap:g} mm.").format(sheet=sheet.name, overlap=overlap)
+        printed = print_scale(self._picture_size, self._paper()).printed_size_mm
+        if tiling.fits_one_sheet(printed, sheet):
+            return translate("controls_panel", "The page fits on one sheet of {sheet}: it needs no tiling.").format(
+                sheet=sheet.name)
+        grid = tiling.tile_grid(printed, sheet, overlap)
+        return translate("controls_panel", "The PDF prints the page over {0} sheets of {sheet}, {columns} × {rows}, "
+                                           "overlapping by {overlap:g} mm.").format(
+            grid.count, sheet=sheet.name, columns=grid.columns, rows=grid.rows, overlap=overlap)
+
+    def _format(self) -> str:
+        for radio, fmt in ((self.palette_radio, PALETTE), (self.pdf_radio, PDF), (self.svg_radio, SVG)):
+            if radio.isChecked():
+                return fmt
+        return PNG
 
     def get_palette_format(self) -> str:
         """The palette file's suffix: one of ``swatches.FORMATS``."""
@@ -1656,9 +1746,21 @@ class ControlsPanel(QWidget):
             widget.setEnabled(png)
         self.palette_combo.setEnabled(palette)
         self.version_combo.setEnabled(not palette)
+        pdf = self.pdf_radio.isChecked()
+        self.tile_combo.setEnabled(pdf)
+        tiled = pdf and self.tile_combo.currentData() is not None
+        for widget in (self.overlap_spin, self.overlap_label):
+            widget.setEnabled(tiled)
         if palette:
             self.resolution_readout.setText(translate("controls_panel", "The palette holds the legend's colors, "
                                                                         "named as on the legend."))
+            return
+        if self.svg_radio.isChecked():
+            self.resolution_readout.setText(translate("controls_panel", "The SVG is vector art at the page's printed "
+                                                                        "size, its regions as shapes to color in."))
+            return
+        if tiled:
+            self.resolution_readout.setText(self._tiles_text())
             return
         if not png:
             self.resolution_readout.setText(translate("controls_panel", "The PDF is vector art: it prints sharp "

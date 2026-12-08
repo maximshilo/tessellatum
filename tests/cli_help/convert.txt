@@ -1,8 +1,9 @@
 usage: tessellatum-cli convert [-h] [-r] [-o PATH] [-f LIST] [--variant LIST]
-                               [--dpi DPI | --pixels N] [--palette-format {gpl,ase,swatches}]
-                               [--overwrite] [-n] [-s FILE] [-p NAME[,NAME...]] [--paper PAPER]
-                               [--set NAME=VALUE] [--mirror] [--turn DEGREES] [--straighten DEGREES]
-                               [--crop L,T,R,B] [--no-exif] [--json] [-q | -v]
+                               [--dpi DPI | --pixels N] [--tile [SHEET]] [--overlap MM]
+                               [--palette-format {gpl,ase,swatches}] [--overwrite] [-n] [-s FILE]
+                               [-p NAME[,NAME...]] [--paper PAPER] [--set NAME=VALUE] [--mirror]
+                               [--turn DEGREES] [--straighten DEGREES] [--crop L,T,R,B] [--no-exif]
+                               [--json] [-q | -v]
                                INPUT [INPUT ...]
 
 Make a paint-by-numbers page of each picture or project and write it as files, as the app's Export
@@ -21,11 +22,16 @@ options:
 output:
   -o PATH, --output PATH      a folder to write into (made if missing), or a file name when one file
                               is written; by default beside each input
-  -f LIST, --format LIST      pdf, png, palette, project, by commas (default: pdf)
-  --variant LIST              page, completed (painted in), tinted (the painting guide), by commas,
-                              for PDFs and PNGs (default: page)
+  -f LIST, --format LIST      pdf, png, svg, palette, project, by commas (default: pdf)
+  --variant LIST              page, completed (painted in), tinted (the painting guide), lines
+                              (without numbers), by commas, for PDFs, PNGs and SVGs (default: page)
   --dpi DPI                   a PNG's resolution (default: 600)
   --pixels N                  instead: a PNG's long edge in pixels
+  --tile [SHEET]              print a PDF's page over sheets of a4, letter, a3 or tabloid that
+                              overlap, to tape together, after a map of how they join; alone, letter
+                              for a paper sized in inches, else a4
+  --overlap MM                how much of the page neighboring tiled sheets both print, in mm
+                              (default: 10)
   --palette-format {gpl,ase,swatches}
                               gpl (GIMP, Krita, Inkscape), ase (Adobe), swatches (Procreate)
                               (default: gpl)

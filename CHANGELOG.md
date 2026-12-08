@@ -4,6 +4,48 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.57] - 2026-12-08
+
+### Added
+- **Print on**, in the export's options: a PDF of a page larger than your printer takes, printed over sheets of A4,
+  Letter, A3 or Tabloid at the page's own size, overlapping by **Overlap** (10 mm by default), to tape together. A map
+  of how they join comes first; each sheet is named (B2) with its neighbors, marked where it overlaps them, and
+  carries a 50 mm bar (2 in on Letter and Tabloid) to check it printed at its size; a number a sheet's edge cuts
+  prints whole on it. The export dialog says how many sheets, and warns when the page fits on one. Projects keep the
+  choice. `--tile [SHEET]` and `--overlap MM` on the command line; `save_pdf(tile=, overlap_mm=)` and `Page.sheets`
+  in the API.
+
+## [2.0.56] - 2026-12-08
+
+### Development
+- `core/tiling.py` prints a page larger than the printer's sheet as a PDF of A4, Letter, A3 or Tabloid sheets that
+  overlap (10 mm by default): the fewest sheets, upright or turned, centered on the page. Each sheet holds its window
+  of the page at the page's own size; a number a sheet's edge crosses prints whole on it, out into the margin. The
+  margins name the sheet ("B2: column B of 3, row 2 of 4") and its neighbors by the edges they share, mark where each
+  overlap starts and ends, and carry a 50 mm bar (2 in on Letter and Tabloid) to check the print's size. An assembly
+  map comes first and the legend last. The app, the command line and the API reach it in the next version.
+- `export._page_content` and `_number_ops` split out of the page's sheet, and `_Document.form`: PDFs are unchanged.
+
+## [2.0.55] - 2026-12-08
+
+### Added
+- **SVG** export, beside PNG, PDF and Palette: the PDF's page and legend as one vector drawing for Inkscape, a browser
+  or a cutting machine's software, at the page's printed size, the legend under it. It is translated from the PDF
+  writer's own drawing, so it is the same page; its numbers and words are the font's outlines, not text, so they look
+  the same in every program. Under the page, hidden, each region is a closed shape grouped by color, to color the
+  page in on a screen or to cut it. `-f svg` and `api.save_svg` write it too.
+
+### Development
+- `resvg_py` (pinned) renders the SVG in its tests, to compare it with the PDF's page.
+
+## [2.0.54] - 2026-12-08
+
+### Added
+- A fourth version of the page, **Lines**: the page without its numbers and their leaders, its lines and what it
+  prints of the picture itself, to trace onto a canvas or to paint from the picture. The bar over the canvas and
+  View > Lines (Ctrl+5) show it; it exports as a PDF or a PNG with its legend, and `--variant lines` and
+  `Page.image("lines")` give it.
+
 ## [2.0.53] - 2026-12-07
 
 ### Changed
