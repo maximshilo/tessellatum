@@ -63,7 +63,7 @@ binary from a terminal to see the error.
    pan by dragging. The inspector (right) lists the page's colors: pick one to see where it goes.
 4. Change a setting: the lines, numbers and tone redraw by themselves; anything else marks the preview **Out of date**
    until the next Generate Preview. Ctrl+Z undoes it, and a page made before comes back at once.
-5. **Export…** (Ctrl+E) opens the export dialog: PNG, PDF or a palette file, which version, at what resolution, with
+5. **Export…** (Ctrl+E) opens the export dialog: PNG, PDF, SVG or a palette file, which version, at what resolution, with
    what it will write said before it is written. **Save Project** (Ctrl+S) keeps the picture and its settings together.
 
 The [user guide](User-Guide) describes the workspace and every feature; the [settings reference](Settings-Reference)

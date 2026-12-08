@@ -101,6 +101,8 @@ def test_levels_variants_and_formats_name_their_files(capsysbinary, tmp_path):
     assert max(Image.open(tmp_path / "cat-Easy.png").size) >= 600
     code, _, _ = _convert(capsysbinary, picture, "--variant", "lines")
     assert code == cli.EXIT_OK and (tmp_path / "cat-lines.pdf").read_bytes().startswith(b"%PDF")
+    code, _, _ = _convert(capsysbinary, picture, "-f", "svg", "--variant", "lines")
+    assert code == cli.EXIT_OK and (tmp_path / "cat-lines.svg").read_bytes().startswith(b"<?xml")
     # The project opens with the level's settings.
     _, settings = api.open_project(tmp_path / "cat-Beginner.tessellatum")
     assert settings.preset == "Beginner"
@@ -161,7 +163,7 @@ def test_an_output_file_is_for_one_file_only(capsysbinary, tmp_path):
     (["--set", "num_colours=3"], "did you mean num_colors"),
     (["-p", "Expert"], "there is no preset"),
     (["-p", "Easy,easy"], "names a preset twice"),
-    (["-f", "pdf,tiff"], "give one or more of pdf, png, palette, project"),
+    (["-f", "pdf,tiff"], "give one or more of pdf, png, svg, palette, project"),
     (["--crop", "0.5,0,0.4,1"], "left before right"),
     (["--straighten", "60"], "from -45 to 45"),
     (["--turn", "45"], "invalid choice"),

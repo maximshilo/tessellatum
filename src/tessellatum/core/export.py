@@ -634,7 +634,7 @@ def _legend_sheet(
     recipes: Sequence[Sequence[str]] | None = None,
     mixes: Sequence[Sequence[str] | None] | None = None,
     facts: LegendFacts | None = None,
-) -> None:
+) -> list[float]:
     """The legend's portrait sheets of ``paper``, drawn in millimeters from the top-left margin, y down, with ``detail``
     beside each swatch, the colors called ``names``, mixed as ``recipes`` say; with ``mixes``, in two sections, as the
     page's legend (see ``legend.legend_sections``); with ``facts``, their paragraph at the top of the first sheet,
@@ -645,13 +645,14 @@ def _legend_sheet(
     its first row, a further sheet starting under a heading that says what it continues (see ``_continued``). On A4, 40
     colors numbered only take a quarter of the sheet and 64 with their details 243 mm of its 277 (with mixed colors, in
     two sections, at most 271), so they fit one sheet, placed as they always were; on Letter, 259 mm high, the longest
-    go on to a second."""
+    go on to a second. Returns how far down each sheet the legend reaches, in millimeters from its top margin."""
     area_w, area_h = paper.printable_mm()
     cell = SWATCH_MM + SWATCH_GAP_MM
     ml = facts.ml if facts is not None else None
     lines = facts_lines(facts.text, area_w - 2 * SWATCH_GAP_MM) if facts is not None and facts.text else []
     # Each sheet: each section's part on it, its heading's line, if it has one, then its rows.
     sheets: list[list[tuple]] = [[]]
+    heights: list[float] = []  # each full sheet's
     height = facts_height_mm(lines)
     for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes, ml):
         width = cell_mm(cell_detail, ml is not None)
@@ -664,6 +665,7 @@ def _legend_sheet(
             room = int((area_h - SWATCH_GAP_MM - top) // cell)  # rows that fit below it
             if room < 1 and sheets[-1]:
                 sheets.append([])
+                heights.append(height)
                 height = 0.0
                 continue
             taken = min(rows - row, max(1, room))
@@ -675,6 +677,7 @@ def _legend_sheet(
     for index, placed in enumerate(sheets):
         ops = _legend_ops(placed, palette_rgb, paper, lines if index == 0 else ())
         document.page(_sheet_size_mm(False, paper), ops, {"Font": {"F1": numbers}})
+    return heights + [height]
 
 
 def _continued(heading: str) -> str:
@@ -877,11 +880,22 @@ def _number_font() -> _TrueType:
 
 
 class _Document:
-    """A PDF being written: objects numbered from 1 in the order added, the catalog and page tree first."""
+    """A PDF being written: objects numbered from 1 in the order added, the catalog and page tree first.
 
-    def __init__(self) -> None:
+    With ``keep``, it also keeps each sheet's size, content and resources (``sheets``) and each stream's content
+    uncompressed (``streams``, by object number), for drawing the same again in another format (see ``svg``).
+    """
+
+    def __init__(self, keep: bool = False) -> None:
         self._objects: list[bytes] = [b"", b""]  # 1 is the catalog and 2 the page tree, filled in last
         self._pages: list[int] = []
+        self.keep = keep
+        self.sheets: list[tuple[tuple[float, float], str, dict[str, dict[str, int]]]] = []
+        self.streams: dict[int, tuple[str, bytes]] = {}
+
+    def body(self, number: int) -> bytes:
+        """Object ``number``'s body, as added."""
+        return self._objects[number - 1]
 
     def add(self, body: bytes) -> int:
         self._objects.append(body)
@@ -890,7 +904,10 @@ class _Document:
     def stream(self, entries: str, data: bytes) -> int:
         """A Flate-compressed stream; ``entries`` are its dictionary's own, each followed by a space."""
         packed = zlib.compress(data)
-        return self.add(f"<< {entries}/Filter /FlateDecode /Length {len(packed)} >>\nstream\n".encode() + packed + b"\nendstream")
+        number = self.add(f"<< {entries}/Filter /FlateDecode /Length {len(packed)} >>\nstream\n".encode() + packed + b"\nendstream")
+        if self.keep:
+            self.streams[number] = (entries, data)
+        return number
 
     def font(self, face: _TrueType) -> int:
         """``face`` embedded whole, as a simple font of printable ASCII: the numbers' digits and the legend's text."""
@@ -911,6 +928,8 @@ class _Document:
         )
 
     def page(self, sheet_mm: tuple[float, float], content: str, resources: dict[str, dict[str, int]]) -> None:
+        if self.keep:
+            self.sheets.append((sheet_mm, content, resources))
         contents = self.stream("", content.encode("latin-1"))
         listed = " ".join(f"/{kind} << {' '.join(f'/{name} {ref} 0 R' for name, ref in refs.items())} >>" for kind, refs in resources.items())
         width, height = (v * _PT_PER_MM for v in sheet_mm)

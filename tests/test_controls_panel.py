@@ -428,6 +428,9 @@ def test_the_png_s_resolution_is_asked_for_in_dpi_or_pixels_and_shown_as_both():
     panel.pdf_radio.setChecked(True)  # a PDF is vector art: no resolution of its own
     assert not panel.resolution_spin.isEnabled() and not panel.dpi_buttons[600].isEnabled()
     assert "vector" in panel.resolution_readout.text()
+    panel.svg_radio.setChecked(True)  # so is an SVG
+    assert not panel.resolution_spin.isEnabled() and "regions as shapes" in panel.resolution_readout.text()
+    assert panel.get_output_format() == "SVG" and panel.snapshot().export.format == "SVG"
 
 
 def test_the_png_s_resolution_is_capped_at_what_a_png_takes_on_its_paper():

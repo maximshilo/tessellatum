@@ -760,7 +760,7 @@ Every export is the preview's page laid out once to print, at 300 dpi on its pap
 3,272 px depending on the picture's shape -- however many pixels the picture has: its regions are the preview's, its
 lines and ink redrawn there, its numbers placed there once, as small as **Smallest number** asks. The PDF and the PNG
 are both drawn from that layout, so they number the page the same way, each number at the same place on paper.
-**Version** picks which of the three versions to export, in either format; the legend comes with each.
+**Version** picks which of the four versions to export, in any format; the legend comes with each.
 
 - **PDF**: two sheets of vector art, of the page's paper. The page fills the printable area inside 10 mm margins, centered, on a
   landscape sheet when the picture is wider than tall. Its lines are paths of the width asked for and its numbers text,
@@ -772,6 +772,13 @@ are both drawn from that layout, so they number the page the same way, each numb
   search and copy.
 - **PNG**: the page above its legend in one image: the PDF's page drawn in pixels, at the **Resolution** asked
   for, which the file records, so it prints as large as the PDF's page.
+- **SVG**: the PDF's page and legend as one vector drawing, for Inkscape, a browser or a cutting machine's software:
+  the page at its printed size in millimeters, the legend under it. It is drawn from the PDF's own drawing, so it is
+  the same page. Its numbers and words are the font's outlines rather than text, so they look the same in every
+  program (some replace a font, and some refuse text). Under the page, hidden, each region is a closed shape, grouped
+  by color (`color-7` is the legend's color 7): show them in Inkscape to color the page in on a screen, a fill per
+  region, or to cut it. The tinted version's wash and the leaders' darkening are CSS blend modes, which browsers and
+  Inkscape draw.
 - **Palette**: the legend's colors as a palette file, for coloring the page in a painting app with exactly its
   colors; the Colors page and the export dialog suggest it when **Coloring on** is Screen. Each color is named by its number and its name on the
   legend ("7 dusty rose"), in the legend's order. **Palette** picks the format:

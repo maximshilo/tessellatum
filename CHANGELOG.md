@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.55] - 2026-12-08
+
+### Added
+- **SVG** export, beside PNG, PDF and Palette: the PDF's page and legend as one vector drawing for Inkscape, a browser
+  or a cutting machine's software, at the page's printed size, the legend under it. It is translated from the PDF
+  writer's own drawing, so it is the same page; its numbers and words are the font's outlines, not text, so they look
+  the same in every program. Under the page, hidden, each region is a closed shape grouped by color, to color the
+  page in on a screen or to cut it. `-f svg` and `api.save_svg` write it too.
+
+### Development
+- `resvg_py` (pinned) renders the SVG in its tests, to compare it with the PDF's page.
+
 ## [2.0.54] - 2026-12-08
 
 ### Added

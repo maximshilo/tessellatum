@@ -51,6 +51,7 @@ from tessellatum.app.snapshot import (  # noqa: F401 - the panel's names for the
     PICTURE_COLORS,
     PIXELS,
     PNG,
+    SVG,
     DocumentSettings,
     ExportOptions,
 )
@@ -141,6 +142,12 @@ def advanced_subsection_key(category: str, section: str) -> str:
     ``ControlsPanel.sections`` names it: "Generation · Advanced · Edges"."""
     return f"{advanced_key(category)} · {section.replace(ADVANCED_PREFIX, '')}"
 
+SVG_TOOLTIP = QT_TRANSLATE_NOOP(
+    "controls_panel",
+    "The page as vector art for Inkscape, a browser or a cutting machine's software, at its printed size, its "
+    "legend under it. Its regions are in it as shapes, hidden, grouped by color: shown, they can be colored in on a "
+    "screen, or cut."
+)
 PALETTE_TOOLTIP = QT_TRANSLATE_NOOP(
     "controls_panel",
     "The legend's colors as a palette file, for coloring the page in a painting app with exactly its colors, each "
@@ -407,6 +414,8 @@ class ControlsPanel(QWidget):
                                                                   "preview can show each of them."))
         self.png_radio = QRadioButton(translate("controls_panel", "PNG (image)"))
         self.pdf_radio = QRadioButton(translate("controls_panel", "PDF"))
+        self.svg_radio = QRadioButton(translate("controls_panel", "SVG"))
+        self.svg_radio.setToolTip(translate("controls_panel", SVG_TOOLTIP))
         self.palette_radio = QRadioButton(translate("controls_panel", "Palette"))
         self.palette_radio.setToolTip(translate("controls_panel", PALETTE_TOOLTIP))
         self.png_radio.setChecked(True)
@@ -423,6 +432,7 @@ class ControlsPanel(QWidget):
         format_layout.setContentsMargins(0, 0, 0, 0)
         format_layout.addWidget(self.png_radio)
         format_layout.addWidget(self.pdf_radio)
+        format_layout.addWidget(self.svg_radio)
         format_layout.addWidget(self.palette_radio)
         self._picture_size: tuple[int, int] | None = None
         self.resolution_spin = QSpinBox()
@@ -538,7 +548,7 @@ class ControlsPanel(QWidget):
         self.paints_button.clicked.connect(self.edit_paints)
         self.resolution_unit.currentIndexChanged.connect(lambda _index: self._on_unit_changed())
         self.resolution_spin.valueChanged.connect(lambda _value: self._on_resolution_edited())
-        for radio in (self.png_radio, self.pdf_radio, self.palette_radio):
+        for radio in (self.png_radio, self.pdf_radio, self.svg_radio, self.palette_radio):
             radio.toggled.connect(lambda checked: checked and self._on_format_changed())
         self.version_combo.currentIndexChanged.connect(lambda _index: self._save())
         self.palette_combo.currentIndexChanged.connect(lambda _index: self._save())
@@ -1242,7 +1252,7 @@ class ControlsPanel(QWidget):
             framing=self._framing,
             export=ExportOptions(
                 version=self.version_combo.currentData(),
-                format=PALETTE if self.palette_radio.isChecked() else PDF if self.pdf_radio.isChecked() else PNG,
+                format=self._format(),
                 palette_format=self.palette_combo.currentData(),
                 unit=self._unit(),
                 dpi=self._dpi,
@@ -1288,7 +1298,8 @@ class ControlsPanel(QWidget):
             self._framing = snapshot.framing
             options = snapshot.export
             self.version_combo.setCurrentIndex(self.version_combo.findData(options.version))
-            radio = {PNG: self.png_radio, PDF: self.pdf_radio, PALETTE: self.palette_radio}[options.format]
+            radio = {PNG: self.png_radio, PDF: self.pdf_radio, SVG: self.svg_radio,
+                     PALETTE: self.palette_radio}[options.format]
             radio.setChecked(True)
             self.palette_combo.setCurrentIndex(self.palette_combo.findData(options.palette_format))
             self._dpi, self._pixels = options.dpi, options.pixels
@@ -1473,8 +1484,14 @@ class ControlsPanel(QWidget):
             self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
 
     def get_output_format(self) -> str:
-        """"PNG", "PDF", or "Palette": the legend's colors as a palette file (see ``get_palette_format``)."""
+        """"PNG", "PDF", "SVG", or "Palette": the legend's colors as a palette file (see ``get_palette_format``)."""
         return self.snapshot().export.format
+
+    def _format(self) -> str:
+        for radio, fmt in ((self.palette_radio, PALETTE), (self.pdf_radio, PDF), (self.svg_radio, SVG)):
+            if radio.isChecked():
+                return fmt
+        return PNG
 
     def get_palette_format(self) -> str:
         """The palette file's suffix: one of ``swatches.FORMATS``."""
@@ -1659,6 +1676,10 @@ class ControlsPanel(QWidget):
         if palette:
             self.resolution_readout.setText(translate("controls_panel", "The palette holds the legend's colors, "
                                                                         "named as on the legend."))
+            return
+        if self.svg_radio.isChecked():
+            self.resolution_readout.setText(translate("controls_panel", "The SVG is vector art at the page's printed "
+                                                                        "size, its regions as shapes to color in."))
             return
         if not png:
             self.resolution_readout.setText(translate("controls_panel", "The PDF is vector art: it prints sharp "
