@@ -54,7 +54,7 @@ from tessellatum.app.snapshot import (
     ExportOptions,
     default_values,
 )
-from tessellatum.core import settings, swatches
+from tessellatum.core import settings, swatches, tiling
 from tessellatum.core.painting import Version
 from tessellatum.core.edits import KINDS as EDIT_KINDS
 from tessellatum.core.edits import RECOLOR, RegionEdit
@@ -172,6 +172,7 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
         "export": {
             "version": options.version.value, "format": options.format, "palette_format": options.palette_format,
             "unit": options.unit, "dpi": options.dpi, "pixels": options.pixels,
+            **({} if options.tile is None else {"tile": options.tile}), "overlap_mm": options.overlap_mm,
         },
     }
 
@@ -263,16 +264,21 @@ def settings_from_json(data) -> DocumentSettings:
     unit = export.get("unit", base.unit)
     dpi = export.get("dpi", base.dpi)
     pixels = export.get("pixels", base.pixels)
+    tile = export.get("tile", base.tile)
+    overlap_mm = export.get("overlap_mm", base.overlap_mm)
     _expect(fmt in FORMATS, "its export's format isn't one there is")
     _expect(palette_format in swatches.FORMATS, "its palette format isn't one there is")
     _expect(unit in (DPI, PIXELS), "its export's unit isn't one there is")
     _expect(isinstance(dpi, int) and not isinstance(dpi, bool) and 1 <= dpi <= 10_000, "its export's dpi is wrong")
     _expect(pixels is None or (isinstance(pixels, int) and not isinstance(pixels, bool) and 1 <= pixels <= 1_000_000),
             "its export's size is wrong")
+    _expect(tile is None or tile in tiling.TILE_SHEETS, "its export's sheet to tile onto isn't one there is")
+    _expect(isinstance(overlap_mm, (int, float)) and not isinstance(overlap_mm, bool)
+            and tiling.MIN_OVERLAP_MM <= overlap_mm <= tiling.MAX_OVERLAP_MM, "its export's overlap is wrong")
     try:
         return DocumentSettings(
             **fields, values=values, paints=tuple(listed), strokes=strokes, edits=edits, framing=framing,
-            export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels),
+            export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels, tile, float(overlap_mm)),
         )
     except ValueError as exc:
         raise ProjectError(f"its settings are wrong: {exc}") from exc

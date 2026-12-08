@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.57] - 2026-12-08
+
+### Added
+- **Print on**, in the export's options: a PDF of a page larger than your printer takes, printed over sheets of A4,
+  Letter, A3 or Tabloid at the page's own size, overlapping by **Overlap** (10 mm by default), to tape together. A map
+  of how they join comes first; each sheet is named (B2) with its neighbors, marked where it overlaps them, and
+  carries a 50 mm bar (2 in on Letter and Tabloid) to check it printed at its size; a number a sheet's edge cuts
+  prints whole on it. The export dialog says how many sheets, and warns when the page fits on one. Projects keep the
+  choice. `--tile [SHEET]` and `--overlap MM` on the command line; `save_pdf(tile=, overlap_mm=)` and `Page.sheets`
+  in the API.
+
 ## [2.0.56] - 2026-12-08
 
 ### Development

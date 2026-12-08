@@ -24,6 +24,8 @@ from tessellatum.core.painting import Version
 from tessellatum.core.render import TONE_FIELDS, TONES
 from tessellatum.core.strokes import MORE, DetailStroke
 
+import pdf_reading
+
 try:  # the window's test needs a QApplication, made before any test can make a bare QGuiApplication (a PNG does)
     from PySide6.QtWidgets import QApplication
 
@@ -271,6 +273,25 @@ def test_files_are_written_whole_and_warned_of(tmp_path, picture_path):
     assert raised.value.code == "cannot-write"
 
 
+def test_a_pdf_is_tiled_over_sheets_of_a4_letter_a3_or_tabloid(tmp_path, picture_path):
+    picture = api.open_picture(picture_path)
+    page = api.make_page(picture, api.settings(paper="A2"), preview=True)
+    pdf = api.save_pdf(page, tmp_path / "tiled.pdf", tile=True)  # A2 is sized in mm: A4
+    columns, rows = page.sheets()
+    assert columns * rows > 1 and page.sheets("A4") == (columns, rows)
+    assert len(pdf_reading.sheets(pdf.read_bytes())) >= 1 + columns * rows + 1  # the map, the sheets, the legend
+    assert api.save_pdf(page, tmp_path / "a4.pdf", tile="A4").read_bytes() == pdf.read_bytes()
+    letter = api.make_page(picture, api.settings(paper="Letter"), preview=True)
+    assert [w.code for w in letter.warnings("pdf", tile=True)] == ["one-sheet"]  # Letter on Letter: one sheet
+    assert letter.warnings("pdf") == letter.warnings("pdf", tile=None) and "one-sheet" not in [
+        w.code for w in letter.warnings("pdf")]
+    with pytest.raises(api.SettingsError, match="no sheet 'B5'"):
+        api.save_pdf(page, tmp_path / "x.pdf", tile="B5")
+    with pytest.raises(api.SettingsError, match="overlap"):
+        api.save_pdf(page, tmp_path / "x.pdf", tile="A4", overlap_mm=60)
+    assert not (tmp_path / "x.pdf").exists()
+
+
 def test_a_failed_write_leaves_no_file(tmp_path, picture_path, monkeypatch):
     page = api.make_page(api.open_picture(picture_path), api.settings("Beginner"))
 
@@ -333,6 +354,14 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
             window.export_page()
             settle()
             exports[name] = (tmp_path / name).read_bytes()
+        # Tiled: the page over sheets of A3, overlapping by 12 mm.
+        controls.pdf_radio.setChecked(True)
+        controls.tile_combo.setCurrentIndex(controls.tile_combo.findData("A3"))
+        controls.overlap_spin.setValue(12)
+        asked["path"] = str(tmp_path / "window-tiled.pdf")
+        window.export_page()
+        settle()
+        exports["window-tiled.pdf"] = (tmp_path / "window-tiled.pdf").read_bytes()
         settings = controls.snapshot()
     finally:
         window._ask_unsaved = lambda _name: main_window.DISCARD_CHANGES  # the framing set here: not kept
@@ -342,6 +371,8 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
 
     page = api.make_page(api.open_picture(picture_path), settings)
     assert api.save_pdf(page, tmp_path / "api.pdf").read_bytes() == exports["window.pdf"]
+    tiled = api.save_pdf(page, tmp_path / "api-tiled.pdf", tile="a3", overlap_mm=12)
+    assert tiled.read_bytes() == exports["window-tiled.pdf"]
     assert api.save_png(page, tmp_path / "api.png", dpi=150).read_bytes() == exports["window.png"]
     # A palette's title is its file's name: the same name, in another folder.
     (tmp_path / "api").mkdir()

@@ -228,6 +228,27 @@ def test_an_svg_export_is_the_page_as_vector_art_with_its_legend_and_regions(dri
     assert drive.exported()
 
 
+def test_a_tiled_pdf_export_says_how_many_sheets_and_warns_when_one_would_do(drive, tmp_path):
+    drive.window.current_image_bgr = _blocks((1600, 1000))
+    controls = drive.window.controls
+    controls.pdf_radio.setChecked(True)
+    controls.paper_combo.setCurrentText("A2")
+    controls.tile_combo.setCurrentIndex(controls.tile_combo.findData("A4"))
+    drive.window.generate_preview()
+    drive.wait()
+    state = drive.window.export_state()
+    assert re.match(r"A PDF of the page over \d+ sheets of A4, \d+ × \d+, joined into vector art ", state.summary)
+    assert not any("one sheet" in w for w in state.warnings)
+    drive.save_path = str(tmp_path / "tiled.pdf")
+    drive.window.export_page()
+    drive.wait()
+    sheets = pdf_reading.sheets((tmp_path / "tiled.pdf").read_bytes())
+    assert "sheets of A4" in sheets[0]["content"] and len(sheets) > 3
+    controls.paper_combo.setCurrentText("A4")
+    assert "The page fits on one sheet of A4: it needs no tiling (Print on: Its paper)." in (
+        drive.window.export_state().warnings)
+
+
 def test_an_export_s_legend_prints_the_page_facts_once_asked(drive, tmp_path):
     drive.window.current_image_bgr = _blocks((1600, 1000))
     controls = drive.window.controls

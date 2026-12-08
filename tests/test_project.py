@@ -51,7 +51,7 @@ def _settings() -> DocumentSettings:
     paints = (("Cadmium red", (200, 30, 30)), ("Ultramarine", (30, 40, 180)), ("Titanium white", (250, 250, 248)))
     return DocumentSettings(preset="Hard", tone="Dark", paper="A3", legend="Name, hex and RGB",
                             colors_from=MY_PAINTS, paints=paints, mix=True, detail=False,
-                            export=ExportOptions(Version.COMPLETED, "PDF", ".gpl", "px", 300, 4000)
+                            export=ExportOptions(Version.COMPLETED, "PDF", ".gpl", "px", 300, 4000, "Letter", 15.0)
                             ).with_values(line_width_mm=0.5, min_label_pt=5.0)
 
 
@@ -119,6 +119,19 @@ def test_the_manifest_names_every_setting_by_its_registry_name(tmp_path):
     assert set(info["settings"]["values"]) == {s.name for s in settings.SETTINGS}
     assert info["source"]["member"] == "source.png" and names == {"manifest.json", "source.png", "thumbnail.png"}
     assert Image.open(io.BytesIO(projects.read_thumbnail(path))).size[0] <= projects.THUMBNAIL_EDGE
+
+
+def test_a_project_saved_before_tiling_opens_printing_on_its_paper(tmp_path):
+    path = tmp_path / "older.tessellatum"
+    _save(path)
+    assert projects.read_project(path).settings.export.tile == "Letter"
+
+    def older(info):
+        del info["settings"]["export"]["tile"], info["settings"]["export"]["overlap_mm"]
+
+    _manifest_change(path, older)
+    export = projects.read_project(path).settings.export
+    assert (export.tile, export.overlap_mm) == (None, 10.0)
 
 
 def test_the_background_is_kept_and_a_version_2_project_opens_as_it_is(tmp_path):
@@ -273,6 +286,9 @@ def test_a_truncated_project_is_refused(tmp_path):
      "is wrong"),
     (lambda i: i["settings"].update(paints=[{"name": "Red", "rgb": [300, 0, 0]}]), "has no color"),
     (lambda i: i["settings"]["export"].update(format="TIFF"), "export's format"),
+    (lambda i: i["settings"]["export"].update(tile="B5"), "sheet to tile onto"),
+    (lambda i: i["settings"]["export"].update(overlap_mm=80), "export's overlap"),
+    (lambda i: i["settings"]["export"].update(overlap_mm="10"), "export's overlap"),
     (lambda i: i["source"].update(sha256="0" * 64), "doesn't match its checksum"),
     (lambda i: i["source"].update(member="elsewhere.png"), "picture is missing"),
     (lambda i: i["source"].update(member="../source.png"), "picture is missing"),

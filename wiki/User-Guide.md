@@ -770,6 +770,18 @@ are both drawn from that layout, so they number the page the same way, each numb
   sheet of its own (A4 for an A1 page; more than one where a long legend doesn't fit), its swatches 12 mm squares in
   their exact colors, their names and codes as text a PDF reader can
   search and copy.
+
+  **Print on** prints a page larger than your printer takes over sheets of **A4**, **Letter**, **A3** or
+  **Tabloid** instead (**Its paper**, the default, prints it on the paper it is made for). The page keeps its size:
+  an A2 page comes out as A4 sheets, the fewest, upright or turned, that overlap by **Overlap** (10 mm by default) to
+  be taped together. The export dialog says how many ("8 sheets of A4, 4 × 2"), and warns when the page fits on one.
+  The PDF starts with a map: the page drawn small, each sheet's window over it, named by column letter and row number
+  (B2). Each sheet then holds its window of the page, its name and place in the top margin, its neighbors' names by
+  the edges they share, short marks in the margins at both ends of each overlap, and a 50 mm bar (2 in on Letter and
+  Tabloid) to measure: print at 100% (**Actual size**), since a print dialog set to fit the page to the sheet shrinks
+  it. A number a sheet's edge cuts through prints whole on it, out into the margin, so no number is ever cut. Lay
+  each sheet over its neighbor so the page lines up across the overlap, between the marks, and tape it from the
+  back. The legend comes last, on the same paper.
 - **PNG**: the page above its legend in one image: the PDF's page drawn in pixels, at the **Resolution** asked
   for, which the file records, so it prints as large as the PDF's page.
 - **SVG**: the PDF's page and legend as one vector drawing, for Inkscape, a browser or a cutting machine's software:

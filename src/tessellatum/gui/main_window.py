@@ -55,7 +55,7 @@ from tessellatum.app.jobs import (
 from tessellatum.app.recovery import RecoveryStore, Snapshot
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, measures, mixing, page_facts, pipeline, swatches
+from tessellatum.core import difficulty, export, measures, mixing, page_facts, pipeline, swatches, tiling
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
 from tessellatum.core.painting import Version
@@ -3921,6 +3921,15 @@ class MainWindow(QMainWindow):
                     "An SVG of the {what}: vector art {on_paper}, with its legend under it and its regions as shapes "
                     "to color in.",
                 ).format(what=what, on_paper=on_paper)
+            elif now.export.tile is not None:
+                grid = tiling.tile_grid((width_mm, height_mm), tiling.tile_sheet(now.export.tile),
+                                        now.export.overlap_mm)
+                summary = translate(
+                    "main_window",
+                    "A PDF of the {what} over {0} sheets of {sheet}, {columns} × {rows}, joined into vector art "
+                    "{on_paper}; with a map to join them, and its legend on {sheet} paper.",
+                ).format(grid.count, what=what, sheet=grid.sheet.name, columns=grid.columns, rows=grid.rows,
+                         on_paper=on_paper)
             elif legend_paper(paper) == paper:
                 summary = translate(
                     "main_window",
@@ -3937,6 +3946,7 @@ class MainWindow(QMainWindow):
         warnings = warnings_for(
             fmt, dpi, now.export.palette_format, len(page.palette_rgb), now.values["min_label_pt"],
             now.medium == SCREEN_MEDIUM,
+            tiled=None if now.export.tile is None else (now.export.tile, (width_mm, height_mm)),
         )
         return ExportState(summary, warnings, changed, thumbnail)
 
@@ -4093,8 +4103,11 @@ class MainWindow(QMainWindow):
             self._say(translate("main_window", "Writing the {0}…").format(fmt), BUSY)
             write = exporting.write_pdf if fmt == "PDF" else exporting.write_svg
 
+            options = self.controls.snapshot().export
+            tiled = {"tile": options.tile, "overlap_mm": options.overlap_mm} if fmt == "PDF" and options.tile else {}
+
             def save_vector(_progress, _should_cancel):
-                return write(page, path, version, recipes=legend_recipes(), facts=legend_page_facts())
+                return write(page, path, version, recipes=legend_recipes(), facts=legend_page_facts(), **tiled)
 
             self.jobs.start(
                 SAVE, save_vector, cancellable=False, label=f"{fmt} {path.name}",
