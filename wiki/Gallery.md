@@ -21,6 +21,10 @@ domain ([sources](https://github.com/maximshilo/tessellatum/blob/main/tests/samp
 **A sunset.** A smooth gradient becomes a few broad bands rather than thin slivers.
 ![Sunset](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/photo-sunset.jpg)
 
+**The background left blank.** Background: Leave blank cuts the building out to its edge and paints it alone, with
+all the colors; the sky and the street are paper, sketched in light lines with no numbers.
+![Palermo castle, its background left blank](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/photo-background-blank.jpg)
+
 ## Paintings
 
 **A portrait.** Face detection keeps the eyes, nose and mouth, and the skin settles into a few large tones.

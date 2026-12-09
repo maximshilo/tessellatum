@@ -25,6 +25,12 @@ Qt's offscreen platform) and the benchmark harness itself. The region and render
 pixel-identical output against the original implementations kept in `tests/reference_impl.py` and
 `tests/reference_line_art.py`; a change meant to alter their output updates the reference deliberately.
 
+**The subject model.** Leave blank's cut-out (91 MB) isn't in the repository: fetch it once into the checkout with
+`.venv\Scripts\python -m tessellatum.cli models download --to src\tessellatum\resources` (git ignores it there), or
+into the app's data folder with no `--to`. The tests that need it skip without it, saying why; CI downloads it into a
+cache keyed on `resources/models.json`. A new model, or a new version of one, is a new file in a `models-N` release
+(a pre-release, so the app's own releases and their notes ignore it) and its line in `models.json`.
+
 **Interface tests.** They build the real window on Qt's offscreen platform and drive it as a user would: clicks, keys,
 menu commands, jobs run to the end or held mid-way by a fake pipeline, file dialogs answered by the test. A window
 gets no settings store (`MainWindow()` keeps nothing), so a test never reads or writes the user's settings; one that

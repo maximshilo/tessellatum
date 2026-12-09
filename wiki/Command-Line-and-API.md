@@ -98,7 +98,7 @@ console's code page.
 | `format`, `variant`, `level` | as asked; `level` is the preset named with `-p`, or null |
 | `preset`, `paper`, `size_mm` | the page's difficulty (Custom when changed), its paper, its printed size |
 | `regions`, `colors`, `difficulty`, `hours` | the page's facts, as the Analysis page tells them: the score 1 to 10 and what makes it so; the painting time, quick to slow |
-| `warnings` | each `code` (`low-dpi`, `small-numbers`, `procreate-split`, `one-sheet`), `message` and `values` |
+| `warnings` | each `code` (`low-dpi`, `small-numbers`, `procreate-split`, `one-sheet`), `message` and `values`; first, on a page asked to leave its background blank but made as is, why: `subject-model-missing`, `subject-runtime-old`, `line-art`, `no-subject`, `subject-fills-frame` |
 | `error` | null, or `code` and `message`: `not-found`, `unreadable`, `too-large`, `bad-project`, `bad-settings`, `bad-resolution`, `exists`, `same-output`, `cannot-write`, `no-qt`, `internal` (a bug: please report it) |
 
 ## Exit codes
@@ -121,6 +121,18 @@ tessellatum-cli settings --list --json
 
 `settings` layers its arguments as `convert` does and prints the result as a settings file: every setting by name, the
 paints included; never a framing, detail strokes or region edits, which belong to one picture.
+
+## Downloaded models: `models`
+
+```
+tessellatum-cli models                     # each model, and whether it is here
+tessellatum-cli models download            # once, into the app's data folder (or --to FOLDER)
+```
+
+The app's own downloads include every model. A copy run from the source lacks the one too large for it, Background:
+Leave blank's subject model; `models download` fetches it from the project's `models-1` release, checked against its
+SHA-256, into the folder the app and the API look in. Without it, `--set background="Leave blank"` makes the page as
+is and warns `subject-model-missing`.
 
 ## Python API
 
@@ -149,6 +161,7 @@ for warning in page.warnings("png", dpi=100):
 | `save_pdf`, `save_png`, `save_svg`, `save_palette`, `save_project` | files, written whole or not at all; `save_pdf(page, path, tile="A4", overlap_mm=10)` prints the page over sheets (`tile=True`: Letter for a paper sized in inches, else A4) |
 | `Page.sheets(tile, overlap_mm)`, `Page.warnings(format, dpi=, palette_format=, tile=)` | how many sheets a tiled PDF takes, (columns, rows); what an export is warned of |
 | `setting_names()`, `PRESETS`, `PAPERS`, `VARIANTS` | what can be set |
+| `download_models(progress=, cancel=)` | the models the source doesn't hold, downloaded into the app's data folder (see `models` above); their files. `progress(key, done, total)`; a failure raises `WriteError` (`download-failed`), a cancel `Cancelled` |
 | `TessellatumError` | every error's base, with a `code` (as in the JSON): `PictureError`, `ProjectError`, `SettingsError`, `WriteError`, `Cancelled` |
 
 The API needs no Qt except to draw a PNG (QtPdf, off screen when no window runs, the same pixels either way). It is

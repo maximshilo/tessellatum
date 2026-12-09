@@ -122,6 +122,11 @@ only the images in those categories (see the image manifest below); `--paper A3`
 (from 2.0.12): the regions outside the faces and subject found at least twice or
 four times the smallest. Compare such a run with an "As is" run of the same
 version for what the choice does; a version without it fails each case, saying so.
+`--background "Leave blank"` (from 2.0.63) paints the subject alone, its background
+left as paper: the fidelity metrics then count the background as missed, so read
+such a run for the subject's own metrics (and `subject cut-out IoU`), not its verdict
+against an "As is" run. It needs the subject model (`tessellatum-cli models download`);
+without it each page is made as is.
 
 A preset named with `-PaintsN` (from 1.0.19), say `Medium-Paints24`, is that
 preset with its colors chosen from N synthetic paints, as the app's Colors from:

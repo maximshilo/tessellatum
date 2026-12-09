@@ -330,7 +330,7 @@ def paints_of(preset: str) -> tuple[str, int | str | None, bool]:
 
 
 # How much a pixel outside the faces and subject counts toward its region's area, by the Background choice (2.0.12).
-BACKGROUND_WEIGHTS = {"As is": 1, "Simpler": 0.5, "Simplest": 0.25}
+BACKGROUND_WEIGHTS = {"As is": 1, "Simpler": 0.5, "Simplest": 0.25, "Leave blank": 0.25}  # its sketch's, 2.0.63
 
 
 def made_for_paper(preset: str) -> bool:
