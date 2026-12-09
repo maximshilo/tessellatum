@@ -2392,8 +2392,8 @@ class MainWindow(QMainWindow):
         page = self.current_page
         model = page.model if page is not None else None
         if model is None or model.handling.background != LEAVE_BLANK:
-            return translate("main_window", "Keep and Blank move the subject Background: Leave blank keeps: choose "
-                                            "it first.")
+            return translate("main_window", "Keep and Blank correct the subject that Background: Leave blank cuts "
+                                            "out: choose it first.")
         if page.notice in (MODEL_MISSING, OLD_RUNTIME):
             return translate("main_window", "Keep and Blank need the subject model, as Leave blank does.")
         return None
