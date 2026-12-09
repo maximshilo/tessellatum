@@ -52,6 +52,7 @@ def cut_out(monkeypatch):
 
     monkeypatch.setattr(subject, "cutout_state", lambda: subject.READY)
     monkeypatch.setattr(pipeline, "detect_cutout", detect)
+    monkeypatch.setattr(pipeline, "cutout_doubt", lambda image_bgr: 0.0)
     return given
 
 
@@ -85,12 +86,18 @@ def test_a_model_that_won_t_load_is_missing(tmp_path, monkeypatch):
         raise subject.models.ModelMissing(subject.CUTOUT_MODEL)
 
     monkeypatch.setattr(pipeline, "detect_cutout", broken)
+    monkeypatch.setattr(pipeline, "cutout_doubt", broken)
     assert _page(_picture(tmp_path))._page.notice == pipeline.MODEL_MISSING
 
 
-@pytest.mark.parametrize("share, code", [(0.01, pipeline.NO_SUBJECT), (0.99, pipeline.FILLS_FRAME)])
-def test_a_subject_too_small_or_filling_the_picture_leaves_the_background_as_is(tmp_path, monkeypatch, share, code):
+@pytest.mark.parametrize("share, doubt, code", [
+    (0.04, 0.0, pipeline.NO_SUBJECT), (0.99, 0.0, pipeline.FILLS_FRAME), (0.4, 0.02, pipeline.NO_SUBJECT),
+    (0.06, 0.0, None), (0.96, 0.0, None), (0.4, 0.01, None),
+])
+def test_a_subject_too_small_unsure_or_filling_the_picture_leaves_the_background_as_is(tmp_path, monkeypatch, share,
+                                                                                         doubt, code):
     monkeypatch.setattr(subject, "cutout_state", lambda: subject.READY)
+    monkeypatch.setattr(pipeline, "cutout_doubt", lambda image_bgr: doubt)
 
     def detect(image_bgr, resized):
         kept = np.zeros(resized.shape[:2], dtype=bool)
@@ -186,6 +193,20 @@ def test_the_other_choices_never_look_for_the_cut_out(tmp_path, monkeypatch):
 needs_cutout = pytest.mark.skipif(
     not subject.cutout_available(), reason="the cut-out model isn't downloaded here (tessellatum-cli models download)"
 )
+
+
+@needs_cutout
+@pytest.mark.parametrize("name, code", [
+    ("l-photo-architecture-brick-facade.jpg", pipeline.NO_SUBJECT),  # a texture filling the frame
+    ("l-photo-times-square.jpg", pipeline.NO_SUBJECT),
+    ("l-photo-landscape-forest-valley.jpg", pipeline.NO_SUBJECT),
+    ("l-photo-lion.jpg", None),  # a close-up: the ground under it is left blank
+    ("l-photo-still-life-fruit.jpg", None),  # several subjects, all kept
+    ("m-cartoon-bold-lines-reaper.png", pipeline.LINE_ART),
+])
+def test_the_safeguards_on_the_benchmark_s_pictures(name, code):
+    page = _page(api.open_picture(SAMPLES / name))
+    assert page._page.notice == code
 
 
 @needs_cutout

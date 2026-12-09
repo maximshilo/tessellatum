@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.64] - 2026-12-09
+
+### Changed
+- Leave blank tells a subject from a texture: a cut-out unsure of where its edge is (a brick wall filling the
+  picture) finds no subject, and neither does one covering less than 5% of the picture (from 2%). The subjectless
+  photographs of the benchmark, the forest, the lantern, the sunset, Times Square and the brick facade, all keep their
+  backgrounds; every picture with a subject, the lion's close-up and the still life's several fruits among them, is
+  cut out. The no-subject notice suggests cropping to a small subject (Frame).
+
 ## [2.0.63] - 2026-12-09
 
 ### Added
