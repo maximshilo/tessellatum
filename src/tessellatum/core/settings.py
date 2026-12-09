@@ -29,7 +29,7 @@ from tessellatum.core import difficulty
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
-from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, SIMPLER, SIMPLEST, Handling
+from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, LEAVE_BLANK, SIMPLER, SIMPLEST, Handling
 from tessellatum.core.print_size import (
     CUSTOM_MAX_MM, CUSTOM_MIN_MM, PAPERS, paper_size_text,
 )
@@ -643,10 +643,12 @@ BACKGROUND_TOOLTIPS = {
     AS_IS: "The background gets as much detail as the difficulty gives the whole page.",
     SIMPLER: "Regions in the background are at least twice the smallest size: fewer of them to paint.",
     SIMPLEST: "Regions in the background are at least four times the smallest size: a few broad areas.",
+    LEAVE_BLANK: "Only the subject is painted, cut out to its edge; the background is left as paper, sketched in light "
+                 "lines with no numbers. Uses the subject model, downloaded once if the app doesn't have it.",
 }
 BACKGROUND_TOOLTIP = (
-    "How much detail the page spends around the faces and subject found in a photograph or painting. Where none is "
-    "found, it changes nothing. "
+    "How much detail the page spends around the faces and subject found in a photograph or painting, or whether it "
+    "paints the subject alone. Where none is found, it changes nothing. "
 ) + " ".join(f"{name}: {tip}" for name, tip in BACKGROUND_TOOLTIPS.items())
 MEDIUM_TOOLTIP = "What the page will be colored with. " + " ".join(
     f"{name}: {tip}" for name, tip in MEDIUM_TOOLTIPS.items()

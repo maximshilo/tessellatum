@@ -58,6 +58,10 @@ CUSTOM_HEIGHT_MM = 500.0
 LINE_GRAY = 0x50
 LABEL_GRAY = 0x50
 LEADER_GRAY = 0xAB
+# A page that leaves its background blank sketches the background's regions in their lines, this share of the way from
+# paper to the lines' gray: 202 with the medium tone, lighter than the leaders, so the sketch reads as a hint of where
+# the subject stands, not as regions to paint (see ``PageStyle.sketch_gray``).
+SKETCH_SHARE = 0.3
 
 # The tones the app offers for the page's ink, (line gray, number gray, leader gray), lightest first. Medium is the
 # grays above; Light and Dark are 15 L* lighter and darker, all three alike: 49 / 49 / 85 and 19 / 19 / 55.
@@ -167,6 +171,10 @@ class PageStyle:
         """How a page of ``size`` (width, height) pixels maps onto its sheet (see ``print_size.print_scale``)."""
         return print_scale(size, self.paper_format)
 
+    def sketch_gray(self) -> int:
+        """The gray a blank background's sketch prints in: ``SKETCH_SHARE`` of the way from paper to the lines' gray."""
+        return int(round(PAPER - SKETCH_SHARE * (PAPER - self.line_gray)))
+
     def line_width_px(self, size: tuple[int, int]) -> float:
         """How wide a line is on a page of ``size`` (width, height) pixels."""
         return max(self.min_line_width_px, self.scale(size).mm_to_px(self.line_width_mm))
@@ -200,6 +208,7 @@ class PageDrawing:
 
     In the page's pixels, ``size`` (width, height) of them, with pixel centers
     at integer coordinates, as ``render_page`` draws it, in this order: the
+    sketch of a blank background, ``sketch``, as wide as the lines, in ``style.sketch_gray()``; the
     lines, in ``style.line_gray``; the letters of the lines of text, the rings
     of ``lettering`` filled by the even-odd rule, solid in ``ink_gray``,
     darkening what is under them; the printed ink, solid in ``ink_gray`` over
@@ -217,6 +226,7 @@ class PageDrawing:
     ink: np.ndarray | None
     ink_gray: int
     lettering: list[np.ndarray] | None
+    sketch: list[np.ndarray] = field(default_factory=list)
 
 
 @dataclass
@@ -258,6 +268,7 @@ def render_page(
     reuse: RenderedPage | None = None,
     min_side_area_px: float | None = None,
     vector: bool = False,
+    sketch: list[np.ndarray] | None = None,
 ) -> RenderedPage:
     """Draw the boundaries of ``region_id_map`` + numbers for ``regions`` onto a white ``size`` canvas.
 
@@ -312,6 +323,9 @@ def render_page(
     made at draws its own (see ``pipeline.draw_page``). ``reuse`` is this page rendered before from those very
     ``strokes`` -- the same list -- at this size and in this ``style``, with other numbers: the ink of its lines, and of
     every leader the two pages share, is taken from it rather than drawn again.
+
+    ``sketch`` is the lines of a background left blank (see ``pipeline.LEAVE_BLANK``), drawn as wide as the page's
+    lines in ``style.sketch_gray()``, under them: nothing a number sees.
 
     Returns the page, plus what it was built from: the ink the lines and the
     printed ink put on it, the geometry each line was drawn from, where each
@@ -394,6 +408,8 @@ def render_page(
     )
 
     paper = paper_under(lines_only, style.line_gray)
+    if sketch:
+        np.minimum(paper, paper_under(ink_coverage(size, sketch, line_width), style.sketch_gray()), out=paper)
     if lettered:
         letters = np.minimum(paper, paper_under(lettering.ink, ink_gray))
         paper[lettering_area] = letters[lettering_area]
@@ -425,6 +441,7 @@ def render_page(
         ink=solid(ink) if inked else None,
         ink_gray=min(int(ink_gray), PAPER),
         lettering=list(lettering.outline) if lettered else None,
+        sketch=list(sketch) if sketch else [],
     )
     return RenderedPage(
         image=page,

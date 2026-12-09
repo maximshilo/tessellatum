@@ -398,14 +398,17 @@ class Page:
                  palette_format: str = "gpl", tile: str | bool | None = None) -> tuple[ExportWarning, ...]:
         """What writing the page as ``format`` ("pdf", "png", "svg", "palette") gets warned of (at ``dpi``, a PNG's; as
         ``palette_format``, a palette's; tiled onto ``tile``, a PDF's, as ``save_pdf`` takes it), as the Export dialog
-        warns."""
+        warns; first, on a page asked to leave its background blank but made as is, why (codes
+        ``subject-model-missing``, ``subject-runtime-old``, ``no-subject``, ``subject-fills-frame``, ``line-art``)."""
         fmt = FORMATS.get(format)
         if fmt is None:
             raise SettingsError(f"there is no format {format!r}: {', '.join(FORMATS)}")
         sheet = _tile_sheet(self, tile)
         drawing = self._page.drawing
         tiled = None if sheet is None else (sheet, print_size.print_scale(drawing.size, drawing.style.paper_format).printed_size_mm)
-        return exporting.export_warnings(
+        notice = self._page.notice
+        told = () if notice is None else (ExportWarning(notice, pipeline.NOTICES[notice]),)
+        return told + exporting.export_warnings(
             fmt, dpi, "." + palette_format.lstrip("."), self.colors, self.settings.values["min_label_pt"],
             self.settings.medium == difficulty.SCREEN_MEDIUM, tiled,
         )

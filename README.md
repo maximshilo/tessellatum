@@ -60,6 +60,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
 - **Face detection:** YuNet convolutional network on OpenCV DNN, plus an LBP cascade for drawn faces, re-implemented
   and JIT-compiled.
 - **Salient object segmentation:** U²-Net finds a picture's subject, so the detail goes where people look.
+- **High-resolution subject cut-out:** BiRefNet-lite (dichotomous image segmentation, deformable convolutions) on ONNX
+  Runtime cuts the subject out to its edge, to paint it alone on a blank, sketched background.
 - **Scene text detection:** PP-OCR's Differentiable Binarization network on ONNX Runtime; lettering is traced at
   sub-pixel accuracy and printed as vector outlines.
 - **Unsupervised learning:** k-means++ clustering in CIELAB for the palette; histogram-based color selection for line
