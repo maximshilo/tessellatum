@@ -14,7 +14,8 @@ from tessellatum import __version__, api, cli
 from tessellatum.core import settings as registry
 
 HELP_DIR = Path(__file__).parent / "cli_help"
-HELPS = {"program": ["--help"], "convert": ["convert", "--help"], "settings": ["settings", "--help"]}
+HELPS = {"program": ["--help"], "convert": ["convert", "--help"], "settings": ["settings", "--help"],
+         "models": ["models", "--help"]}
 
 
 def _run(capsysbinary, *argv) -> tuple[int, str, str]:
@@ -162,3 +163,31 @@ def test_a_standalone_build_s_cli_executable_is_always_the_command_line(monkeypa
     assert main.is_cli_build()
     monkeypatch.setattr(sys, "executable", str(tmp_path / "Tessellatum.exe"))
     assert not main.is_cli_build()
+
+
+# -- models ----------------------------------------------------------------------------------------------------------
+def test_models_lists_each_model_and_downloads_those_not_here(capsysbinary, monkeypatch, tmp_path):
+    from tessellatum.core import models
+
+    monkeypatch.setattr(models, "locate", lambda key: None)
+    code, out, _ = _run(capsysbinary, "models")
+    assert code == cli.EXIT_OK and "subject-cutout" in out and "not here: tessellatum-cli models download" in out
+    asked = []
+
+    def download(key, progress=None, should_cancel=None, folder=None):
+        asked.append((key, folder))
+        progress(50, 100)
+        progress(100, 100)
+        return tmp_path / "m.onnx"
+
+    monkeypatch.setattr(models, "download", download)
+    code, _, err = _run(capsysbinary, "models", "download", "--to", str(tmp_path))
+    assert code == cli.EXIT_OK and asked == [("subject-cutout", tmp_path)]
+    assert "50% of" in err and "downloaded to" in err
+
+    def failing(key, progress=None, should_cancel=None, folder=None):
+        raise models.DownloadError(models.OFFLINE, "The model couldn't be reached: check the connection (no).")
+
+    monkeypatch.setattr(models, "download", failing)
+    code, _, err = _run(capsysbinary, "models", "download", "-q")
+    assert code == cli.EXIT_FAILED and "check the connection" in err

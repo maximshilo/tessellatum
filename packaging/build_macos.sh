@@ -20,6 +20,8 @@ fi
 
 ./.venv/bin/pip install --upgrade pip
 ./.venv/bin/pip install -e ".[dev]"
+# The models too large for the source (src/tessellatum/resources/models.json), checked, for the build to include.
+./.venv/bin/python -m tessellatum.cli models download --to src/tessellatum/resources
 ./.venv/bin/pyinstaller --noconfirm --clean \
     --workpath build/_pyinstaller_scratch --distpath dist \
     packaging/tessellatum.spec

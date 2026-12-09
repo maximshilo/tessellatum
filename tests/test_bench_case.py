@@ -688,3 +688,12 @@ def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
         assert mask is not None and mask.ndim == 2, name
         assert mask.shape[::-1] == tuple(manifest[name]["size"]), name
         assert set(np.unique(mask)) <= {0, 128, 255} and (mask == 255).any(), name
+
+
+def test_the_cut_out_is_scored_only_with_a_mask_and_a_version_that_has_it(tmp_path):
+    image = tmp_path / "lion.jpg"
+    none = dict.fromkeys(bench_case.CUTOUT_KEYS)
+    assert bench_case.cutout_scores(SimpleNamespace(), None, (40, 60), image) == none  # no mask
+    (tmp_path / "subjects").mkdir()
+    (tmp_path / "subjects" / "lion.png").write_bytes(b"")
+    assert bench_case.cutout_scores(SimpleNamespace(), None, (40, 60), image) == none  # no cut-out in that version
