@@ -36,7 +36,8 @@ FONTS = RESOURCES / "fonts"
 ASSETS = ROOT / "docs" / "assets"
 GALLERY = ROOT / "docs" / "gallery"
 
-# Gallery entries: output name, sample image, difficulty preset. The README shows the first few (see its Gallery).
+# Gallery entries: output name, sample image, difficulty preset, and a Background choice if not As is (Leave blank
+# needs the subject model: tessellatum-cli models download). The README shows the first few (see its Gallery).
 GALLERY_ITEMS = [
     ("photo-lion", "l-photo-lion.jpg", "Medium"),
     ("painting-portrait", "l-painting-face-girl-with-a-pearl-earring.jpg", "Medium"),
@@ -49,6 +50,7 @@ GALLERY_ITEMS = [
     ("photo-sunset", "l-photo-sunset-silhouette-reflections.jpg", "Medium"),
     ("illustration-scan", "m-cartoon-complex.jpg", "Medium"),
     ("cartoon-grays", "m-cartoon-bold-lines-reaper.png", "Medium"),
+    ("photo-background-blank", "l-photo-palermo-castle.jpg", "Medium", "Leave blank"),
 ]
 
 PAPER = (255, 255, 255)
@@ -72,10 +74,14 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
     return ImageFont.load_default(size=size)
 
 
-def make_page(sample: str, preset: str) -> tuple[Image.Image, api.Page]:
-    """The sample's page at its level, as the app previews it, and the picture at the page's size."""
+def make_page(sample: str, preset: str, background: str = "As is") -> tuple[Image.Image, api.Page]:
+    """The sample's page at its level (and ``background``), as the app previews it, and the picture at the page's
+    size."""
     picture = api.open_picture(SAMPLES / sample)
-    page = api.make_page(picture, api.framed(api.settings(preset), picture.upright), preview=True)
+    settings = api.settings(preset, background=background)
+    page = api.make_page(picture, api.framed(settings, picture.upright), preview=True)
+    if page.warnings("png") and page.warnings("png")[0].code.startswith("subject"):
+        raise SystemExit(f"{sample}: {page.warnings('png')[0].message}")
     drawn = page.image()
     source = ImageOps.exif_transpose(Image.open(SAMPLES / sample)).convert("RGB")  # upright, as the page
     return source.resize(drawn.size, Image.LANCZOS), page
@@ -174,10 +180,11 @@ def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     GALLERY.mkdir(parents=True, exist_ok=True)
     pages = {}
-    for name, sample, preset in GALLERY_ITEMS:
-        source, page = make_page(sample, preset)
+    for name, sample, preset, *background in GALLERY_ITEMS:
+        source, page = make_page(sample, preset, *background)
         pages[name] = (source, page)
-        labels = ["Original", f"Coloring page ({preset}: {page.colors} colors, {page.regions:,} regions)", "Painted"]
+        level = f"{preset}, background left blank" if background else preset
+        labels = ["Original", f"Coloring page ({level}: {page.colors} colors, {page.regions:,} regions)", "Painted"]
         panels = [source, page.image("page"), page.image("completed")]
         strip(panels, labels).save(GALLERY / f"{name}.jpg", quality=86, optimize=True, progressive=True)
         print(f"{name}: {page.colors} colors, {page.regions} regions")

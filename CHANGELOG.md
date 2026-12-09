@@ -4,6 +4,23 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.66] - 2026-12-09
+
+### Added
+- When a page can't leave its background blank, the banner over it says why, once a picture. Where the subject model
+  is missing (a copy run from the source), its **Download (91 MB)** button fetches it at once, in the background,
+  with a progress bar and Cancel; a failed download says why in plain words (no connection, the server, a damaged
+  file, the disk) with **Try Again**. Once it is here and checked, the page is made again with its background blank.
+  Nothing is downloaded unless asked.
+- The subject model's memory is let go when another Background is chosen.
+- The gallery shows a page with its background left blank (Palermo, Medium).
+- The benchmark makes pages with `--background "Leave blank"` too.
+
+### Documentation
+- The wiki tells Leave blank, its Keep and Blank brushes and its model: Architecture (`core/models.py`, the download
+  dialog), Development (fetching the model into a checkout), Command Line and API (`models`, `download_models`, the
+  new warning codes), Quality and Performance.
+
 ## [2.0.65] - 2026-12-09
 
 ### Added

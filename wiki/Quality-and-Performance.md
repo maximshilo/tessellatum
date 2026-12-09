@@ -143,6 +143,9 @@ What makes it fast:
   measures its widest brush in 0.07 ms at the median (0.9 ms for the largest) and outlines it over its box alone; a
   color's highlight over the whole page is built in 9 ms. The canvas pans in 2 ms a frame at the median at any zoom.
 - **Gated inference.** The text detector's fine look runs only where a cheap first look finds text.
+- **The large model only where it is used.** Background: Leave blank's subject cut-out, a network several times the
+  others' size, runs only for that choice, once a picture: every later change of detail, colors or paper reuses its
+  cut, and its memory is let go when another Background is chosen. As is, Simpler and Simplest never load it.
 
 ## Responsiveness
 

@@ -63,7 +63,7 @@ MODEL_MISSING, OLD_RUNTIME, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
 )
 NOTICES = {
     MODEL_MISSING: "Leaving the background blank needs the subject model, which isn't here, so the background is kept "
-                   "as is. Download it once from the Background choice (or: tessellatum-cli models download).",
+                   "as is. Download it once: in the app, or with tessellatum-cli models download.",
     OLD_RUNTIME: "Leaving the background blank needs ONNX Runtime 1.25 or later (on Python 3.11 or later), so the "
                  "background is kept as is.",
     NO_SUBJECT: "No one subject stands out from this picture's background, so the background is kept as is. If the "

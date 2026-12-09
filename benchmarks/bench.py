@@ -91,10 +91,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_p.add_argument(
         "--background",
-        choices=["As is", "Simpler", "Simplest"],
+        choices=["As is", "Simpler", "Simplest", "Leave blank"],
         default="As is",
-        help="the Background choice every page is made with (from 2.0.12): how much detail goes outside the faces "
-        "and subject",
+        help="the Background choice every page is made with (from 2.0.12; Leave blank from 2.0.63, with the subject "
+        "model downloaded): how much detail goes outside the faces and subject",
     )
     run_p.add_argument("--timeout", type=float, default=1800.0, help="seconds before a case is killed and recorded as a timeout")
     run_p.add_argument(

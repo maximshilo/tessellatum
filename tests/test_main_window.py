@@ -1385,3 +1385,57 @@ def test_the_lock_keeper_s_cut_is_fixed_with_two_blank_strokes_painted_on_the_ca
     window.undo()
     _app.processEvents()
     assert window.controls.strokes() == ()
+
+
+def test_a_page_that_can_t_leave_its_background_blank_says_why_once_and_offers_the_model(drive, tmp_path,
+                                                                                          monkeypatch):
+    from tessellatum.core import models, subject
+
+    state = [subject.MISSING]
+    monkeypatch.setattr(subject, "cutout_state", lambda: state[0])
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
+    window.generate_preview()
+    drive.wait()
+    told = [d for d in drive.dialogs if d[0] == "warning" and d[1] == pipeline.NOTICES[pipeline.MODEL_MISSING]]
+    assert len(told) == 1
+    size = models.model(subject.CUTOUT_MODEL).size_mb
+    assert window.notification.action_labels() == [f"Download ({size} MB)"]
+    window.controls.preset_combo.setCurrentText("Beginner")  # another page of the same picture: told already
+    window.generate_preview()
+    drive.wait()
+    assert len([d for d in drive.dialogs if d[1] == pipeline.NOTICES[pipeline.MODEL_MISSING]]) == 1
+
+    def download(key, progress=None, should_cancel=None, folder=None):
+        progress(50, 100)
+        progress(100, 100)
+        state[0] = subject.READY
+        return tmp_path / "model.onnx"
+
+    monkeypatch.setattr(models, "download", download)
+    monkeypatch.setattr(pipeline, "detect_cutout", lambda image_bgr, resized: np.ones(resized.shape[:2], bool) & (
+        np.arange(resized.shape[1])[None, :] < resized.shape[1] // 2))
+    monkeypatch.setattr(pipeline, "cutout_doubt", lambda image_bgr: 0.0)
+    calls = len(drive.calls)
+    button = window.notification._buttons.itemAt(0).widget()
+    button.click()  # downloads at once, then makes the page again
+    _until(lambda: window.model_dialog is None and len(drive.calls) > calls)
+    drive.wait()
+    assert window.current_page.notice is None and window.current_page.model.left_blank
+
+
+def test_leave_blank_s_model_is_let_go_when_another_background_is_chosen(drive, monkeypatch):
+    from tessellatum.core import subject
+
+    released = []
+    monkeypatch.setattr(subject, "release_cutout", lambda: released.append(1))
+    controls = drive.window.controls
+    controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
+    _app.processEvents()
+    assert released == []
+    controls.background_combo.setCurrentText(pipeline.SIMPLER)
+    _app.processEvents()
+    assert released

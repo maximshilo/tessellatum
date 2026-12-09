@@ -750,7 +750,8 @@ preset again. A setting that does nothing with the other choices as they are is 
   and file. All the colors go to the subject, and the legend lists only those painted. Where it can't be done the
   page keeps its background and says why: on line art, when no subject stands out (under 5% of the picture, or a
   cut-out unsure of its edge, as on a wall of bricks: crop to a small subject first) or one fills the picture, or when
-  the subject model isn't here (the app's downloads include it; a copy run from the source downloads it once).
+  the subject model isn't here (the app's downloads include it; a copy run from the source downloads it once: the
+  banner's **Download** button fetches it, checked before it is used, and the page is made again).
 - **Print text**: the letters of signs, titles and captions found are printed, their ground left bare, and no number
   goes on them.
 
