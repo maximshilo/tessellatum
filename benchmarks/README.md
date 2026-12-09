@@ -125,10 +125,13 @@ version for what the choice does; a version without it fails each case, saying s
 `--background "Leave blank"` (from 2.0.63) paints the subject alone, its background
 left as paper: the fidelity metrics then count the background as missed, and so do
 `subject ΔE00`/`SSIM` and the face metrics where their outline or box takes in some
-background, so its verdict against an "As is" run says little. Read `subject cut-out
-IoU` there, and score the painting on the exact masks (`tests/sample_images/subjects/`,
-255 only) to compare the subject's colors. It needs the subject model (`tessellatum-cli models download`);
-without it each page is made as is.
+background, so its verdict against an "As is" run says little. Compare the subject
+there by the columns scored on the exact masks (from 2.0.67): `subject ΔE00, exact`,
+`subject SSIM, exact`, `face ΔE00 in subject` and `face SSIM in subject`; and check
+`Leave blank misjudged`, each page left blank or kept as the manifest's `leave_blank`
+expects (`case.json` also has `left_blank` and the notice's code, `blank_notice`).
+Against another Leave blank run, every column compares as usual. It needs the subject
+model (`tessellatum-cli models download`); without it each page is made as is.
 
 A preset named with `-PaintsN` (from 1.0.19), say `Medium-Paints24`, is that
 preset with its colors chosen from N synthetic paints, as the app's Colors from:
@@ -246,6 +249,10 @@ primary one: the report's per-case tables list the image under it.
   pixel values, as in digital artwork (the two bold-line PNGs and `scene.png`:
   81–100% of their pixels are exactly one of them). Scans leave it out, which
   means `false`.
+- **`leave_blank`** says what Background: Leave blank should do with the image:
+  `true` where it has one clear subject to cut out (every image with an exact
+  mask), `false` where it should keep the background as is (no subject stands
+  out, or line art). Left out where neither is clearly right (`scene.png`).
 - **`areas`** are boxes lying inside a gradient or a textured part of the
   image. Gradient slivers score the gradient areas; no metric reads the
   texture areas yet.
@@ -464,6 +471,9 @@ whether a brush can paint the bands a gradient breaks into:
 | subject ΔE00, subject SSIM | ΔE00 mean and SSIM on the image's subject, inside its outlines (from the manifest's `subjects`) | lower, higher |
 | subject found IoU, subject cut off | the subject the pipeline found (`PageAnalysis.subject`), against the image's exact mask, void left out: overlap over union, and the share of the subject it misses; `case.json` also has the background it takes in as a share of the subject (`subject_found_islands`) and the F-measure of the two edges within 1% of the page's diagonal (`subject_found_edge_f`). From 2.0.61; it only informs until a version is held to it | informational |
 | subject cut-out IoU | the subject cut out for Background: Leave blank (`pipeline.detect_cutout`, BiRefNet-lite), against the same mask at the page's size; `case.json` also has its cut off, islands and edge F (`subject_cutout_*`). None where its model isn't downloaded (`tessellatum-cli models download`). From 2.0.62 | informational |
+| subject ΔE00, exact; subject SSIM, exact | as subject ΔE00 and SSIM, on the exact mask's sure pixels (255) rather than the outline, which takes in some background. From 2.0.67 | lower, higher |
+| face ΔE00 in subject, face SSIM in subject | as face ΔE00 and SSIM, on the face boxes' pixels inside the exact mask: what a page leaving its background blank paints of the face. From 2.0.67 | lower, higher |
+| Leave blank misjudged | on a page asked to leave its background blank, 1 where it did and the manifest's `leave_blank` says it shouldn't, or the other way round. From 2.0.67 | lower (0) |
 | subject detail | how many times denser the subject's regions are than the background's, per area on paper, each region counted by its share of each; `case.json` also records both, as `subject_density` and `background_density` (regions per 100 cm²), and the ratio as `subject_density_ratio`. A subject in front of a plain wall is many times denser on any page, so it only informs | informational |
 | text CER source / page / painting | character error rate of OCR inside the image's text boxes, against their annotated text: on the source (how much OCR reads there at all), the page and the painting; `case.json` records the OCR engine under `ocr`, and what it read in each block under `text_blocks` | lower (0) |
 | labels on text | numbers overlapping a text box | lower (0) |
@@ -1047,6 +1057,19 @@ same reason (faces found only informs):
 
 Faces are found once per picture, on it at preview size, and scaled to the page, so they
 are the same at every size and preset, and any change is a regression.
+
+Five more score the subject on its exact mask and Leave blank's judgment (from 2.0.67),
+also outside the scorecard, which the outline's subject and the face boxes already speak
+for. The fidelity ones take the outline's and the face boxes' tolerances, not measured
+anew; Leave blank's judgment is made once a picture, so any change is a regression:
+
+| metric | σ preview | σ export | target |
+|---|---|---|---|
+| subject ΔE00, exact | 5.4% of the value | 4.1% of the value | – |
+| subject SSIM, exact | 0.0047 | 0.010 | – |
+| face ΔE00 in subject | 7.8% of the value | 8.2% of the value | – |
+| face SSIM in subject | 0.016 | 0.038 | – |
+| Leave blank misjudged | 0 | 0 | 0 |
 
 Two more score the lines of text the pipeline finds (from 0.1.40), outside the scorecard
 for the same reason (text lines found only informs):

@@ -1273,17 +1273,21 @@ def _greedy_flat_color_match(distance: np.ndarray, apart: np.ndarray, size: int)
     return best
 
 
-def face_fidelity(source_bgr: np.ndarray, painted_bgr: np.ndarray, face_boxes) -> dict[str, float | None]:
+def face_fidelity(
+    source_bgr: np.ndarray, painted_bgr: np.ndarray, face_boxes, within: np.ndarray | None = None
+) -> dict[str, float | None]:
     """How closely the finished painting matches the source inside the faces.
 
     ``face_boxes`` are (x, y, width, height) boxes in pixels of both images.
     Returns the mean CIEDE2000 error (``face_de00_mean``, as ``fidelity``
     computes it) and the mean SSIM (``face_ssim``) over the pixels inside any
-    box, so where boxes overlap, pixels count once. A pixel's SSIM comes from
-    the window centered on it, which reaches 5 px past the box. Both None
-    without boxes.
+    box, so where boxes overlap, pixels count once; with ``within`` (HxW bool),
+    only those of its pixels. A pixel's SSIM comes from the window centered on
+    it, which reaches 5 px past the box. Both None without a pixel to score.
     """
     inside = _box_mask(np.asarray(source_bgr).shape[:2], face_boxes)
+    if within is not None:
+        inside &= np.asarray(within, dtype=bool)
     if not inside.any():
         return {"face_de00_mean": None, "face_ssim": None}
     de = ciede2000(bgr_to_lab(source_bgr)[inside], bgr_to_lab(painted_bgr)[inside])

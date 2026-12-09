@@ -41,6 +41,7 @@ _IMAGE_KEYS = {
     "exact_colors",
     "areas",
     "subjects",
+    "leave_blank",
 }
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -134,6 +135,9 @@ class ImageInfo:
     exact_colors: bool = False
     areas: tuple[Area, ...] = ()
     subjects: tuple[Subject, ...] = ()
+    # Whether Background: Leave blank should leave this picture's background blank (it has one clear subject) or keep it
+    # as is (no subject stands out, or line art); None where the manifest doesn't say.
+    leave_blank: bool | None = None
     notes: str = ""
 
     @property
@@ -182,6 +186,7 @@ class ImageInfo:
             exact_colors=self.exact_colors,
             areas=tuple(Area(a.kind, box(a.box)) for a in self.areas),
             subjects=tuple(Subject(tuple((x * sx, y * sy) for x, y in s.outline)) for s in self.subjects),
+            leave_blank=self.leave_blank,
             notes=self.notes,
         )
 
@@ -365,6 +370,10 @@ def _parse_image(name: str, entry: object, where: str) -> ImageInfo:
         raw = _object(raw, at, required={"outline"})
         subjects.append(Subject(_parse_outline(raw["outline"], size, f"{at}.outline")))
 
+    leave_blank = entry.get("leave_blank")
+    if leave_blank is not None and not isinstance(leave_blank, bool):
+        raise ManifestError(f"{where}: leave_blank must be true or false")
+
     notes = entry.get("notes", "")
     if not isinstance(notes, str):
         raise ManifestError(f"{where}: notes must be text")
@@ -380,5 +389,6 @@ def _parse_image(name: str, entry: object, where: str) -> ImageInfo:
         exact_colors=exact_colors,
         areas=tuple(areas),
         subjects=tuple(subjects),
+        leave_blank=leave_blank,
         notes=notes,
     )

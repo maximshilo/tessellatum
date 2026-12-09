@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.67] - 2026-12-09
+
+### Benchmarks
+- The subject scored on its exact mask: `subject ΔE00, exact` and `subject SSIM, exact`, and the faces only where they
+  lie in it (`face ΔE00 in subject`, `face SSIM in subject`). The outline and the face boxes take in some background,
+  which a page leaving its background blank leaves as paper: on Nicole Mann at Medium, Leave blank, the outline's
+  subject ΔE00 reads 15.2, the exact mask's 3.8.
+- `Leave blank misjudged`: a page asked to leave its background blank that did where the manifest's new `leave_blank`
+  says it shouldn't (no subject stands out, line art), or didn't where it should. `case.json` also records
+  `left_blank` and the notice's code.
+
 ## [2.0.66] - 2026-12-09
 
 ### Added

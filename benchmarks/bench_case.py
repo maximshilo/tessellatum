@@ -85,6 +85,14 @@ FOUND_SUBJECT_KEYS = ("subject_found_iou", "subject_found_cutoff", "subject_foun
 # The subject cut out for Leave blank (``subject.find_cutout``, BiRefNet-lite, from 2.0.62) against the same mask, at the
 # page's size: None without a mask, for versions without it, or where its model isn't downloaded (``core.models``).
 CUTOUT_KEYS = ("subject_cutout_iou", "subject_cutout_cutoff", "subject_cutout_islands", "subject_cutout_edge_f")
+# The subject painted, scored on the image's exact mask (its sure pixels) rather than the manifest's outline, which takes
+# in some background, and the faces scored only where they lie in that mask: what compares a page that leaves its
+# background blank with one that doesn't (2.0.67). None without a mask; the faces' also without faces.
+EXACT_SUBJECT_KEYS = ("subject_exact_de00_mean", "subject_exact_ssim", "face_subject_de00_mean", "face_subject_ssim")
+# On a page asked to leave its background blank (``--background "Leave blank"``, 2.0.67): whether it did, why not (the
+# notice's code), and whether that is what the image's manifest entry expects (``leave_blank``), 1 if not. None on
+# other pages; the last also where the manifest expects nothing.
+LEAVE_BLANK_KEYS = ("left_blank", "blank_notice", "leave_blank_miss")
 # The lines of text the pipeline found: None for versions that don't look for text (before 0.1.40); the recall also unless
 # the image's manifest entry has text, and the stray lines unless it has none.
 FOUND_TEXT_KEYS = ("text_lines_found", "text_found_recall", "stray_text_lines")
@@ -664,6 +672,8 @@ def main() -> int:
             quality.update(bm.subject_fidelity(source, painted, subject))
             quality["subject_scielab_de00_mean"] = float(seen_de[subject].mean()) if subject.any() else None
         faces = annotations.faces if annotations else ()
+        quality.update(exact_subject_scores(source, painted, args.image, [_xywh(face.box) for face in faces]))
+        quality.update(leave_blank_scores(result, args.background, image_info))
         if faces:
             quality.update(bm.face_fidelity(source, painted, [_xywh(face.box) for face in faces]))
             quality.update(
@@ -823,6 +833,43 @@ def found_subject_scores(page_data: PageData, image: Path) -> dict:
     h, w = page_data.subject.shape
     reference = cv2.resize(reference, (w, h), interpolation=cv2.INTER_NEAREST)
     return bm.subject_mask_match(page_data.subject, reference)
+
+
+def exact_subject_scores(source, painted, image: Path, face_boxes) -> dict:
+    """The painting against the source on ``image``'s exact subject mask, its sure pixels, and on the faces' boxes
+    (``face_boxes``, at the page's size) within it (``EXACT_SUBJECT_KEYS``); None throughout without a mask."""
+    import cv2
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    scores = dict.fromkeys(EXACT_SUBJECT_KEYS)
+    path = subject_mask_path(image)
+    if not path.exists():
+        return scores
+    h, w = source.shape[:2]
+    reference = cv2.resize(cv2.imread(str(path), cv2.IMREAD_GRAYSCALE), (w, h), interpolation=cv2.INTER_NEAREST)
+    sure = reference == bm.MASK_SUBJECT
+    subject = bm.subject_fidelity(source, painted, sure)
+    scores["subject_exact_de00_mean"], scores["subject_exact_ssim"] = subject["subject_de00_mean"], subject["subject_ssim"]
+    if face_boxes:
+        faces = bm.face_fidelity(source, painted, face_boxes, within=sure)
+        scores["face_subject_de00_mean"], scores["face_subject_ssim"] = faces["face_de00_mean"], faces["face_ssim"]
+    return scores
+
+
+def leave_blank_scores(result, background: str, image_info) -> dict:
+    """``LEAVE_BLANK_KEYS`` for a page made with Background ``background`` (``result``, a ``GeneratedPage``), of the
+    image ``image_info`` describes (None without a manifest entry)."""
+    scores = dict.fromkeys(LEAVE_BLANK_KEYS)
+    if background != "Leave blank":
+        return scores
+    model = getattr(result, "model", None)
+    scores["left_blank"] = bool(getattr(model, "left_blank", False))
+    scores["blank_notice"] = getattr(result, "notice", None)
+    expected = getattr(image_info, "leave_blank", None)
+    if expected is not None:
+        scores["leave_blank_miss"] = int(scores["left_blank"] != expected)
+    return scores
 
 
 def cutout_scores(pipeline, image_bgr, page_shape: tuple[int, int], image: Path) -> dict:

@@ -690,6 +690,48 @@ def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
         assert set(np.unique(mask)) <= {0, 128, 255} and (mask == 255).any(), name
 
 
+def test_every_image_with_an_exact_mask_should_leave_its_background_blank():
+    images = Path(__file__).parent / "sample_images"
+    manifest = json.loads((images / "manifest.json").read_text(encoding="utf-8"))["images"]
+    for name, entry in manifest.items():
+        if bench_case.subject_mask_path(images / name).exists():
+            assert entry.get("leave_blank") is True, name
+    assert any(entry.get("leave_blank") is False for entry in manifest.values())
+
+
+def test_the_subject_is_scored_on_its_exact_mask_and_the_faces_within_it(tmp_path):
+    image = tmp_path / "portrait.jpg"
+    source = np.full((40, 60, 3), 120, dtype=np.uint8)
+    painted = source.copy()
+    painted[:, 30:] = 255  # the background, left as paper
+    assert bench_case.exact_subject_scores(source, painted, image, [(5, 5, 30, 20)]) == dict.fromkeys(
+        bench_case.EXACT_SUBJECT_KEYS
+    )  # no mask
+    (tmp_path / "subjects").mkdir()
+    mask = np.zeros((80, 120), dtype=np.uint8)  # at the image's own size, twice the page's
+    mask[:, :50] = bm.MASK_SUBJECT
+    mask[:, 50:60] = bm.MASK_VOID
+    cv2.imwrite(str(tmp_path / "subjects" / "portrait.png"), mask)
+
+    scores = bench_case.exact_subject_scores(source, painted, image, [(5, 5, 30, 20)])
+    assert scores["subject_exact_de00_mean"] == 0 and scores["face_subject_de00_mean"] == 0
+    assert bench_case.exact_subject_scores(source, painted, image, [])["face_subject_de00_mean"] is None
+    assert bm.face_fidelity(source, painted, [(5, 5, 30, 20)])["face_de00_mean"] > 0  # the box takes in paper
+
+
+def test_leave_blank_s_use_is_checked_against_the_manifest_only_on_pages_asked_for_it():
+    left = SimpleNamespace(model=SimpleNamespace(left_blank=True), notice=None)
+    kept = SimpleNamespace(model=SimpleNamespace(left_blank=False), notice=pipeline.NO_SUBJECT)
+    subject, none = SimpleNamespace(leave_blank=True), SimpleNamespace(leave_blank=False)
+    assert bench_case.leave_blank_scores(left, "As is", subject) == dict.fromkeys(bench_case.LEAVE_BLANK_KEYS)
+    assert bench_case.leave_blank_scores(left, "Leave blank", subject) == {
+        "left_blank": True, "blank_notice": None, "leave_blank_miss": 0}
+    assert bench_case.leave_blank_scores(kept, "Leave blank", subject)["leave_blank_miss"] == 1
+    assert bench_case.leave_blank_scores(kept, "Leave blank", none) == {
+        "left_blank": False, "blank_notice": pipeline.NO_SUBJECT, "leave_blank_miss": 0}
+    assert bench_case.leave_blank_scores(left, "Leave blank", None)["leave_blank_miss"] is None
+
+
 def test_the_cut_out_is_scored_only_with_a_mask_and_a_version_that_has_it(tmp_path):
     image = tmp_path / "lion.jpg"
     none = dict.fromkeys(bench_case.CUTOUT_KEYS)

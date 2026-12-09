@@ -4,6 +4,7 @@
     "l-painting-face-girl-with-a-pearl-earring.jpg": {
       "size": [1732, 2048],
       "categories": ["face"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "human",
@@ -37,6 +38,7 @@
     "l-painting-face-juan-de-pareja.jpg": {
       "size": [880, 1024],
       "categories": ["face"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "human",
@@ -60,11 +62,13 @@
     "l-photo-architecture-brick-facade.jpg": {
       "size": [2048, 1072],
       "categories": ["photo"],
+      "leave_blank": false,
       "notes": "A listed brick house front, square to the camera: long straight edges and a repeated grid of windows. Its only lettering is the house number 7 above the door: not annotated, as the picture has no text to read. A line of text found there counts as stray all the same."
     },
     "l-photo-cats-face.jpg": {
       "size": [2048, 1360],
       "categories": ["photo", "face"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "animal",
@@ -97,6 +101,7 @@
     "l-photo-dog-labrador.jpg": {
       "size": [2048, 1365],
       "categories": ["photo", "face"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "animal",
@@ -128,6 +133,7 @@
     "l-photo-flower-roses.jpg": {
       "size": [2048, 1365],
       "categories": ["photo"],
+      "leave_blank": true,
       "subjects": [
         {
           "outline": [
@@ -155,6 +161,7 @@
     "l-photo-landscape-forest-valley.jpg": {
       "size": [2048, 1195],
       "categories": ["photo", "texture", "gradient"],
+      "leave_blank": false,
       "areas": [
         {"kind": "gradient", "box": [0, 0, 1775, 82]},
         {"kind": "texture", "box": [0, 820, 2048, 375]},
@@ -165,6 +172,7 @@
     "l-photo-lion.jpg": {
       "size": [2047, 1365],
       "categories": ["photo", "face", "texture"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "animal",
@@ -195,6 +203,7 @@
     "l-photo-palermo-castle.jpg": {
       "size": [1536, 1028],
       "categories": ["photo", "gradient"],
+      "leave_blank": true,
       "areas": [
         {"kind": "gradient", "box": [0, 0, 600, 260]},
         {"kind": "gradient", "box": [0, 260, 160, 380]}
@@ -219,6 +228,7 @@
     "l-photo-phone-dusk-lantern.jpg": {
       "size": [2048, 1536],
       "categories": ["photo", "gradient"],
+      "leave_blank": false,
       "areas": [
         {"kind": "gradient", "box": [874, 41, 928, 314]}
       ],
@@ -227,6 +237,7 @@
     "l-photo-portrait-lock-keeper-1909.jpg": {
       "size": [1336, 2048],
       "categories": ["photo", "face"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "human",
@@ -259,6 +270,7 @@
     "l-photo-portrait-nicole-mann.jpg": {
       "size": [1536, 2048],
       "categories": ["photo", "face", "text", "gradient"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "human",
@@ -295,6 +307,7 @@
     "l-photo-portrait-victor-glover.jpg": {
       "size": [1536, 2048],
       "categories": ["photo", "face", "text", "gradient"],
+      "leave_blank": true,
       "faces": [
         {
           "kind": "human",
@@ -334,6 +347,7 @@
     "l-photo-still-life-fruit.jpg": {
       "size": [2048, 1362],
       "categories": ["photo"],
+      "leave_blank": true,
       "subjects": [
         {
           "outline": [
@@ -360,6 +374,7 @@
     "l-photo-sunset-silhouette-reflections.jpg": {
       "size": [2048, 1357],
       "categories": ["photo", "gradient"],
+      "leave_blank": false,
       "areas": [
         {"kind": "gradient", "box": [0, 0, 2048, 200]},
         {"kind": "gradient", "box": [1400, 200, 648, 330]},
@@ -371,6 +386,7 @@
     "l-photo-switzerland-castle.jpg": {
       "size": [2048, 1536],
       "categories": ["photo", "texture"],
+      "leave_blank": true,
       "areas": [
         {"kind": "texture", "box": [0, 1150, 2048, 386]}
       ],
@@ -400,6 +416,7 @@
     "l-photo-times-square.jpg": {
       "size": [2048, 1367],
       "categories": ["photo", "text"],
+      "leave_blank": false,
       "text": [
         {"box": [536, 274, 34, 180], "string": "NOVOTEL", "rotation": 90},
         {"box": [244, 503, 55, 73], "string": "THE\nLION\nKING"},
@@ -415,6 +432,7 @@
     "m-cartoon-bold-lines-girl.png": {
       "size": [997, 1600],
       "categories": ["cartoon", "face"],
+      "leave_blank": false,
       "faces": [
         {
           "kind": "cartoon",
@@ -437,6 +455,7 @@
     "m-cartoon-bold-lines-reaper.png": {
       "size": [1280, 1515],
       "categories": ["cartoon"],
+      "leave_blank": false,
       "flat_colors": [
         "#ffffff", "#525252", "#dddddd", "#999999", "#171717", "#2d2d2d", "#fff6db", "#845130",
         "#fffaeb", "#482c1a", "#bb9f8d", "#b6b09f", "#a7a08c", "#2a7fff"
@@ -448,6 +467,7 @@
     "m-cartoon-complex.jpg": {
       "size": [1218, 806],
       "categories": ["cartoon", "text"],
+      "leave_blank": false,
       "text": [
         {"box": [341, 83, 215, 26], "string": "EN L'AN 2000"},
         {"box": [27, 732, 239, 35], "string": "Aviation Police"}
@@ -462,6 +482,7 @@
     "m-comics-upside-downs-writing-pig.jpg": {
       "size": [898, 1166],
       "categories": ["cartoon", "text"],
+      "leave_blank": false,
       "text": [
         {"box": [56, 38, 785, 34], "string": "THE UPSIDE DOWNS OF LITTLE LADY LOVEKINS AND OLD MAN MUFFAROO."},
         {"box": [219, 76, 466, 26], "string": "AT THE HOUSE OF THE WRITING PIG."},
