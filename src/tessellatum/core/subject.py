@@ -142,7 +142,8 @@ def find_cutout(picture_bgr: np.ndarray) -> np.ndarray:
 
     ``picture_bgr`` is an HxWx3 uint8 picture. Returns a ``CUTOUT_INPUT`` x ``CUTOUT_INPUT`` float32 map in [0, 1] over
     the whole picture, squeezed to a square as the network saw it, like ``find_subject``'s: ``mask`` stretches it onto a
-    page. Raises ``models.ModelMissing`` if the model isn't here (see ``cutout_available``).
+    page. Raises ``models.ModelMissing`` if the model isn't here (see ``cutout_available``), or won't load: a file
+    damaged after it was checked, or a runtime too old for it.
     """
     global _cutout
     picture = np.asarray(picture_bgr)
@@ -162,7 +163,10 @@ def find_cutout(picture_bgr: np.ndarray) -> np.ndarray:
             options.intra_op_num_threads = parallel.worker_count()
             options.enable_cpu_mem_arena = False  # its memory goes back after each picture (see ``text``)
             options.log_severity_level = 3  # errors only
-            _cutout = onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+            try:
+                _cutout = onnxruntime.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+            except Exception as error:  # ONNX Runtime's own errors (Fail, InvalidGraph, ...) share no base of theirs
+                raise models.ModelMissing(CUTOUT_MODEL) from error
         session = _cutout
     logits = session.run(None, {session.get_inputs()[0].name: blob})[-1]
     logits = np.asarray(logits, dtype=np.float32).reshape(logits.shape[-2:])

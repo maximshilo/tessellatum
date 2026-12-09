@@ -4,6 +4,21 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.63] - 2026-12-09
+
+### Added
+- **Background: Leave blank** paints the subject alone. It is cut out to its edge by the subject model (2.0.62), and
+  the rest of the page is paper: its shapes are sketched in light gray lines with no numbers, in the page, its painted
+  versions, the PDF, the SVG and the PNG. All the colors go to the subject, and the legend lists only those painted.
+- No region crosses the subject's edge: the regions are built with each color doubled, one inside the cut and one
+  outside, so the smallest size and the brush's rule hold on each side (Juan de Pareja's hair stays apart from the
+  dark ground behind it).
+- Where it can't, the page keeps its background as is and says why: with no subject model or an ONNX Runtime too old
+  for it, on line art, or when no subject stands out or one fills the picture. The API and the command line report
+  it as the page's first warning (`subject-model-missing`, `subject-runtime-old`, `line-art`, `no-subject`,
+  `subject-fills-frame`).
+- As is, Simpler and Simplest make the same pages as before and never run the subject model.
+
 ## [2.0.62] - 2026-12-09
 
 ### Added

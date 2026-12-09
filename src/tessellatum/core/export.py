@@ -317,12 +317,17 @@ def _page_content(
 
 
 def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> list[str]:
-    """The page as it prints, in its pixels: its lines, letters, ink, leaders and numbers, with the resources /F1 (the
-    numbers' font) and /Dk (the Darken blend mode); not ``numbered``, without the leaders and numbers (the lines
-    version). The lines are a path or several, each within the cell budget (see ``PATH_CELL_BUDGET``)."""
+    """The page as it prints, in its pixels: a blank background's sketch, its lines, letters, ink, leaders and numbers,
+    with the resources /F1 (the numbers' font) and /Dk (the Darken blend mode); not ``numbered``, without the leaders
+    and numbers (the lines version). The lines are a path or several, each within the cell budget (see
+    ``PATH_CELL_BUDGET``); the sketch is too, under them."""
     style = drawing.style
     line_width = style.line_width_mm * px_per_mm
     ops = [f"1 J 1 j {_num(line_width)} w"]
+    if drawing.sketch:
+        ops.append(f"{_gray(style.sketch_gray())} G")
+        for group in _stroke_groups(drawing.sketch, line_width, _cell_scale(drawing.size)):
+            ops += [_path(group, offset=0.5), "S"]
     if drawing.strokes:
         ops.append(f"{_gray(style.line_gray)} G")
         for group in _stroke_groups(drawing.strokes, line_width, _cell_scale(drawing.size)):

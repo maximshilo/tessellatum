@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from tessellatum.core import faces, ink, kernels, marks, mixing, redraw, subject, text, tones
+from tessellatum.core import faces, ink, kernels, marks, mixing, models, redraw, subject, text, tones
 from tessellatum.core.edits import EditOutcome, Footprint, RegionEdit, apply_edits
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.labels import text_box_size
@@ -40,6 +40,7 @@ from tessellatum.core.regions import (
     split_areas,
     weight_map,
 )
+from tessellatum.core.boundaries import trace_boundaries
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, ink_coverage, render_page
 from tessellatum.core import strokes as brush
 from tessellatum.core.strokes import DetailStroke
@@ -51,9 +52,29 @@ PREVIEW_LONG_EDGE = 1100
 # How much of the page's detail the background gets: everywhere but the faces and subject found, on a picture drawn
 # from its colors. Each choice is how many eighths a pixel there counts toward its region's area (see
 # ``regions.weight_map``): once as it is, half for simpler, so its regions are at least twice the smallest, a quarter
-# for simplest, four times.
-AS_IS, SIMPLER, SIMPLEST = "As is", "Simpler", "Simplest"
-BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_UNIT // 4}
+# for simplest, four times. Leave blank keeps the subject, cut out to its edge, and leaves the rest unpainted: its
+# regions, as broad as simplest's, are only sketched, in light lines with no numbers (see ``_kept_subject``).
+AS_IS, SIMPLER, SIMPLEST, LEAVE_BLANK = "As is", "Simpler", "Simplest", "Leave blank"
+BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_UNIT // 4, LEAVE_BLANK: WEIGHT_UNIT // 4}
+# Why a page asked to leave its background blank was made as is instead (``GeneratedPage.notice``), by code, as the
+# window, the API and the command line tell it.
+MODEL_MISSING, OLD_RUNTIME, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
+    "subject-model-missing", "subject-runtime-old", "no-subject", "subject-fills-frame", "line-art"
+)
+NOTICES = {
+    MODEL_MISSING: "Leaving the background blank needs the subject model, which isn't here, so the background is kept "
+                   "as is. Download it once from the Background choice (or: tessellatum-cli models download).",
+    OLD_RUNTIME: "Leaving the background blank needs ONNX Runtime 1.25 or later (on Python 3.11 or later), so the "
+                 "background is kept as is.",
+    NO_SUBJECT: "No subject stands out from this picture's background, so the background is kept as is.",
+    FILLS_FRAME: "The subject fills the picture: there is no background to leave blank, so it is kept as is.",
+    LINE_ART: "Line art is drawn by its own lines, which a blank background would cut through, so the background is "
+              "kept as is.",
+}
+# A subject cut out covering less of the picture than this is no subject: a texture's stray patch, a speck (T9).
+MIN_KEPT_SHARE = 0.02
+# And one covering more is the whole picture: nothing would be left blank but a sliver (T9).
+MAX_KEPT_SHARE = 0.97
 
 # A page is made with this many pixels across its brush, by default (see ``working_long_edge``): enough for the brush to
 # tell a region as wide as itself from a sliver, and for the regions' edges to follow the picture's finer than the
@@ -332,6 +353,10 @@ class PageModel:
     # and the pixels each one made changed (``edits.Footprint``; None for one not made).
     edit_outcomes: tuple[EditOutcome, ...] = ()
     edit_footprints: tuple[Footprint | None, ...] = ()
+    # A page that leaves its background blank (``LEAVE_BLANK``): the background's sketch, as the page draws it, and
+    # whether it was left blank (no region there, -1 on the map); empty and False on every other page.
+    sketch: list[np.ndarray] = field(default_factory=list)
+    left_blank: bool = False
 
 
 @dataclass
@@ -350,6 +375,8 @@ class GeneratedPage:
     # mixing (see ``Handling.mix_paints``). The legend lists the mixed colors after the paints.
     mixes: list[list[str] | None] = field(default_factory=list)
     lines: Image.Image | None = None  # "L": ``page`` without its numbers and leaders (the lines version)
+    # Why a page asked to leave its background blank was made as is instead: a key of ``NOTICES``; None on any other.
+    notice: str | None = None
     _images: dict[Version, Image.Image] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def image(self, version: Version = Version.PAGE) -> Image.Image:
@@ -792,6 +819,8 @@ def draw_page(
         thin_px = print_scale((w, h), paper).mm_to_px(handling.thin_ink_mm)
         clearable = detail_ink(region_id_map, printed_ink, thin_px / 2, style.line_width_px((w, h)))
     check_cancelled()
+    if model.left_blank and found_text and not same_size:  # as the page drawn from: none in the blank background
+        found_text = _lines_in(found_text, region_id_map >= 0)
     letters = text.lettering(resized, found_text) if found_text else None
     if letters is not None and not same_size:  # the page drawn from has them so already
         # As ``generate`` prints them: inside a line of text, the letters in place of the ink lying in a region.
@@ -800,9 +829,10 @@ def draw_page(
         if clearable is not None:
             clearable = clearable & ~letters.area
     if same_size:
-        strokes = model.strokes
+        strokes, sketch = model.strokes, model.sketch
     else:
         strokes = [redraw.scaled_points(stroke, sx, sy) for stroke in model.strokes]
+        sketch = [redraw.scaled_points(stroke, sx, sy) for stroke in model.sketch]
         # Where the regions and the lines still part by a pixel, nothing printed between two regions, a dot of line
         # goes on the pixel. (Inside a line of text, printed ink lying in a region doesn't print: the letters do.)
         solid = printed_ink if letters is None else printed_ink & ((region_id_map < 0) | ~letters.area)
@@ -822,7 +852,7 @@ def draw_page(
     )
     printing = dict(
         ink=printed_ink, ink_gray=model.ink_gray, clearable=clearable, lettering=letters, min_side_area_px=min_area_px,
-        vector=vector,
+        vector=vector, sketch=sketch,
     )
     rendered = render_page(
         (w, h), regions, region_id_map, style, check_cancelled=check_cancelled, strokes=strokes, **printing
@@ -1002,6 +1032,9 @@ class _PageRegions:
     ink_gray: int
     letters: text.Lettering | None
     ink_unlettered: np.ndarray | None
+    # A page that leaves its background blank: the background's regions, which the page only sketches (their ids, -1
+    # elsewhere: on the subject, which ``region_id_map`` has alone); None on every other page.
+    background: np.ndarray | None = None
 
 
 def _read_only(*arrays) -> None:
@@ -1081,10 +1114,15 @@ def _page_regions(
     min_width_px: float,
     thin_px: float,
     check_cancelled: Callable[[], None],
+    kept: np.ndarray | None = None,
 ) -> _PageRegions:
     """The region stage of ``_make_page``: the regions of ``resized``, its page, from ``labels``, its quantized colors,
     as the difficulty and the handling ask, and the ink printed with them. ``found_text`` is the lines of text found in
-    it, whose letters are printed. ``levels`` is how much detail each part of it gets (see ``_detail_levels``)."""
+    it, whose letters are printed. ``levels`` is how much detail each part of it gets (see ``_detail_levels``).
+
+    ``kept`` (HxW bool), on a page that leaves its background blank, is the subject cut out: no region spans its edge,
+    each side keeping the brush's rule and the smallest size, and the regions outside it are the page's background,
+    left blank (``_PageRegions.background``). Picture drawn from its colors only."""
     h, w = resized.shape[:2]
     ink_gray = 0
     region_labels = labels
@@ -1104,24 +1142,47 @@ def _page_regions(
     # colors that do not exist.
     # Asked to, a region's corners keep their points where the picture shows them plainly, rather than being rounded
     # to the brush; by default every corner is rounded.
+    colors = len(palette_bgr)
+    built_palette = palette_bgr
+    if kept is not None:
+        # Left blank, the background's colors are colors of their own, each one past the palette's: a region is the
+        # subject's or the background's, never both, and the brush's rule holds on each side of the cut.
+        region_labels = np.where(kept, region_labels, region_labels + colors).astype(np.int32)
+        built_palette = np.vstack([palette_bgr, palette_bgr])
     corner_rule = None
     if params.sharpest_corner_deg < 180:
-        corner_rule = CornerRule(params.sharpest_corner_deg, params.corner_contrast_de00, resized, palette_bgr)
+        corner_rule = CornerRule(params.sharpest_corner_deg, params.corner_contrast_de00, resized, built_palette)
     # How many times each pixel counts toward its region's area: more in the faces and subject, so their regions may
     # be smaller, less in the background if it is to be simpler, and as the strokes move it (see ``_detail_levels``).
     weights = levels.weights
     region_id_map, region_color = build_regions(
-        region_labels, len(palette_bgr), min_area_px, min_width_px, corners=corner_rule, weights=weights
+        region_labels, len(built_palette), min_area_px, min_width_px, corners=corner_rule, weights=weights
     )
+    background = None
+    if kept is not None:
+        # The background's regions come off the page, which keeps the subject's alone; the sketch is drawn from them.
+        behind = np.zeros(region_id_map.shape, dtype=bool)
+        on_map = region_id_map >= 0
+        behind[on_map] = region_color[region_id_map[on_map]] >= colors
+        background = np.where(behind, region_id_map, -1).astype(np.int32)
+        region_id_map = np.where(behind, -1, region_id_map).astype(np.int32)
     if ink_mask is None:
         # Fur, foliage and stone leave the regions ragged edges no brush can follow: they are settled by a vote of
         # the page around each pixel, held to the picture's own edges. Line art's edges are its ink.
         # Where the strokes asked for more detail than the app chose, the vote reaches less far.
         eased = {} if levels.easing is None else {"easing": levels.easing}
+        built_color = region_color
         region_id_map, region_color = smooth_regions(
-            resized, region_id_map, region_color, palette_bgr, min_area_px, min_width_px, levels.detail,
+            resized, region_id_map, built_color, built_palette, min_area_px, min_width_px, levels.detail,
             params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights, **eased,
         )
+        if background is not None:  # the sketch's lines settled as the page's are: each side alone, the other none
+            background, _ = smooth_regions(
+                resized, background, built_color, built_palette, min_area_px, min_width_px, levels.detail,
+                params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights, **eased,
+            )
+    if kept is not None:
+        region_color = np.where(region_color >= colors, region_color - colors, region_color).astype(region_color.dtype)
     if in_faces is not None:
         # A face's skin or fur is painted in a few large tones: each region there in the color nearest it, and the ones
         # a faint step from a neighbor joined to it.
@@ -1166,10 +1227,55 @@ def _page_regions(
             # Line art prints in the artwork's own ink. Elsewhere the ink's gray is the picture's under the printed ink,
             # and in the lines of text under their darker side: light letters print in the tone of their dark ground.
             ink_gray = ink.ink_gray(resized, np.where(letters.area, in_no_region | letters.dark, printed_ink))
-    _read_only(region_id_map, region_color, printed_ink, ink_unlettered)
+    _read_only(region_id_map, region_color, printed_ink, ink_unlettered, background)
     if letters is not None:
         _read_only(letters.area, letters.ink, letters.dark)
-    return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered)
+    return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
+
+
+def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool) -> tuple[np.ndarray | None, str | None]:
+    """What a page that leaves its background blank keeps: the subject cut out (see ``detect_cutout``), as the pixels
+    of ``resized``, its page; or None and why not, a key of ``NOTICES``: ``line_art``, or the cut-out can't run here,
+    or it finds no subject, or one filling the picture."""
+    if line_art:
+        return None, LINE_ART
+    state = subject.cutout_state()
+    if state != subject.READY:
+        return None, OLD_RUNTIME if state == subject.OLD_RUNTIME else MODEL_MISSING
+    try:
+        kept = detect_cutout(image_bgr, resized)
+    except models.ModelMissing:  # the file won't load, though it is the published one
+        return None, MODEL_MISSING
+    share = float(kept.mean())
+    if share < MIN_KEPT_SHARE:
+        return None, NO_SUBJECT
+    if share > MAX_KEPT_SHARE:
+        return None, FILLS_FRAME
+    return kept, None
+
+
+def _lines_in(found_text: list, kept: np.ndarray) -> list:
+    """The lines of ``found_text`` mostly in ``kept`` (HxW bool): a blank background prints no letters."""
+    size = kept.shape[1::-1]
+    inside = []
+    for line in found_text:
+        box = text.mask([line], size)
+        if box.any() and np.count_nonzero(box & kept) * 2 >= np.count_nonzero(box):
+            inside.append(line)
+    return inside
+
+
+def _sketch(background: np.ndarray, smoothing_px: float) -> list[np.ndarray]:
+    """The lines between the regions of a background left blank (``_PageRegions.background``), smoothed by
+    ``smoothing_px``: not along the subject's edge, which the page's own lines draw, nor the page's."""
+    h, w = background.shape
+    lines = trace_boundaries(background, smoothing_px=smoothing_px, ink=background < 0)
+    inside = []
+    for line in lines:
+        on_edge = (line[:, 0] < 0.5) | (line[:, 0] > w - 1.5) | (line[:, 1] < 0.5) | (line[:, 1] > h - 1.5)
+        if np.count_nonzero(on_edge) < 0.9 * len(line):
+            inside.append(line)
+    return inside
 
 
 def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_color, palette_bgr, printed_ink,
@@ -1239,16 +1345,33 @@ def _make_page(
     halo_px = max(1.0, print_scale((w, h)).mm_to_px(ink.HALO_MM))
     report("ink")
 
+    # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
+    # is, the same page, and says why (``GeneratedPage.notice``).
+    asked, kept, notice = handling, None, None
+    if handling.background == LEAVE_BLANK:
+        stages.start("detect")
+        kept, notice = _kept_subject(image_bgr, resized, ink_mask is not None)
+        if kept is None:
+            handling = replace(handling, background=AS_IS)
+
     # A picture drawn from its colors spends more detail on its subject and its faces, and keeps their colors apart as
     # the screen shows them (see ``quantize``). Line art's are drawn by its own ink.
     detail = in_faces = None
     in_subject = np.zeros((h, w), dtype=bool)
-    if ink_mask is None and handling.detail:
-        stages.start("detect")
-        found = detect_faces(image_bgr, resized)
-        if found:
-            in_faces = faces.mask(found, (w, h))
-        in_subject = detect_subject(image_bgr, resized)
+    if ink_mask is None and (handling.detail or kept is not None):
+        if kept is None:
+            stages.start("detect")
+        if handling.detail:
+            found = detect_faces(image_bgr, resized)
+            if found:
+                in_faces = faces.mask(found, (w, h))
+        if kept is not None:  # the cut-out is the subject, and a face in the background is left blank with it
+            in_subject = kept
+            if in_faces is not None:
+                in_faces = in_faces & kept
+                in_faces = in_faces if in_faces.any() else None
+        else:
+            in_subject = detect_subject(image_bgr, resized)
         detail = in_subject | in_faces if in_faces is not None else in_subject
         if not detail.any():
             detail = None
@@ -1265,11 +1388,13 @@ def _make_page(
         # Line art's colors are taken around its ink, unless line art is turned off (see ``Handling``).
         ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
          handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
-         tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else ()),
+         tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else (),
+         kept is not None),
+        # Left blank, the background takes none of the colors: the subject has them all.
         lambda: quantize(
             resized, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
             halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
-            paints_bgr=_paints_bgr(handling.paints), mix=mix_rule, faces=in_faces,
+            paints_bgr=_paints_bgr(handling.paints), mix=mix_rule, faces=in_faces, within=kept,
         ),
     )
     labels, palette_bgr = quantized[:2]
@@ -1285,6 +1410,8 @@ def _make_page(
     if handling.text:
         stages.start("text")
         found_text = detect_text(image_bgr, resized, handling.text_max_height_mm)
+        if kept is not None:
+            found_text = _lines_in(found_text, kept)
     check_cancelled()
     stages.start("regions")
     # The regions depend on the picture, its page's size, the difficulty, the handling and the paper, and on nothing
@@ -1296,7 +1423,7 @@ def _make_page(
         lambda: _page_regions(
             resized, labels, palette_bgr, ink_mask, halo_px, levels, in_faces, found_text, params, handling,
             paper,
-            min_area_px, min_width_px, thin_px, check_cancelled,
+            min_area_px, min_width_px, thin_px, check_cancelled, kept,
         ),
     )
     region_id_map, region_color, printed_ink = made.region_id_map, made.region_color, made.printed_ink
@@ -1338,11 +1465,18 @@ def _make_page(
     check_cancelled()
     stages.start("contours")
     regions, used_color_indices, remap = numbered(region_id_map)
+    sketch = []
+    if made.background is not None:
+        smoothing_px = style.smoothing_px((w, h))
+        sketch = _cache.get_or_compute(
+            image_bgr, ("sketch", long_edge, params, replace(handling, edits=()), style.paper_format, smoothing_px),
+            lambda: _sketch(made.background, smoothing_px),
+        )
     report("contours")
 
     check_cancelled()
     stages.start("render")
-    printing = dict(ink=printed_ink, ink_gray=ink_gray, lettering=letters, min_side_area_px=min_area_px)
+    printing = dict(ink=printed_ink, ink_gray=ink_gray, lettering=letters, min_side_area_px=min_area_px, sketch=sketch)
     rendered = render_page(
         (w, h), regions, region_id_map, style, clearable=clearable, check_cancelled=check_cancelled, **printing
     )
@@ -1415,13 +1549,13 @@ def _make_page(
         )
 
     model = PageModel(
-        params=params, style=style, handling=handling, region_id_map=region_id_map, region_color=painting.region_color,
+        params=params, style=style, handling=asked, region_id_map=region_id_map, region_color=painting.region_color,
         palette_bgr=palette_bgr[order], palette_rgb=painting.palette_rgb, legend_size=len(used_color_indices),
         printed_ink=printing["ink"], clearable=clearable, ink_gray=ink_gray, strokes=rendered.strokes,
         labels=rendered.labels, line_art=line_art, ink_lines=ink_lines, drawn_from_colors=ink_mask is None,
         mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
         detail_areas=levels.areas, detail_base=levels.base, smoothing_areas=levels.smoothing,
-        edit_outcomes=edit_outcomes, edit_footprints=edit_footprints,
+        edit_outcomes=edit_outcomes, edit_footprints=edit_footprints, sketch=sketch, left_blank=kept is not None,
     )
     stages.end()
     return GeneratedPage(
@@ -1430,6 +1564,7 @@ def _make_page(
         palette_rgb=palette_rgb,
         color_names=names,
         mixes=used_mixes,
+        notice=notice,
         num_colors_used=len(used_color_indices),
         num_regions=len(regions),
         analysis=analysis,
