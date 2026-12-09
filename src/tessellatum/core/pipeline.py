@@ -66,15 +66,21 @@ NOTICES = {
                    "as is. Download it once from the Background choice (or: tessellatum-cli models download).",
     OLD_RUNTIME: "Leaving the background blank needs ONNX Runtime 1.25 or later (on Python 3.11 or later), so the "
                  "background is kept as is.",
-    NO_SUBJECT: "No subject stands out from this picture's background, so the background is kept as is.",
+    NO_SUBJECT: "No one subject stands out from this picture's background, so the background is kept as is. If the "
+                "subject is small, crop to it (Frame) and leave the background blank again.",
     FILLS_FRAME: "The subject fills the picture: there is no background to leave blank, so it is kept as is.",
     LINE_ART: "Line art is drawn by its own lines, which a blank background would cut through, so the background is "
               "kept as is.",
 }
-# A subject cut out covering less of the picture than this is no subject: a texture's stray patch, a speck (T9).
-MIN_KEPT_SHARE = 0.02
-# And one covering more is the whole picture: nothing would be left blank but a sliver (T9).
+# A subject cut out covering less of the picture than this is no subject: a texture's stray patch, a speck. The
+# subjectless photographs of the benchmark keep 0-1.7%; every subject at least 21% (blank-background T9).
+MIN_KEPT_SHARE = 0.05
+# And one covering more is the whole picture: nothing would be left blank but a sliver (the lion's close-up keeps 93%).
 MAX_KEPT_SHARE = 0.97
+# A cut-out unsure of this share of the picture or more, its map between ``UNSURE`` and 1 - ``UNSURE``, has found no
+# one subject but a patch of a texture filling the frame: the brick facade's is 2.3%, every subject's at most 0.9% (T9).
+MAX_UNSURE_SHARE = 0.015
+UNSURE = 0.2
 
 # A page is made with this many pixels across its brush, by default (see ``working_long_edge``): enough for the brush to
 # tell a region as wide as itself from a sliver, and for the regions' edges to follow the picture's finer than the
@@ -623,6 +629,21 @@ def detect_subject(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
     return subject.mask(probability, resized.shape[1::-1])
 
 
+def _cutout_map(image_bgr: np.ndarray) -> np.ndarray:
+    """``subject.find_cutout``'s map of ``image_bgr``, found at preview size once per picture and kept."""
+    picture = _cache.get_or_compute(
+        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
+    )
+    return _cache.get_or_compute(image_bgr, ("cutout",), lambda: subject.find_cutout(picture))
+
+
+def cutout_doubt(image_bgr: np.ndarray) -> float:
+    """The share of the cut-out's map (see ``detect_cutout``) it is unsure of: between ``UNSURE`` and 1 - ``UNSURE``.
+    Raises ``models.ModelMissing`` without its model."""
+    probability = _cutout_map(image_bgr)
+    return float(((probability > UNSURE) & (probability < 1 - UNSURE)).mean())
+
+
 def detect_cutout(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
     """The picture's subject cut out to its edge, for a page that leaves its background blank, as the pixels of
     ``resized``, its page (see ``subject.find_cutout``). Raises ``models.ModelMissing`` without its model.
@@ -630,11 +651,7 @@ def detect_cutout(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
     It is found once per picture, on it at preview size, as the subject is, and kept in the stage cache: any setting
     changed after uses it again.
     """
-    picture = _cache.get_or_compute(
-        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
-    )
-    probability = _cache.get_or_compute(image_bgr, ("cutout",), lambda: subject.find_cutout(picture))
-    return subject.mask(probability, resized.shape[1::-1])
+    return subject.mask(_cutout_map(image_bgr), resized.shape[1::-1])
 
 
 def detect_text(
@@ -1236,7 +1253,7 @@ def _page_regions(
 def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool) -> tuple[np.ndarray | None, str | None]:
     """What a page that leaves its background blank keeps: the subject cut out (see ``detect_cutout``), as the pixels
     of ``resized``, its page; or None and why not, a key of ``NOTICES``: ``line_art``, or the cut-out can't run here,
-    or it finds no subject, or one filling the picture."""
+    or it finds no subject (too little of the picture, or a map too unsure of where it is), or one filling it."""
     if line_art:
         return None, LINE_ART
     state = subject.cutout_state()
@@ -1244,10 +1261,11 @@ def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool) ->
         return None, OLD_RUNTIME if state == subject.OLD_RUNTIME else MODEL_MISSING
     try:
         kept = detect_cutout(image_bgr, resized)
+        doubt = cutout_doubt(image_bgr)
     except models.ModelMissing:  # the file won't load, though it is the published one
         return None, MODEL_MISSING
     share = float(kept.mean())
-    if share < MIN_KEPT_SHARE:
+    if share < MIN_KEPT_SHARE or doubt >= MAX_UNSURE_SHARE:
         return None, NO_SUBJECT
     if share > MAX_KEPT_SHARE:
         return None, FILLS_FRAME
