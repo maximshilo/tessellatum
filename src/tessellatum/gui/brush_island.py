@@ -1,6 +1,6 @@
 """The detail brush's island: its tools in a small bar floating over the canvas while a brush is on.
 
-The three brushes (More Detail, Simpler, the Eraser) are the Edit menu's own commands, so a button, the menu and the
+The brushes (More Detail, Simpler, the Eraser, and Leave blank's Keep and Blank) are the Edit menu's own commands, so a button, the menu and the
 shortcut always agree on which brush is on. The size is a slider, from the smallest brush to the largest on a log
 scale so that a step is the same share of the brush at either end, with a dot beside it as large as the brush is
 (within the island's height); [ and ] on the canvas move it too. Clear takes every stroke away, and Done turns the
@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from tessellatum.core.strokes import DEFAULT_STRENGTH, ERASE, MAX_STRENGTH, MORE
+from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_STRENGTH, MORE, SIMPLER
 from tessellatum.gui import theme
 from tessellatum.gui.i18n import translate
 from tessellatum.gui.theme import icons
@@ -44,7 +44,7 @@ SIZE_STEPS = 100
 DOT_MIN, DOT_MAX = 3.0, 20.0
 
 # The brushes' commands, in the island's order.
-BRUSH_COMMANDS = ("brush_more", "brush_simpler", "brush_erase")
+BRUSH_COMMANDS = ("brush_more", "brush_simpler", "brush_erase", "brush_keep", "brush_blank")
 
 
 class SizeDot(QWidget):
@@ -285,17 +285,18 @@ class BrushIsland(FloatingIsland):
             group.button(value).setChecked(True)
 
     def set_kind(self, kind: str | None) -> None:
-        """Name the strengths for the brush ``kind`` that is on: what more steps of each do with it. The Eraser has
-        none."""
+        """Name the strengths for the brush ``kind`` that is on: what more steps of each do with it. The Eraser, Keep
+        and Blank have none."""
+        strong = kind in (MORE, SIMPLER)
         if kind == MORE:
             names = (translate("brush_island", "More regions"), translate("brush_island", "Less smoothing"))
         else:
             names = (translate("brush_island", "Fewer regions"), translate("brush_island", "More smoothing"))
         for label, group, name in zip(self.strength_labels, self.strength_groups, names):
             label.setText(name)
-            label.setEnabled(kind != ERASE)
+            label.setEnabled(strong)
             for value, button in enumerate(group.buttons()):
-                button.setEnabled(kind != ERASE)
+                button.setEnabled(strong)
                 if value == 1:
                     steps = translate("brush_island", "{name}: 1 step a stroke").format(name=name)
                 else:

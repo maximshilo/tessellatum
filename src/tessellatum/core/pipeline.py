@@ -1091,7 +1091,7 @@ def _detail_levels(
     elsewhere = BACKGROUNDS[handling.background] if found is not None else WEIGHT_UNIT
     base = weight_map((h, w), found, params.detail_weight, elsewhere)
     base_areas = None if base is None else _levels(base)
-    if not handling.strokes:
+    if not any(stroke.kind not in brush.CUT_KINDS for stroke in handling.strokes):  # keep and blank move no detail
         return _Detail(found, base, None, base_areas, base_areas, None)
     chosen = base if base is not None else np.full((h, w), WEIGHT_UNIT, dtype=np.uint8)
     weights = brush.weights_with_strokes(handling.strokes, chosen, WEIGHT_UNIT)
@@ -1250,10 +1250,13 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
 
 
-def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool) -> tuple[np.ndarray | None, str | None]:
+def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
+                  strokes: tuple[DetailStroke, ...] = ()) -> tuple[np.ndarray | None, str | None]:
     """What a page that leaves its background blank keeps: the subject cut out (see ``detect_cutout``), as the pixels
-    of ``resized``, its page; or None and why not, a key of ``NOTICES``: ``line_art``, or the cut-out can't run here,
-    or it finds no subject (too little of the picture, or a map too unsure of where it is), or one filling it."""
+    of ``resized``, its page, and the painter's keep and blank ``strokes`` moving it (see ``strokes.cut_with_strokes``);
+    or None and why not, a key of ``NOTICES``: ``line_art``, or the cut-out can't run here, or it finds no subject (too
+    little of the picture, or, unless the painter has said where it is, a map too unsure of where it is), or one
+    filling it."""
     if line_art:
         return None, LINE_ART
     state = subject.cutout_state()
@@ -1264,8 +1267,11 @@ def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool) ->
         doubt = cutout_doubt(image_bgr)
     except models.ModelMissing:  # the file won't load, though it is the published one
         return None, MODEL_MISSING
+    painted = any(stroke.kind in brush.CUT_KINDS for stroke in strokes)
+    if painted:
+        kept = brush.cut_with_strokes(strokes, kept)
     share = float(kept.mean())
-    if share < MIN_KEPT_SHARE or doubt >= MAX_UNSURE_SHARE:
+    if share < MIN_KEPT_SHARE or (doubt >= MAX_UNSURE_SHARE and not painted):
         return None, NO_SUBJECT
     if share > MAX_KEPT_SHARE:
         return None, FILLS_FRAME
@@ -1368,7 +1374,7 @@ def _make_page(
     asked, kept, notice = handling, None, None
     if handling.background == LEAVE_BLANK:
         stages.start("detect")
-        kept, notice = _kept_subject(image_bgr, resized, ink_mask is not None)
+        kept, notice = _kept_subject(image_bgr, resized, ink_mask is not None, handling.strokes)
         if kept is None:
             handling = replace(handling, background=AS_IS)
 

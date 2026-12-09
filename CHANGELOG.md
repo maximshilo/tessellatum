@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.65] - 2026-12-09
+
+### Added
+- **Keep and Blank brushes** for Background: Leave blank (Edit > Detail Brush, and on the brush's island): Keep paints
+  over what belongs to the subject but was left blank, and the page keeps and paints it; Blank leaves blank what was
+  kept but isn't the subject. They are strokes like the detail brush's: saved in the project, one step to undo each,
+  made again after each change, and the Eraser puts back the app's own cut. The lock keeper's page, the worst cut of
+  the benchmark's twelve (0.78 of his exact outline: the raft he stands on and the pole's end kept), is fixed with two
+  Blank strokes (over 0.9). They move neither the detail nor the smoothing, and wait, disabled with the reason, until
+  the page leaves its background blank. With them painted, the page trusts the painter's cut where the app found no
+  one subject.
+
 ## [2.0.64] - 2026-12-09
 
 ### Changed

@@ -109,6 +109,13 @@ less (no smoothing at all) to two steps more. **Eraser** (Ctrl+Shift+E) takes th
 to what the app chose. Each stroke is one step to undo, the page is made again a moment after the last one, and
 **Clear Detail Strokes** takes them all away.
 
+With **Background: Leave blank**, two more brushes fix the subject the app cut out by hand: **Keep** paints over what
+belongs to the subject but was left blank, and the page keeps and paints it; **Blank** paints over what was kept but
+isn't the subject (a raft under a figure, a pole's end), and the page leaves it blank. They have no strengths; the
+Eraser puts back the app's own cut where it paints, and the canvas says "Kept here: painted" or "Left blank here"
+under the pointer. They are kept, undone and made again with the other strokes. With them painted, the page trusts
+your cut even where the app found no one subject.
+
 With the brush on, the left button paints instead of moving the page; Space+drag and the middle button still move it.
 [ and ] make the brush smaller and larger, as the slider does (the status bar says its size), and it shows as a ring
 under the pointer. Rest the pointer a moment and the canvas says how much detail is under it: "Detail here: 3 steps

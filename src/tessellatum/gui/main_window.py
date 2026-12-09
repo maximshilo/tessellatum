@@ -59,8 +59,9 @@ from tessellatum.core import difficulty, export, measures, mixing, page_facts, p
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.pipeline import LEAVE_BLANK, MODEL_MISSING, OLD_RUNTIME, GeneratedPage
 from tessellatum.core.strokes import (
+    CUT_KINDS,
     ERASE,
     LEAST_SMOOTHING,
     LEAST_STEPS,
@@ -2332,12 +2333,27 @@ class MainWindow(QMainWindow):
                                             "works on photographs and paintings.")
         return None
 
+    def _cut_reason(self) -> str | None:
+        """Why Keep and Blank can't be used on the page shown, though the brush can, or None if they can."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or model.handling.background != LEAVE_BLANK:
+            return translate("main_window", "Keep and Blank move the subject Background: Leave blank keeps: choose "
+                                            "it first.")
+        if page.notice in (MODEL_MISSING, OLD_RUNTIME):
+            return translate("main_window", "Keep and Blank need the subject model, as Leave blank does.")
+        return None
+
     def _sync_brush_commands(self) -> None:
         commands = self.commands
         reason = self._brush_reason()
+        cut_reason = reason or self._cut_reason()
         for command_id, tip in self._brush_tips.items():
-            commands[command_id].setEnabled(reason is None)
-            commands[command_id].setToolTip(tip if reason is None else f"{reason} {tip}")
+            why = cut_reason if command_id in (BRUSH_ACTIONS[kind] for kind in CUT_KINDS) else reason
+            commands[command_id].setEnabled(why is None)
+            commands[command_id].setToolTip(tip if why is None else f"{why} {tip}")
+            if why is not None and command_id in BRUSH_ACTIONS.values() and commands[command_id].isChecked():
+                commands[command_id].setChecked(False)
         if reason is not None:
             for command_id in BRUSH_ACTIONS.values():
                 if commands[command_id].isChecked():
@@ -2391,9 +2407,13 @@ class MainWindow(QMainWindow):
         model = page.model if page is not None else None
         if model is None or not model.drawn_from_colors:
             return None
-        levels = self.detail_levels()
         h, w = model.region_id_map.shape
         row, col = min(max(int(y * h), 0), h - 1), min(max(int(x * w), 0), w - 1)
+        if self.brush_kind() in CUT_KINDS:
+            if model.region_id_map[row, col] >= 0:
+                return translate("main_window", "Kept here: painted")
+            return translate("main_window", "Left blank here")
+        levels = self.detail_levels()
         level = int(levels[row, col]) if levels is not None else 0
         base = int(model.detail_base[row, col]) if model.detail_base is not None else 0
         if level in (MOST_STEPS, LEAST_STEPS):
@@ -2436,7 +2456,7 @@ class MainWindow(QMainWindow):
             self.erase_edits(points, radius)
             return
         regions, smoothing = self._strengths
-        if kind != ERASE and regions == smoothing == 0:
+        if kind in (MORE, SIMPLER) and regions == smoothing == 0:
             self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
             return
         framing = self.controls.framing()
