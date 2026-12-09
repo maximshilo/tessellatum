@@ -1072,6 +1072,10 @@ def test_face_fidelity_scores_the_painting_inside_the_face_boxes_and_counts_over
     assert bm.face_fidelity(source, inside, [face, overlapping]) == scores
     assert bm.face_fidelity(source, source, [face]) == {"face_de00_mean": 0.0, "face_ssim": 1.0}
     assert bm.face_fidelity(source, inside, []) == {"face_de00_mean": None, "face_ssim": None}
+    within = np.zeros(source.shape[:2], dtype=bool)
+    within[:, 20:] = True  # the face box's right half, which the painting keeps
+    assert bm.face_fidelity(source, inside, [face], within=within)["face_de00_mean"] == 0
+    assert bm.face_fidelity(source, inside, [face], within=~np.ones_like(within)) == {"face_de00_mean": None, "face_ssim": None}
 
 
 def test_ssim_gray_is_the_mean_of_the_ssim_map():

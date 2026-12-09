@@ -65,6 +65,13 @@ def test_parses_every_kind_of_annotation():
     assert not info.exact_colors  # unless the entry says so, colors are cluster centers of printed colors
 
 
+def test_leave_blank_s_expectation_is_read_and_kept_at_any_size():
+    images = _parse({"a.png": _entry(leave_blank=True), "b.png": _entry(leave_blank=False), "c.png": _entry()})
+
+    assert [images[name].leave_blank for name in ("a.png", "b.png", "c.png")] == [True, False, None]
+    assert images["a.png"].scaled_to((100, 50)).leave_blank is True
+
+
 def test_exact_colors_are_the_files_own_and_stay_exact_at_any_size():
     info = _parse({"a.png": _entry(flat_colors=["#ffffff", "#ff0000"], ink_colors=["#000000"], exact_colors=True)})["a.png"]
 
@@ -98,6 +105,7 @@ def test_exact_colors_are_the_files_own_and_stay_exact_at_any_size():
         (_entry(flat_colors=["#000000"], ink_colors=["#000000"]), "both a flat color and an ink color"),
         (_entry(flat_colors=["#000000"], exact_colors="yes"), "exact_colors must be true or false"),
         (_entry(exact_colors=True), "exact_colors says the colors are exact, but there are none"),
+        (_entry(leave_blank="yes"), "leave_blank must be true or false"),
         (_entry(subjects=[{"outline": [[0, 0], [10, 0]]}]), "a list of at least 3 [x, y] points in integer pixels"),
         (_entry(subjects=[{"outline": [[0, 0], [10, 0], [10.5, 5]]}]), "at least 3 [x, y] points in integer pixels"),
         (_entry(subjects=[{"outline": [[0, 0], [10, 0], [True, 5]]}]), "at least 3 [x, y] points in integer pixels"),
