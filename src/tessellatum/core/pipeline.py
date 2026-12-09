@@ -596,6 +596,20 @@ def detect_subject(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
     return subject.mask(probability, resized.shape[1::-1])
 
 
+def detect_cutout(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
+    """The picture's subject cut out to its edge, for a page that leaves its background blank, as the pixels of
+    ``resized``, its page (see ``subject.find_cutout``). Raises ``models.ModelMissing`` without its model.
+
+    It is found once per picture, on it at preview size, as the subject is, and kept in the stage cache: any setting
+    changed after uses it again.
+    """
+    picture = _cache.get_or_compute(
+        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
+    )
+    probability = _cache.get_or_compute(image_bgr, ("cutout",), lambda: subject.find_cutout(picture))
+    return subject.mask(probability, resized.shape[1::-1])
+
+
 def detect_text(
     image_bgr: np.ndarray, resized: np.ndarray, max_height_mm: float = text.MAX_BOX_HEIGHT_MM
 ) -> list[text.TextLine]:

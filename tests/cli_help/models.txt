@@ -1,0 +1,13 @@
+usage: tessellatum-cli models [-h] [--to FOLDER] [-q] [{list,download}]
+
+List the models Tessellatum downloads rather than keeps in its source, and whether each is here; or
+download them, once, into the app's data folder (or --to FOLDER). The app's own builds already
+include them. Each download is checked against its published SHA-256.
+
+positional arguments:
+  {list,download}  list (default) or download
+
+options:
+  -h, --help       show this help message and exit
+  --to FOLDER      download into this folder instead of the app's data folder
+  -q, --quiet      only errors on stderr

@@ -11,6 +11,9 @@ try {
 
     & ".venv\Scripts\python.exe" -m pip install --upgrade pip
     & ".venv\Scripts\python.exe" -m pip install -e ".[dev]"
+    # The models too large for the source (src/tessellatum/resources/models.json), checked, for the build to include.
+    & ".venv\Scripts\python.exe" -m tessellatum.cli models download --to src\tessellatum\resources
+    if ($LASTEXITCODE -ne 0) { throw "the models couldn't be downloaded" }
     & ".venv\Scripts\pyinstaller.exe" --noconfirm --clean `
         --workpath build\_pyinstaller_scratch --distpath dist `
         packaging\tessellatum.spec

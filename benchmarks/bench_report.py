@@ -365,6 +365,9 @@ METRICS = (
     # out. It only informs until a version is held to it.
     Metric("subject_found_iou", "subject found IoU", "{:.3f}"),
     Metric("subject_found_cutoff", "subject cut off", "{:.1%}"),
+    # The subject cut out for Leave blank (BiRefNet-lite, blank-background T6, 2.0.62), against the same mask; where its
+    # model is downloaded (core/models.py). It only informs.
+    Metric("subject_cutout_iou", "subject cut-out IoU", "{:.3f}"),
     Metric("face_de00_mean", "face ΔE00 ↓", "{:.2f}", "resembles", "lower", sigma=0.078, sigma_export=0.082, relative=True),
     Metric("face_ssim", "face SSIM ↑", "{:.3f}", "resembles", "higher", sigma=0.016, sigma_export=0.038),
     Metric("features_lost", "features lost ↓", "{:d}", "resembles", "lower", sigma=0.35, sigma_export=0.29, target=Target(0)),

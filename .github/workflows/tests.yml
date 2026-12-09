@@ -50,5 +50,18 @@ jobs:
       - name: Install
         run: python -m pip install -e ".[dev]"
 
+      # The models the app downloads rather than keeps in its source (src/tessellatum/resources/models.json), fetched
+      # into its resources as a build has them, once: kept between runs while the manifest is the same.
+      - name: Restore the downloaded models
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: src/tessellatum/resources/subject-birefnet-lite-768.onnx
+          key: models-${{ hashFiles('src/tessellatum/resources/models.json') }}
+
+      - name: Download the models
+        if: steps.models.outputs.cache-hit != 'true'
+        run: python -m tessellatum.cli models download --to src/tessellatum/resources
+
       - name: Test
         run: python -m pytest tests/ -q

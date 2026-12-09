@@ -203,3 +203,69 @@ def test_line_art_never_looks_for_its_subject(monkeypatch):
     assert result.analysis.line_art.is_line_art
     assert not result.analysis.subject.any() and not result.analysis.detail.any()
     pipeline.clear_cache()
+
+
+# -- The cut-out (BiRefNet-lite, downloaded: see core/models.py) ------------------------------------------------------
+needs_cutout = pytest.mark.skipif(
+    not subject.cutout_available(), reason="the cut-out model isn't downloaded here (tessellatum-cli models download)"
+)
+
+
+def test_the_cut_out_says_why_it_can_t_run(monkeypatch):
+    monkeypatch.setattr(subject, "runtime_version", lambda: (1, 24, 9))
+    assert subject.cutout_state() == subject.OLD_RUNTIME and not subject.cutout_available()
+    monkeypatch.setattr(subject, "runtime_version", lambda: (1, 25, 0))
+    monkeypatch.setattr(subject.models, "locate", lambda key: None)
+    assert subject.cutout_state() == subject.MISSING and not subject.cutout_available()
+
+
+def test_without_its_model_the_cut_out_raises_and_holds_nothing(monkeypatch):
+    monkeypatch.setattr(subject.models, "locate", lambda key: None)
+    subject.release_cutout()
+    with pytest.raises(subject.models.ModelMissing) as caught:
+        subject.find_cutout(_disk((200, 150)))
+    assert caught.value.key == subject.CUTOUT_MODEL and subject._cutout is None
+
+
+def test_the_cut_out_takes_an_8_bit_color_picture():
+    with pytest.raises(ValueError):
+        subject.find_cutout(np.zeros((50, 50), dtype=np.uint8))
+
+
+@needs_cutout
+def test_the_cut_out_is_the_network_s_square_view_and_the_same_every_time():
+    picture = _disk((150, 120))
+    first = subject.find_cutout(picture)
+    assert first.shape == (subject.CUTOUT_INPUT, subject.CUTOUT_INPUT) and first.dtype == np.float32
+    assert 0.0 <= first.min() and first.max() <= 1.0
+    assert np.array_equal(subject.find_cutout(picture), first)
+    subject.release_cutout()  # its memory let go; found again, the same
+    assert np.array_equal(subject.find_cutout(picture), first)
+
+
+@needs_cutout
+@pytest.mark.parametrize("name, least", [("l-photo-lion.jpg", 0.97), ("l-photo-palermo-castle.jpg", 0.97),
+                                          ("l-photo-cats-face.jpg", 0.97)])
+def test_the_cut_out_finds_what_u2net_p_misses_to_its_exact_mask(name, least):
+    # T5's numbers (blank-background T5-REPORT.md): U²-Net-p finds 0.19 of the lion and 0.31 of the castle.
+    picture = pipeline.load_image_bgr(SAMPLES / name)
+    preview = pipeline.resize_to_long_edge(picture, pipeline.PREVIEW_LONG_EDGE)
+    h, w = preview.shape[:2]
+    found = subject.mask(subject.find_cutout(preview), (w, h))
+    mask = cv2.imread(str(SAMPLES / "subjects" / f"{Path(name).stem}.png"), cv2.IMREAD_GRAYSCALE)
+    reference = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+    assert bm.subject_mask_match(found, reference)["subject_found_iou"] >= least
+
+
+@needs_cutout
+def test_the_pipeline_finds_the_cut_out_once_per_picture(monkeypatch):
+    picture = _disk((200, 150), size=(800, 600))
+    calls = []
+    find = subject.find_cutout
+    monkeypatch.setattr(subject, "find_cutout", lambda p: calls.append(1) or find(p))
+    small = np.zeros((300, 400, 3), dtype=np.uint8)
+    large = np.zeros((600, 800, 3), dtype=np.uint8)
+    first = pipeline.detect_cutout(picture, small)
+    second = pipeline.detect_cutout(picture, large)
+    assert calls == [1] and first.shape == (300, 400) and second.shape == (600, 800)
+    assert first[75, 100] and not first[10, 10] and second[150, 200]  # the disk, at each page's scale

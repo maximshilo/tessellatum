@@ -70,6 +70,7 @@ def _window() -> None:
     from PySide6.QtWidgets import QApplication
 
     from tessellatum.app import jobs, recovery
+    from tessellatum.core import models
     from tessellatum.app.presets import FILE_NAME as PRESETS_FILE
     from tessellatum.app.presets import PresetStore
     from tessellatum.gui import i18n, preferences, theme
@@ -91,11 +92,14 @@ def _window() -> None:
     # Presets of one's own, in a file of their own in the app's preferences folder.
     config = Path(QStandardPaths.writableLocation(QStandardPaths.AppConfigLocation))
     # Unsaved work kept for recovery, in the app's data folder (see ``app.recovery``).
+    data = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
     try:
-        data = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
         keeper = recovery.RecoveryStore(data / recovery.FOLDER)
     except OSError:
         keeper = None  # nowhere to keep it: the app works without
+    # The models the app downloads rather than ships in its source (``core.models``) go to its data folder too: a copy
+    # run from the source fetches them there; the app's own builds have them in their resources.
+    models.set_user_folder(data / models.FOLDER)
     window = MainWindow(store=QSettings(), presets=PresetStore(config / PRESETS_FILE), recovery=keeper)
     window.show()
     # What a crash left, offered once the window is up.

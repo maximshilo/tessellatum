@@ -82,6 +82,9 @@ FOUND_FACE_KEYS = ("faces_found", "face_found_recall", "stray_faces")
 # The subject the pipeline found, against the image's exact mask (``tests/sample_images/subjects/``, from 2.0.61): None
 # without a mask, or for versions that don't report their subject.
 FOUND_SUBJECT_KEYS = ("subject_found_iou", "subject_found_cutoff", "subject_found_islands", "subject_found_edge_f")
+# The subject cut out for Leave blank (``subject.find_cutout``, BiRefNet-lite, from 2.0.62) against the same mask, at the
+# page's size: None without a mask, for versions without it, or where its model isn't downloaded (``core.models``).
+CUTOUT_KEYS = ("subject_cutout_iou", "subject_cutout_cutoff", "subject_cutout_islands", "subject_cutout_edge_f")
 # The lines of text the pipeline found: None for versions that don't look for text (before 0.1.40); the recall also unless
 # the image's manifest entry has text, and the stray lines unless it has none.
 FOUND_TEXT_KEYS = ("text_lines_found", "text_found_recall", "stray_text_lines")
@@ -654,6 +657,7 @@ def main() -> int:
         quality.update(dict.fromkeys(SUBJECT_KEYS))
         subjects = annotations.subjects if annotations else ()
         quality.update(found_subject_scores(page_data, args.image))
+        quality.update(cutout_scores(pipeline, image_bgr, page_data.region_id_map.shape, args.image))
         if subjects:
             subject = bm.outline_pixels(page_data.region_id_map.shape, [s.outline for s in subjects])
             quality.update(bm.subject_detail(page_data.region_id_map, subject, print_scale.px_per_mm))
@@ -819,6 +823,33 @@ def found_subject_scores(page_data: PageData, image: Path) -> dict:
     h, w = page_data.subject.shape
     reference = cv2.resize(reference, (w, h), interpolation=cv2.INTER_NEAREST)
     return bm.subject_mask_match(page_data.subject, reference)
+
+
+def cutout_scores(pipeline, image_bgr, page_shape: tuple[int, int], image: Path) -> dict:
+    """The subject cut out for Leave blank (``pipeline.detect_cutout``) against ``image``'s exact mask, on a page of
+    ``page_shape`` (height, width), as ``found_subject_scores`` scores the subject found; None throughout without a
+    mask, in a version without the cut-out, or where its model isn't here (looked for as the app does)."""
+    import cv2
+    import numpy as np
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    none = dict.fromkeys(CUTOUT_KEYS)
+    path = subject_mask_path(image)
+    if not path.exists() or not hasattr(pipeline, "detect_cutout"):
+        return none
+    from tessellatum.core import models, subject
+
+    if models.user_folder() is None:
+        from tessellatum.app.datadir import models_folder
+
+        models.set_user_folder(models_folder())
+    if not subject.cutout_available():
+        return none
+    h, w = page_shape
+    found = pipeline.detect_cutout(image_bgr, np.empty((h, w, 3), dtype=np.uint8))
+    reference = cv2.resize(cv2.imread(str(path), cv2.IMREAD_GRAYSCALE), (w, h), interpolation=cv2.INTER_NEAREST)
+    return {key.replace("found", "cutout"): value for key, value in bm.subject_mask_match(found, reference).items()}
 
 
 def found_face_scores(page_data: PageData, faces) -> tuple[dict, list | None, list | None]:

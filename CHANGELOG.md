@@ -4,6 +4,31 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.62] - 2026-12-09
+
+### Added
+- A subject cut-out for leaving a page's background blank (to come): **BiRefNet-lite**, a network made to separate a
+  picture's subject from its background to the pixel, run at 768 x 768 by ONNX Runtime. It finds the subjects the
+  app's small subject network gets wrong: the lion (0.99 of its exact mask, from 0.19), the castles (0.99 and 0.91,
+  from 0.31 and 0.28). Only the coming Background choice will run it; every other page is unchanged.
+- At 91 MB the model is too large for the source: it is published as a file of the project's `models-1` release
+  (not an app release), and the app's Windows and Linux downloads include it, so they need nothing more. A copy run
+  from the source downloads it once with `tessellatum-cli models download` (or `api.download_models()`) into the
+  app's data folder. Every model file is checked against its SHA-256 (`src/tessellatum/resources/models.json`)
+  before it is used; a damaged one is never loaded. `packaging/export_subject_model.py` rebuilds it, byte for byte,
+  from its authors' release.
+- `tessellatum-cli models`: lists the downloadable models and whether each is here.
+- The benchmark scores the cut-out against the exact subject masks (`subject cut-out IoU`, informational).
+
+### Changed
+- ONNX Runtime 1.25 or later on Python 3.11 and later (the cut-out's deformable convolution needs it); on Python 3.10
+  it stays 1.20, and the cut-out reports its runtime too old. `certifi` is a new dependency, so a model download
+  also trusts Mozilla's certificates.
+- The self-test of a build checks that it cuts out a subject.
+
+### API
+- `download_models()`: download the models the app's builds include but its source doesn't.
+
 ## [2.0.61] - 2026-12-08
 
 ### Added
