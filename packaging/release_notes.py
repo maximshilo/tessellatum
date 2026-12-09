@@ -10,6 +10,11 @@ reads everything that changed. They end with how to download and run the app on 
 The notes are written to the file as UTF-8 (or printed, without a file): piped through a Windows shell, a console code
 page would garble characters such as "²" and "–". Exits with an error if the changelog has no section for the version,
 so a release is never published without notes.
+
+    python packaging/release_notes.py --with-macos 2.0.67 notes.md
+
+rewrites a published release's notes (saved to ``notes.md``) once its macOS build is attached
+(``.github/workflows/release-macos.yml``): their macOS line then says how to download and open it.
 """
 
 from __future__ import annotations
@@ -55,8 +60,7 @@ def downloads(version: str) -> str:
             "",
             f"- **Windows** (64-bit): `Tessellatum-{version}-windows-x64.zip`. Unzip it and run "
             "`Tessellatum\\Tessellatum.exe`.",
-            "- **macOS**: no download in this release. Run it from source, or build `Tessellatum.app` with "
-            "`packaging/build_macos.sh` (see Getting started in the wiki).",
+            NO_MACOS,
             f"- **Linux** (x86-64, glibc 2.35 or later, such as Ubuntu 22.04 and later): "
             f"`Tessellatum-{version}-linux-x64.tar.gz`. Unpack it with `tar -xzf` and run `Tessellatum/Tessellatum`. "
             "It uses the system's OpenGL, xkbcommon and fontconfig libraries, which desktops have.",
@@ -65,6 +69,35 @@ def downloads(version: str) -> str:
             "line and API in the wiki.",
         ]
     )
+
+
+# The downloads' macOS line in a release made without a macOS build (the release workflow's builds are Windows and
+# Linux), and the line that replaces it once one is attached (``with_macos``).
+NO_MACOS = (
+    "- **macOS**: no download in this release. Run it from source, or build `Tessellatum.app` with "
+    "`packaging/build_macos.sh` (see Getting started in the wiki)."
+)
+
+
+def macos_download(version: str) -> str:
+    """The downloads' macOS line for a release with its macOS build attached."""
+    return (
+        f"- **macOS** (Apple silicon): `Tessellatum-{version}-macos-arm64.zip`. Unzip it and move `Tessellatum.app` "
+        "to Applications. It isn't notarized by Apple, so macOS blocks it the first time: open it once, then click "
+        "**Open Anyway** in System Settings > Privacy & Security (or, in a terminal, once: "
+        "`xattr -dr com.apple.quarantine /Applications/Tessellatum.app`)."
+    )
+
+
+def with_macos(text: str, version: str) -> str:
+    """Release notes ``text`` with their macOS line saying how to get ``version``'s macOS build; unchanged if it
+    already does. Exits with an error if they have neither line, so notes aren't left saying there is no build."""
+    line = macos_download(version)
+    if line in text:
+        return text
+    if NO_MACOS not in text:
+        raise SystemExit("the release notes have no macOS line to replace")
+    return text.replace(NO_MACOS, line)
 
 
 def _key(version: str) -> tuple[int, ...]:
@@ -85,6 +118,12 @@ def unwrapped(markdown: str) -> str:
 
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if args[:1] == ["--with-macos"]:
+        if len(args) != 3:
+            raise SystemExit("usage: release_notes.py --with-macos VERSION NOTES_FILE")
+        path = Path(args[2])
+        path.write_text(with_macos(path.read_text(encoding="utf-8"), args[1]), encoding="utf-8")
+        sys.exit(0)
     since = None
     if "--since" in args:
         at = args.index("--since")

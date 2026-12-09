@@ -126,8 +126,11 @@ metric and tolerance.
    oldest glibc), checks that each build makes and exports a page
    (`Tessellatum --self-test`, `src/tessellatum/selftest.py`) and that its `tessellatum-cli` converts a picture to a
    PDF, a PNG and a palette with a JSON report, and publishes them as one GitHub release:
-   `Tessellatum-1.2.3-windows-x64.zip` and `-linux-x64.tar.gz`. Its macOS build (Apple silicon) is off, since GitHub's
-   macOS runners went unacquired for hours at a time; the workflow says how to turn it back on. Its notes
+   `Tessellatum-1.2.3-windows-x64.zip` and `-linux-x64.tar.gz`. The macOS build (Apple silicon) is apart, since
+   GitHub's macOS runners went unacquired for hours at a time and held every release up: once the release is out, run
+   **release-macos** (Actions > release-macos > Run workflow, or `gh workflow run release-macos.yml -f tag=v1.2.3`).
+   It builds the tag on macOS, checks the build as the others are checked, attaches
+   `Tessellatum-1.2.3-macos-arm64.zip` to the release and changes its notes' macOS line to say how to open it. Its notes
    (`packaging/release_notes.py`) are every version's `CHANGELOG.md` section since the previous release's tag, then how
    to download and run the app. A pull request that touches the packaging builds and checks both without
    publishing.

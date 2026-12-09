@@ -12,7 +12,8 @@ the same settings: a preset, a settings file, any setting by name.
   the command line is).
 - **From source or pip** (any system, macOS included): `pip install -e .` installs `tessellatum-cli`, and
   `tessellatum COMMAND ...` works the same.
-- **macOS app:** releases have no macOS build for now. A `Tessellatum.app` built with `packaging/build_macos.sh` takes
+- **macOS app:** the release's `Tessellatum-<version>-macos-arm64.zip`, where it has one, or a `Tessellatum.app` built
+  with `packaging/build_macos.sh`, takes
   the commands from Terminal at `Tessellatum.app/Contents/MacOS/Tessellatum convert ...`; a symlink named
   `tessellatum-cli` to it gives the short name. Unsigned, macOS asks once before it runs.
 
