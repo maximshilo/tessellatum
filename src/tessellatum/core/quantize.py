@@ -121,6 +121,7 @@ def quantize(
     paints_bgr: np.ndarray | None = None,
     mix: MixRule | None = None,
     faces: np.ndarray | None = None,
+    within: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray] | tuple[np.ndarray, np.ndarray, tuple]:
     """Reduce ``image_bgr`` to at most ``num_colors`` flat, clearly different colors.
 
@@ -175,6 +176,10 @@ def quantize(
             by k-means, faces smaller than ``FACE_COLORS`` colors' average
             share of the picture count as that much (``_toward_faces``), so
             a small face gets colors of its own.
+        within: HxW bool, the only pixels the colors are found from, or None
+            for all: a page that leaves its background blank spends its
+            colors on its subject. The others take the nearest color found.
+            Not with ``ink``.
 
     Returns:
         (label_map, palette_bgr):
@@ -196,6 +201,11 @@ def quantize(
         if not fitted.any():  # nothing but ink and its edge: fit what there is off the ink
             fitted = ~ink
     samples = lab.reshape(-1, 3).astype(np.float32)
+    if within is not None and fitted is None:
+        within = np.asarray(within, dtype=bool)
+        if within.any() and not within.all():
+            return _quantize_within(samples, lab.shape[:2], within, num_colors, seed, min_de00, paper_black_lstar,
+                                    keep, paints_bgr, mix, faces)
     if paints_bgr is not None and len(paints_bgr) > 0:
         paints_bgr = np.asarray(paints_bgr, dtype=np.uint8).reshape(-1, 3)
         chosen_from = slice(None) if fitted is None else fitted.reshape(-1)
@@ -230,6 +240,37 @@ def quantize(
     label_map[fitted] = _nearest_color(samples, centers_lab)
     label_map[~fitted & ~ink] = _nearest_fitted(label_map, fitted)[~fitted & ~ink]
     return label_map, palette_bgr
+
+
+def _quantize_within(samples, shape, within, num_colors, seed, min_de00, paper_black_lstar, keep, paints_bgr, mix,
+                     faces) -> tuple:
+    """``quantize``'s colors found from the ``within`` pixels of ``samples`` (the picture's, in OpenCV's 8-bit Lab, of
+    ``shape``) alone, each of those labeled as ``quantize`` labels it, and every other pixel with the nearest color found
+    (``_nearest_color``)."""
+    inside = within.reshape(-1)
+    chosen = np.ascontiguousarray(samples[inside])
+    kept = None if keep is None else np.asarray(keep, dtype=bool).reshape(-1)[inside]
+    extra: tuple = ()
+    if paints_bgr is not None and len(paints_bgr) > 0:
+        paints_bgr = np.asarray(paints_bgr, dtype=np.uint8).reshape(-1, 3)
+        if mix is not None:
+            labels, palette_bgr, recipes = mixed_palette(
+                chosen, paints_bgr, num_colors, min_de00, mix, paper_black_lstar, kept
+            )
+            extra = (recipes,)
+        else:
+            labels, picked = paint_palette(chosen, paints_bgr, num_colors, min_de00, paper_black_lstar, kept)
+            palette_bgr = paints_bgr[picked]
+    else:
+        in_faces = None if faces is None else np.asarray(faces, dtype=bool).reshape(-1)[inside]
+        weighed, weighed_kept = _toward_faces(chosen, kept, in_faces, num_colors)
+        labels, palette_bgr = _kmeans_colors(weighed, num_colors, seed, min_de00, paper_black_lstar, weighed_kept)
+        labels = labels[: len(chosen)]
+    centers = cv2.cvtColor(np.asarray(palette_bgr, dtype=np.uint8).reshape(-1, 1, 3), cv2.COLOR_BGR2LAB)
+    label_map = np.empty(len(samples), dtype=np.int32)
+    label_map[inside] = labels
+    label_map[~inside] = _nearest_color(np.ascontiguousarray(samples[~inside]), centers.reshape(-1, 3).astype(np.float64))
+    return (label_map.reshape(shape), palette_bgr, *extra)
 
 
 def _toward_faces(

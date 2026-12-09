@@ -109,6 +109,13 @@ less (no smoothing at all) to two steps more. **Eraser** (Ctrl+Shift+E) takes th
 to what the app chose. Each stroke is one step to undo, the page is made again a moment after the last one, and
 **Clear Detail Strokes** takes them all away.
 
+With **Background: Leave blank**, two more brushes fix the subject the app cut out by hand: **Keep** paints over what
+belongs to the subject but was left blank, and the page keeps and paints it; **Blank** paints over what was kept but
+isn't the subject (a raft under a figure, a pole's end), and the page leaves it blank. They have no strengths; the
+Eraser puts back the app's own cut where it paints, and the canvas says "Kept here: painted" or "Left blank here"
+under the pointer. They are kept, undone and made again with the other strokes. With them painted, the page trusts
+your cut even where the app found no one subject.
+
 With the brush on, the left button paints instead of moving the page; Space+drag and the middle button still move it.
 [ and ] make the brush smaller and larger, as the slider does (the status bar says its size), and it shows as a ring
 under the pointer. Rest the pointer a moment and the canvas says how much detail is under it: "Detail here: 3 steps
@@ -738,6 +745,13 @@ preset again. A setting that does nothing with the other choices as they are is 
   is found, it changes nothing; it is off with More detail on faces and subject. The subject found is seldom all of
   it (a building often only in part): View > Detail Areas shows what was found, and a More Detail stroke over the
   rest keeps it out of the simpler background.
+  *Leave blank* paints the subject alone: a second, larger network cuts it out to its edge, no region crosses that
+  edge, and the rest of the page is paper, its shapes sketched in light gray lines with no numbers, in every version
+  and file. All the colors go to the subject, and the legend lists only those painted. Where it can't be done the
+  page keeps its background and says why: on line art, when no subject stands out (under 5% of the picture, or a
+  cut-out unsure of its edge, as on a wall of bricks: crop to a small subject first) or one fills the picture, or when
+  the subject model isn't here (the app's downloads include it; a copy run from the source downloads it once: the
+  banner's **Download** button fetches it, checked before it is used, and the page is made again).
 - **Print text**: the letters of signs, titles and captions found are printed, their ground left bare, and no number
   goes on them.
 

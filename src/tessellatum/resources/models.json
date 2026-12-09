@@ -1,0 +1,13 @@
+{
+  "subject-cutout": {
+    "file": "subject-birefnet-lite-768.onnx",
+    "size": 91494897,
+    "sha256": "47f2b1f806f423878d86b46a2b75fd0269f04a3b82473654cb65ceaae82accf0",
+    "url": "https://github.com/maximshilo/tessellatum/releases/download/models-1/subject-birefnet-lite-768.onnx",
+    "what": "BiRefNet-lite, a dichotomous image segmentation network, exported at 768 x 768 with float16 weights",
+    "used_by": "Background: Leave blank",
+    "license": "MIT, Copyright (c) 2024 ZhengPeng",
+    "source": "https://huggingface.co/ZhengPeng7/BiRefNet_lite (revision aa62cd87eafb9cc43056d08ef3615a14628b831d)",
+    "rebuild": "packaging/export_subject_model.py"
+  }
+}

@@ -4,6 +4,104 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.67] - 2026-12-09
+
+### Benchmarks
+- The subject scored on its exact mask: `subject ΔE00, exact` and `subject SSIM, exact`, and the faces only where they
+  lie in it (`face ΔE00 in subject`, `face SSIM in subject`). The outline and the face boxes take in some background,
+  which a page leaving its background blank leaves as paper: on Nicole Mann at Medium, Leave blank, the outline's
+  subject ΔE00 reads 15.2, the exact mask's 3.8.
+- `Leave blank misjudged`: a page asked to leave its background blank that did where the manifest's new `leave_blank`
+  says it shouldn't (no subject stands out, line art), or didn't where it should. `case.json` also records
+  `left_blank` and the notice's code.
+
+## [2.0.66] - 2026-12-09
+
+### Added
+- When a page can't leave its background blank, the banner over it says why, once a picture. Where the subject model
+  is missing (a copy run from the source), its **Download (91 MB)** button fetches it at once, in the background,
+  with a progress bar and Cancel; a failed download says why in plain words (no connection, the server, a damaged
+  file, the disk) with **Try Again**. Once it is here and checked, the page is made again with its background blank.
+  Nothing is downloaded unless asked.
+- The subject model's memory is let go when another Background is chosen.
+- The gallery shows a page with its background left blank (Palermo, Medium).
+- The benchmark makes pages with `--background "Leave blank"` too.
+
+### Documentation
+- The wiki tells Leave blank, its Keep and Blank brushes and its model: Architecture (`core/models.py`, the download
+  dialog), Development (fetching the model into a checkout), Command Line and API (`models`, `download_models`, the
+  new warning codes), Quality and Performance.
+
+## [2.0.65] - 2026-12-09
+
+### Added
+- **Keep and Blank brushes** for Background: Leave blank (Edit > Detail Brush, and on the brush's island): Keep paints
+  over what belongs to the subject but was left blank, and the page keeps and paints it; Blank leaves blank what was
+  kept but isn't the subject. They are strokes like the detail brush's: saved in the project, one step to undo each,
+  made again after each change, and the Eraser puts back the app's own cut. The lock keeper's page, the worst cut of
+  the benchmark's twelve (0.78 of his exact outline: the raft he stands on and the pole's end kept), is fixed with two
+  Blank strokes (over 0.9). They move neither the detail nor the smoothing, and wait, disabled with the reason, until
+  the page leaves its background blank. With them painted, the page trusts the painter's cut where the app found no
+  one subject.
+
+## [2.0.64] - 2026-12-09
+
+### Changed
+- Leave blank tells a subject from a texture: a cut-out unsure of where its edge is (a brick wall filling the
+  picture) finds no subject, and neither does one covering less than 5% of the picture (from 2%). The subjectless
+  photographs of the benchmark, the forest, the lantern, the sunset, Times Square and the brick facade, all keep their
+  backgrounds; every picture with a subject, the lion's close-up and the still life's several fruits among them, is
+  cut out. The no-subject notice suggests cropping to a small subject (Frame).
+
+## [2.0.63] - 2026-12-09
+
+### Added
+- **Background: Leave blank** paints the subject alone. It is cut out to its edge by the subject model (2.0.62), and
+  the rest of the page is paper: its shapes are sketched in light gray lines with no numbers, in the page, its painted
+  versions, the PDF, the SVG and the PNG. All the colors go to the subject, and the legend lists only those painted.
+- No region crosses the subject's edge: the regions are built with each color doubled, one inside the cut and one
+  outside, so the smallest size and the brush's rule hold on each side (Juan de Pareja's hair stays apart from the
+  dark ground behind it).
+- Where it can't, the page keeps its background as is and says why: with no subject model or an ONNX Runtime too old
+  for it, on line art, or when no subject stands out or one fills the picture. The API and the command line report
+  it as the page's first warning (`subject-model-missing`, `subject-runtime-old`, `line-art`, `no-subject`,
+  `subject-fills-frame`).
+- As is, Simpler and Simplest make the same pages as before and never run the subject model.
+
+## [2.0.62] - 2026-12-09
+
+### Added
+- A subject cut-out for leaving a page's background blank (to come): **BiRefNet-lite**, a network made to separate a
+  picture's subject from its background to the pixel, run at 768 x 768 by ONNX Runtime. It finds the subjects the
+  app's small subject network gets wrong: the lion (0.99 of its exact mask, from 0.19), the castles (0.99 and 0.91,
+  from 0.31 and 0.28). Only the coming Background choice will run it; every other page is unchanged.
+- At 91 MB the model is too large for the source: it is published as a file of the project's `models-1` release
+  (not an app release), and the app's Windows and Linux downloads include it, so they need nothing more. A copy run
+  from the source downloads it once with `tessellatum-cli models download` (or `api.download_models()`) into the
+  app's data folder. Every model file is checked against its SHA-256 (`src/tessellatum/resources/models.json`)
+  before it is used; a damaged one is never loaded. `packaging/export_subject_model.py` rebuilds it, byte for byte,
+  from its authors' release.
+- `tessellatum-cli models`: lists the downloadable models and whether each is here.
+- The benchmark scores the cut-out against the exact subject masks (`subject cut-out IoU`, informational).
+
+### Changed
+- ONNX Runtime 1.25 or later on Python 3.11 and later (the cut-out's deformable convolution needs it); on Python 3.10
+  it stays 1.20, and the cut-out reports its runtime too old. `certifi` is a new dependency, so a model download
+  also trusts Mozilla's certificates.
+- The self-test of a build checks that it cuts out a subject.
+
+### API
+- `download_models()`: download the models the app's builds include but its source doesn't.
+
+## [2.0.61] - 2026-12-08
+
+### Added
+- Exact subject masks for the 12 benchmark images that outline a subject (`tests/sample_images/subjects/`): where the
+  subject's edge runs, pixel by pixel, with the edges no eye can place left unscored. Made from two reference subject
+  models' findings within the hand outline and checked by eye against each picture
+  (`benchmarks/make_subject_masks.py`). The benchmark scores the subject the app finds against them (overlap, the
+  share cut off, the background taken in, the edges); they only inform. Pages are unchanged.
+
 ## [2.0.60] - 2026-12-08
 
 ### Fixed

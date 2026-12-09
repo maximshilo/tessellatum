@@ -361,6 +361,26 @@ METRICS = (
         target=Target(1.0),
     ),
     Metric("stray_faces", "stray faces ↓", "{:d}", better="lower", sigma=0, sigma_export=0, target=Target(0)),
+    # The subject the pipeline found, against the image's exact mask (blank-background T4, 2.0.61): void pixels left
+    # out. It only informs until a version is held to it.
+    Metric("subject_found_iou", "subject found IoU", "{:.3f}"),
+    Metric("subject_found_cutoff", "subject cut off", "{:.1%}"),
+    # The subject cut out for Leave blank (BiRefNet-lite, blank-background T6, 2.0.62), against the same mask; where its
+    # model is downloaded (core/models.py). It only informs.
+    Metric("subject_cutout_iou", "subject cut-out IoU", "{:.3f}"),
+    # The subject and the faces scored on the exact mask (2.0.67), so that the background a page leaves blank, which
+    # the outline and the face boxes take some of in, isn't counted. Judged by the verdict, apart from the jobs, which
+    # the outline's already speak for; their tolerances are the outline's and the face boxes', not measured anew.
+    Metric("subject_exact_de00_mean", "subject ΔE00, exact ↓", "{:.2f}", better="lower", sigma=0.054, sigma_export=0.041,
+           relative=True),
+    Metric("subject_exact_ssim", "subject SSIM, exact ↑", "{:.3f}", better="higher", sigma=0.0047, sigma_export=0.010),
+    Metric("face_subject_de00_mean", "face ΔE00 in subject ↓", "{:.2f}", better="lower", sigma=0.078, sigma_export=0.082,
+           relative=True),
+    Metric("face_subject_ssim", "face SSIM in subject ↑", "{:.3f}", better="higher", sigma=0.016, sigma_export=0.038),
+    # A page asked to leave its background blank that did where the manifest says it shouldn't, or didn't where it
+    # should (2.0.67): the safeguards' thresholds (pipeline.MIN_KEPT_SHARE, MAX_UNSURE_SHARE) moved. Any is a regression.
+    Metric("leave_blank_miss", "Leave blank misjudged ↓", "{:d}", better="lower", sigma=0, sigma_export=0,
+           target=Target(0)),
     Metric("face_de00_mean", "face ΔE00 ↓", "{:.2f}", "resembles", "lower", sigma=0.078, sigma_export=0.082, relative=True),
     Metric("face_ssim", "face SSIM ↑", "{:.3f}", "resembles", "higher", sigma=0.016, sigma_export=0.038),
     Metric("features_lost", "features lost ↓", "{:d}", "resembles", "lower", sigma=0.35, sigma_export=0.29, target=Target(0)),

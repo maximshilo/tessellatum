@@ -44,3 +44,16 @@ def test_the_self_test_fails_a_build_without_the_interface_assets(tmp_path, monk
     monkeypatch.setattr(icons, "ICONS_DIR", tmp_path / "nowhere")
     assert selftest.run(tmp_path) == 1
     assert "interface's assets are missing" in (tmp_path / selftest.ERROR_FILE).read_text(encoding="utf-8")
+
+
+def test_a_build_must_cut_out_a_subject_and_the_source_may_lack_its_model(monkeypatch):
+    import pytest
+
+    from tessellatum.core import subject
+
+    picture = selftest.picture()
+    monkeypatch.setattr(subject, "cutout_state", lambda: subject.MISSING)
+    assert "no subject cut-out" in selftest.check_cutout(picture)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    with pytest.raises(RuntimeError, match="can't cut out"):
+        selftest.check_cutout(picture)

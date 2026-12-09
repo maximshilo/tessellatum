@@ -13,7 +13,11 @@ steps its strength says (0 to ``MAX_STRENGTH``), so that a stroke can change one
   adds half of it, to twice the reach at ``MOST_SMOOTHING``.
 
 A ``MORE`` stroke gives more detail and less smoothing, a ``SIMPLER`` one less detail and more smoothing; an ``ERASE``
-stroke puts back what the app chose on both, however many strokes lie under it. Strokes add up in the order they were
+stroke puts back what the app chose on both, however many strokes lie under it.
+
+On a page that leaves its background blank, a ``KEEP`` stroke adds what it covers to the subject the app cut out, and a
+``BLANK`` stroke leaves it blank (see ``cut_with_strokes``): they move neither level, and the eraser puts back the
+app's own cut too. Elsewhere they change nothing. Strokes add up in the order they were
 painted, each clamped at once to the range: ten More strokes over one place stop at the top, and one Simpler stroke
 after them moves back down at once. A stroke counts once wherever it covers, however often it crosses itself.
 
@@ -33,8 +37,10 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-MORE, SIMPLER, ERASE = "more", "simpler", "erase"
-KINDS = (MORE, SIMPLER, ERASE)
+MORE, SIMPLER, ERASE, KEEP, BLANK = "more", "simpler", "erase", "keep", "blank"
+KINDS = (MORE, SIMPLER, ERASE, KEEP, BLANK)
+DETAIL_KINDS = (MORE, SIMPLER)  # the strokes that move the detail and smoothing levels
+CUT_KINDS = (KEEP, BLANK)  # the strokes that move a blank background's cut
 
 # The range of the detail: a region under strokes may be at most 16 times smaller than the page's own smallest, and need
 # be at most 8 times larger; each step is a factor of 2. At Medium, 16 times smaller is about where the brush's width
@@ -64,10 +70,10 @@ _SHIFT = 4
 
 @dataclass(frozen=True)
 class DetailStroke:
-    """One stroke: its ``kind`` (``MORE``, ``SIMPLER`` or ``ERASE``), its brush's ``radius`` as a share of the
+    """One stroke: its ``kind`` (one of ``KINDS``), its brush's ``radius`` as a share of the
     picture's long edge, its ``points``, (x, y) each as shares of the picture's width and height (a stroke of one point
     is a dab), and how many steps it moves the detail (``regions``) and the smoothing (``smoothing``), 0 to
-    ``MAX_STRENGTH`` each; the eraser's strengths mean nothing.
+    ``MAX_STRENGTH`` each; the eraser's, the keep and blank strokes' strengths mean nothing.
 
     Raises ValueError for a kind there isn't, a radius not above 0 and at most ``MAX_RADIUS``, no points, a point off
     the picture, or a strength that isn't a whole number from 0 to ``MAX_STRENGTH``.
@@ -142,15 +148,16 @@ def apply_strokes(
     base: np.ndarray,
     step: Callable[[np.ndarray, DetailStroke], np.ndarray],
     moves: Callable[[DetailStroke], bool] = lambda stroke: True,
+    kinds: tuple[str, ...] = DETAIL_KINDS,
 ) -> np.ndarray:
     """``base``, each pixel's level as the app chose it (HxW, the page's size), moved by ``strokes`` in the order they
-    were painted: ``step(levels, stroke)`` gives the levels a ``MORE`` or ``SIMPLER`` stroke makes of those it covers,
-    clamped to the range; an ``ERASE`` stroke puts back ``base``'s. A stroke ``moves`` says moves nothing is passed
-    over. Returns a new array."""
+    were painted: ``step(levels, stroke)`` gives the levels a stroke of ``kinds`` makes of those it covers, clamped to
+    the range; an ``ERASE`` stroke puts back ``base``'s. A stroke of other kinds, or one ``moves`` says moves nothing,
+    is passed over. Returns a new array."""
     levels = base.copy()
     h, w = base.shape[:2]
     for stroke in strokes:
-        if stroke.kind != ERASE and not moves(stroke):
+        if stroke.kind != ERASE and (stroke.kind not in kinds or not moves(stroke)):
             continue
         found = footprint(stroke, (w, h))
         if found is None:
@@ -206,10 +213,21 @@ def smoothing_with_strokes(strokes, size: tuple[int, int]) -> np.ndarray | None:
         steps = -stroke.smoothing if stroke.kind == MORE else stroke.smoothing
         return _stepped(levels, steps, LEAST_SMOOTHING, MOST_SMOOTHING)
 
-    if not any(stroke.kind != ERASE and stroke.smoothing > 0 for stroke in strokes):
+    if not any(stroke.kind in DETAIL_KINDS and stroke.smoothing > 0 for stroke in strokes):
         return None
     levels = apply_strokes(strokes, np.zeros((h, w), dtype=np.int8), step, lambda stroke: stroke.smoothing > 0)
     return levels if levels.any() else None
+
+
+def cut_with_strokes(strokes, kept: np.ndarray) -> np.ndarray:
+    """``kept``, the subject the app cut out on a page (HxW bool), moved by ``strokes`` in the order they were painted: a
+    ``KEEP`` stroke adds what it covers, a ``BLANK`` one takes it away, an ``ERASE`` one puts back ``kept``'s. Returns
+    a new array."""
+
+    def step(box: np.ndarray, stroke: DetailStroke) -> np.ndarray:
+        return np.full(box.shape, stroke.kind == KEEP)
+
+    return apply_strokes(strokes, np.asarray(kept, dtype=bool), step, kinds=CUT_KINDS)
 
 
 def reach_quarters(levels: np.ndarray) -> np.ndarray:

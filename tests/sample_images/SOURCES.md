@@ -57,4 +57,7 @@ scans, and vector drawings rendered to that size.
 - **Record:** add a row to the table above.
 - **Annotate:** add an entry to `manifest.json` in this folder, with the
   image's categories and the annotations they need (schema in
-  `benchmarks/README.md`).
+  `benchmarks/README.md`). An image with a subject outline also gets an exact
+  subject mask in `subjects/`, made by `benchmarks/make_subject_masks.py` and
+  checked by eye (corrections in `benchmarks/subject_mask_corrections.json`).
+  A mask is an annotation of its image and carries the image's license.

@@ -54,7 +54,7 @@ from PySide6.QtWidgets import (
 
 from tessellatum.core.painting import Version
 from tessellatum.core.print_size import A4, MM_PER_INCH, PaperFormat, print_scale
-from tessellatum.core.strokes import ERASE, MORE, SIMPLER
+from tessellatum.core.strokes import BLANK, ERASE, KEEP, MORE, SIMPLER
 from tessellatum.gui import vision
 from tessellatum.gui.i18n import number, term, translate
 
@@ -93,7 +93,8 @@ DIVIDER_GRAB_PX = 6
 # where the eraser takes strokes away.
 # The region tools' eraser (``gui.regions_island``): a brush that paints over region edits to take them away.
 ERASE_EDITS = "erase edits"
-BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128), ERASE_EDITS: (128, 128, 128)}
+BRUSH_COLORS = {MORE: (46, 160, 67), SIMPLER: (56, 120, 230), ERASE: (128, 128, 128), ERASE_EDITS: (128, 128, 128),
+                 KEEP: (214, 140, 20), BLANK: (200, 60, 90)}
 BRUSH_ALPHA = 110
 # How long the pointer rests, with the brush on, before the canvas says what the detail is under it.
 LEVEL_TIP_DELAY_MS = 700

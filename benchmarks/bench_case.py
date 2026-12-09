@@ -79,6 +79,20 @@ SUBJECT_KEYS = (
 # The faces the pipeline found: None for versions that don't look for faces (before 0.1.33), and the recall also
 # unless the image's manifest entry has faces.
 FOUND_FACE_KEYS = ("faces_found", "face_found_recall", "stray_faces")
+# The subject the pipeline found, against the image's exact mask (``tests/sample_images/subjects/``, from 2.0.61): None
+# without a mask, or for versions that don't report their subject.
+FOUND_SUBJECT_KEYS = ("subject_found_iou", "subject_found_cutoff", "subject_found_islands", "subject_found_edge_f")
+# The subject cut out for Leave blank (``subject.find_cutout``, BiRefNet-lite, from 2.0.62) against the same mask, at the
+# page's size: None without a mask, for versions without it, or where its model isn't downloaded (``core.models``).
+CUTOUT_KEYS = ("subject_cutout_iou", "subject_cutout_cutoff", "subject_cutout_islands", "subject_cutout_edge_f")
+# The subject painted, scored on the image's exact mask (its sure pixels) rather than the manifest's outline, which takes
+# in some background, and the faces scored only where they lie in that mask: what compares a page that leaves its
+# background blank with one that doesn't (2.0.67). None without a mask; the faces' also without faces.
+EXACT_SUBJECT_KEYS = ("subject_exact_de00_mean", "subject_exact_ssim", "face_subject_de00_mean", "face_subject_ssim")
+# On a page asked to leave its background blank (``--background "Leave blank"``, 2.0.67): whether it did, why not (the
+# notice's code), and whether that is what the image's manifest entry expects (``leave_blank``), 1 if not. None on
+# other pages; the last also where the manifest expects nothing.
+LEAVE_BLANK_KEYS = ("left_blank", "blank_notice", "leave_blank_miss")
 # The lines of text the pipeline found: None for versions that don't look for text (before 0.1.40); the recall also unless
 # the image's manifest entry has text, and the stray lines unless it has none.
 FOUND_TEXT_KEYS = ("text_lines_found", "text_found_recall", "stray_text_lines")
@@ -148,6 +162,7 @@ class PageData:
     printed_ink: np.ndarray | None = None
     ink_gray: int = 0  # the gray the printed ink is in, 0 black to 255 white
     faces: list | None = None  # the faces the pipeline found in the picture (``faces.Face``); None before 0.1.33
+    subject: np.ndarray | None = None  # HxW bool: the subject the pipeline found; None for versions that don't say
     # HxW bool: where a region may be half as large, each of its pixels counting twice towards min_region_area_px (the
     # faces found); None before 0.1.34, which held every region to min_region_area_px.
     detail: np.ndarray | None = None
@@ -189,6 +204,7 @@ def page_data_from_analysis(analysis) -> PageData:
         printed_ink=getattr(analysis, "printed_ink", None),  # before 0.1.28 no version printed ink
         ink_gray=int(getattr(analysis, "ink_gray", 0)),
         faces=getattr(analysis, "faces", None),  # before 0.1.33 no version looked for faces
+        subject=getattr(analysis, "subject", None),
         detail=getattr(analysis, "detail", None),  # before 0.1.34 every region was held to one smallest size
         text=getattr(analysis, "text", None),  # before 0.1.40 no version looked for text
         lettering_area=getattr(analysis, "lettering_area", None),  # before 0.1.41 no version printed lettering
@@ -322,7 +338,7 @@ def paints_of(preset: str) -> tuple[str, int | str | None, bool]:
 
 
 # How much a pixel outside the faces and subject counts toward its region's area, by the Background choice (2.0.12).
-BACKGROUND_WEIGHTS = {"As is": 1, "Simpler": 0.5, "Simplest": 0.25}
+BACKGROUND_WEIGHTS = {"As is": 1, "Simpler": 0.5, "Simplest": 0.25, "Leave blank": 0.25}  # its sketch's, 2.0.63
 
 
 def made_for_paper(preset: str) -> bool:
@@ -648,12 +664,16 @@ def main() -> int:
         # The picture's subject should get more of the page's detail than its background, and be painted closely.
         quality.update(dict.fromkeys(SUBJECT_KEYS))
         subjects = annotations.subjects if annotations else ()
+        quality.update(found_subject_scores(page_data, args.image))
+        quality.update(cutout_scores(pipeline, image_bgr, page_data.region_id_map.shape, args.image))
         if subjects:
             subject = bm.outline_pixels(page_data.region_id_map.shape, [s.outline for s in subjects])
             quality.update(bm.subject_detail(page_data.region_id_map, subject, print_scale.px_per_mm))
             quality.update(bm.subject_fidelity(source, painted, subject))
             quality["subject_scielab_de00_mean"] = float(seen_de[subject].mean()) if subject.any() else None
         faces = annotations.faces if annotations else ()
+        quality.update(exact_subject_scores(source, painted, args.image, [_xywh(face.box) for face in faces]))
+        quality.update(leave_blank_scores(result, args.background, image_info))
         if faces:
             quality.update(bm.face_fidelity(source, painted, [_xywh(face.box) for face in faces]))
             quality.update(
@@ -793,6 +813,90 @@ def found_ink_scores(page_data: PageData, ink, image_info, scale) -> dict:
     quality.update(bm.found_ink_match(found, ink, scale.mm_to_px(bm.INK_LINE_TOLERANCE_MM)))
     quality["ink_reference_exact"] = bool(image_info.exact_colors)
     return quality
+
+
+def subject_mask_path(image: Path) -> Path:
+    """Where ``image``'s exact subject mask is kept, if it has one (see make_subject_masks.py)."""
+    return image.parent / "subjects" / f"{image.stem}.png"
+
+
+def found_subject_scores(page_data: PageData, image: Path) -> dict:
+    """The subject the pipeline found against ``image``'s exact mask, scaled to the page (``bm.subject_mask_match``)."""
+    import cv2
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    path = subject_mask_path(image)
+    if page_data.subject is None or not path.exists():
+        return dict.fromkeys(FOUND_SUBJECT_KEYS)
+    reference = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    h, w = page_data.subject.shape
+    reference = cv2.resize(reference, (w, h), interpolation=cv2.INTER_NEAREST)
+    return bm.subject_mask_match(page_data.subject, reference)
+
+
+def exact_subject_scores(source, painted, image: Path, face_boxes) -> dict:
+    """The painting against the source on ``image``'s exact subject mask, its sure pixels, and on the faces' boxes
+    (``face_boxes``, at the page's size) within it (``EXACT_SUBJECT_KEYS``); None throughout without a mask."""
+    import cv2
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    scores = dict.fromkeys(EXACT_SUBJECT_KEYS)
+    path = subject_mask_path(image)
+    if not path.exists():
+        return scores
+    h, w = source.shape[:2]
+    reference = cv2.resize(cv2.imread(str(path), cv2.IMREAD_GRAYSCALE), (w, h), interpolation=cv2.INTER_NEAREST)
+    sure = reference == bm.MASK_SUBJECT
+    subject = bm.subject_fidelity(source, painted, sure)
+    scores["subject_exact_de00_mean"], scores["subject_exact_ssim"] = subject["subject_de00_mean"], subject["subject_ssim"]
+    if face_boxes:
+        faces = bm.face_fidelity(source, painted, face_boxes, within=sure)
+        scores["face_subject_de00_mean"], scores["face_subject_ssim"] = faces["face_de00_mean"], faces["face_ssim"]
+    return scores
+
+
+def leave_blank_scores(result, background: str, image_info) -> dict:
+    """``LEAVE_BLANK_KEYS`` for a page made with Background ``background`` (``result``, a ``GeneratedPage``), of the
+    image ``image_info`` describes (None without a manifest entry)."""
+    scores = dict.fromkeys(LEAVE_BLANK_KEYS)
+    if background != "Leave blank":
+        return scores
+    model = getattr(result, "model", None)
+    scores["left_blank"] = bool(getattr(model, "left_blank", False))
+    scores["blank_notice"] = getattr(result, "notice", None)
+    expected = getattr(image_info, "leave_blank", None)
+    if expected is not None:
+        scores["leave_blank_miss"] = int(scores["left_blank"] != expected)
+    return scores
+
+
+def cutout_scores(pipeline, image_bgr, page_shape: tuple[int, int], image: Path) -> dict:
+    """The subject cut out for Leave blank (``pipeline.detect_cutout``) against ``image``'s exact mask, on a page of
+    ``page_shape`` (height, width), as ``found_subject_scores`` scores the subject found; None throughout without a
+    mask, in a version without the cut-out, or where its model isn't here (looked for as the app does)."""
+    import cv2
+    import numpy as np
+
+    import bench_metrics as bm  # imported late in this module, after the measured version's package
+
+    none = dict.fromkeys(CUTOUT_KEYS)
+    path = subject_mask_path(image)
+    if not path.exists() or not hasattr(pipeline, "detect_cutout"):
+        return none
+    from tessellatum.core import models, subject
+
+    if models.user_folder() is None:
+        from tessellatum.app.datadir import models_folder
+
+        models.set_user_folder(models_folder())
+    if not subject.cutout_available():
+        return none
+    h, w = page_shape
+    found = pipeline.detect_cutout(image_bgr, np.empty((h, w, 3), dtype=np.uint8))
+    reference = cv2.resize(cv2.imread(str(path), cv2.IMREAD_GRAYSCALE), (w, h), interpolation=cv2.INTER_NEAREST)
+    return {key.replace("found", "cutout"): value for key, value in bm.subject_mask_match(found, reference).items()}
 
 
 def found_face_scores(page_data: PageData, faces) -> tuple[dict, list | None, list | None]:

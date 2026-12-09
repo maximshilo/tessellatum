@@ -16,6 +16,7 @@ on:
       - "src/tessellatum/selftest.py"
       - "src/tessellatum/cli.py"
       - "src/tessellatum/convert.py"
+      - "src/tessellatum/resources/models.json"
       - ".github/workflows/release.yml"
   workflow_dispatch:
 
@@ -78,6 +79,11 @@ jobs:
       - name: Install
         run: python -m pip install -e . pyinstaller
 
+      - name: Download the models the build includes
+        # The models too large for the source (src/tessellatum/resources/models.json), each checked against its
+        # SHA-256, into the resources PyInstaller bundles: the app has them with nothing to download.
+        run: python -m tessellatum.cli models download --to src/tessellatum/resources
+
       - name: Build the standalone app
         # The same PyInstaller call as the build scripts in packaging/, in this job's Python.
         run: pyinstaller --noconfirm --clean --workpath build/_pyinstaller_scratch --distpath dist packaging/tessellatum.spec
@@ -93,7 +99,7 @@ jobs:
           [ -f "$exe" ] || { echo "$exe is missing" >&2; exit 1; }
           [ -f "$cli" ] || { echo "$cli is missing" >&2; exit 1; }
           models=$(find "$app" \( -name '*.onnx' -o -name lbpcascade_animeface.xml \) | wc -l)
-          [ "$models" -ge 4 ] || { echo "the bundled models are missing from the build ($models found)" >&2; exit 1; }
+          [ "$models" -ge 5 ] || { echo "the bundled models are missing from the build ($models found)" >&2; exit 1; }
           if [ "${{ runner.os }}" = macOS ]; then
             codesign --verify --deep --strict "$app"
             # A background-only app gets no menu bar: the bundle must be the window's (packaging/tessellatum.spec).

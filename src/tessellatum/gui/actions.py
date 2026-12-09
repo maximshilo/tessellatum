@@ -92,8 +92,13 @@ COMMANDS = (
             "each stroke over a place makes it simpler, up to a limit; Space or the middle button still pans",
             "detail_simpler", ("Ctrl+Shift+L",), checkable=True, submenu=BRUSH_MENU),
     Command("brush_erase", "&Eraser", EDIT, "Paint over strokes to take them away there, back to the detail the app "
-            "chose; Space or the middle button still pans", "eraser", ("Ctrl+Shift+E",), checkable=True,
-            submenu=BRUSH_MENU),
+            "chose and the subject it cut out; Space or the middle button still pans", "eraser", ("Ctrl+Shift+E",),
+            checkable=True, submenu=BRUSH_MENU),
+    # With Background: Leave blank, the cut by hand: what the page keeps and paints, and what it leaves blank.
+    Command("brush_keep", "&Keep", EDIT, "Paint over what belongs to the subject but was left blank: the page keeps "
+            "and paints it; Space or the middle button still pans", "keep", checkable=True, submenu=BRUSH_MENU),
+    Command("brush_blank", "&Blank", EDIT, "Paint over what was kept but isn't the subject: the page leaves it blank; "
+            "Space or the middle button still pans", "blank", checkable=True, submenu=BRUSH_MENU),
     # [ and ] on the canvas, while the brush is on: keys that type, so no command's (see ``PreviewWidget``).
     Command("brush_smaller", "S&maller Brush", EDIT,
             "Make the detail brush smaller (the left bracket key on the canvas)", submenu=BRUSH_MENU),
@@ -191,7 +196,8 @@ COMPARE_ACTIONS = {COMPARE_OFF: "compare_off", SIDE_BY_SIDE: "compare_side", SPL
                    SPLIT_HORIZONTAL: "compare_split_h"}
 COMPARE_WITH_ACTIONS = {view: f"compare_with_{key}" for key, view in COMPARE_WITH.items()}
 VISION_ACTIONS = {mode: f"vision_{mode}" for mode in vision.MODES}
-BRUSH_ACTIONS = {"more": "brush_more", "simpler": "brush_simpler", "erase": "brush_erase"}  # by ``core.strokes`` kind
+BRUSH_ACTIONS = {"more": "brush_more", "simpler": "brush_simpler", "erase": "brush_erase", "keep": "brush_keep",
+                 "blank": "brush_blank"}  # by ``core.strokes`` kind
 THEME_ACTIONS = {mode: f"theme_{mode.lower()}" for mode in theme.MODES}
 ZOOM_ACTIONS = ("zoom_in", "zoom_out", "fit", "actual_pixels", "print_size")
 ANALYSIS = QT_TRANSLATE_NOOP(
@@ -302,7 +308,7 @@ class Actions(QObject):
                     if command.id == COMPARE_WITH_ACTIONS[Version.PAGE]:
                         submenu.addSeparator()
                     submenu.addAction(action)
-                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_erase", "brush_larger", "show_edits",
+                    if command.id in (VISION_ACTIONS[vision.NORMAL], "brush_blank", "brush_larger", "show_edits",
                                       "merge_into_neighbor"):
                         submenu.addSeparator()
                     continue

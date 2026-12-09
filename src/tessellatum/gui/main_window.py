@@ -55,12 +55,13 @@ from tessellatum.app.jobs import (
 from tessellatum.app.recovery import RecoveryStore, Snapshot
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, measures, mixing, page_facts, pipeline, swatches, tiling
+from tessellatum.core import difficulty, export, measures, mixing, models, page_facts, pipeline, subject, swatches, tiling
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.pipeline import LEAVE_BLANK, MODEL_MISSING, NOTICES, OLD_RUNTIME, GeneratedPage
 from tessellatum.core.strokes import (
+    CUT_KINDS,
     ERASE,
     LEAST_SMOOTHING,
     LEAST_STEPS,
@@ -113,6 +114,7 @@ from tessellatum.core.color_names import hex_code
 from tessellatum.core.edits import MERGE, RECOLOR, SPLIT, RegionEdit
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
 from tessellatum.gui.i18n import term, translate
+from tessellatum.gui.model_download import ModelDownloadDialog
 
 IMAGE_PATTERNS = "*.png *.jpg *.jpeg *.bmp *.webp *.tiff *.gif"
 
@@ -747,6 +749,11 @@ class MainWindow(QMainWindow):
         commands["show_edits"].toggled.connect(lambda _on: self._show_edit_marks())
         self.controls.settings_changed.connect(lambda _settings: self._show_edit_marks())
         self.controls.settings_changed.connect(lambda _settings: self._show_facts())
+        # Background: Leave blank's model, held only while it is chosen; and why a page couldn't leave its background
+        # blank, told once a picture (see ``_tell_notice``).
+        self.controls.settings_changed.connect(lambda _settings: self._let_go_of_the_cutout())
+        self._told_notice: tuple | None = None
+        self.model_dialog: ModelDownloadDialog | None = None
         self.regions_button.clicked.connect(lambda on: self.region_tools_on() if on else self.region_tools_off())
         for command_id in REGION_TOOL_COMMANDS:
             commands[command_id].toggled.connect(lambda on, c=command_id: self._on_region_tool(c, on))
@@ -2320,6 +2327,54 @@ class MainWindow(QMainWindow):
         self._refresh_compare()
         self._sync_commands()
         self._show_detail_areas()
+        self._tell_notice(page)
+
+    # -- Background: Leave blank ---------------------------------------------------------------------------------
+    def _tell_notice(self, page: GeneratedPage) -> None:
+        """Why ``page``, asked to leave its background blank, kept it, in the banner: once a picture and reason, with
+        the subject model's download offered where it is missing."""
+        notice = page.notice
+        told = (id(self.current_image_bgr), notice)
+        if notice is None or told == self._told_notice:
+            if notice is None:
+                self._told_notice = None
+            return
+        self._told_notice = told
+        actions = []
+        if notice == MODEL_MISSING:
+            size = models.model(subject.CUTOUT_MODEL).size_mb
+            actions.append((translate("main_window", "Download ({size} MB)").format(size=size),
+                            lambda: self.download_subject_model(start=True)))
+        self.notify(WARNING, translate("main_window", NOTICES[notice]), actions)
+
+    def download_subject_model(self, start: bool = False) -> None:
+        """Offer the subject model's download (see ``ModelDownloadDialog``), started at once with ``start``; once it is
+        here, the page is made again."""
+        if self.model_dialog is not None:
+            self.model_dialog.raise_()
+            return
+        dialog = ModelDownloadDialog(subject.CUTOUT_MODEL, translate("main_window", "Leaving the background blank"),
+                                     self)
+        self.model_dialog = dialog
+
+        def done(result: int) -> None:
+            self.model_dialog = None
+            dialog.deleteLater()
+            if result == QDialog.Accepted:
+                self._told_notice = None
+                self._say(translate("main_window", "The subject model is downloaded."), DONE)
+                if self.current_image_bgr is not None:
+                    self.generate_preview()
+
+        dialog.finished.connect(done)
+        dialog.open()
+        if start:
+            dialog.start()
+
+    def _let_go_of_the_cutout(self) -> None:
+        """The subject model's memory let go while Background isn't Leave blank (see ``subject.release_cutout``)."""
+        if self.controls.background_combo.currentText() != LEAVE_BLANK:
+            subject.release_cutout()
 
     # -- The detail brush (see ``core.strokes``) --------------------------------------------------------------
     def _brush_reason(self) -> str | None:
@@ -2332,12 +2387,27 @@ class MainWindow(QMainWindow):
                                             "works on photographs and paintings.")
         return None
 
+    def _cut_reason(self) -> str | None:
+        """Why Keep and Blank can't be used on the page shown, though the brush can, or None if they can."""
+        page = self.current_page
+        model = page.model if page is not None else None
+        if model is None or model.handling.background != LEAVE_BLANK:
+            return translate("main_window", "Keep and Blank correct the subject that Background: Leave blank cuts "
+                                            "out: choose it first.")
+        if page.notice in (MODEL_MISSING, OLD_RUNTIME):
+            return translate("main_window", "Keep and Blank need the subject model, as Leave blank does.")
+        return None
+
     def _sync_brush_commands(self) -> None:
         commands = self.commands
         reason = self._brush_reason()
+        cut_reason = reason or self._cut_reason()
         for command_id, tip in self._brush_tips.items():
-            commands[command_id].setEnabled(reason is None)
-            commands[command_id].setToolTip(tip if reason is None else f"{reason} {tip}")
+            why = cut_reason if command_id in (BRUSH_ACTIONS[kind] for kind in CUT_KINDS) else reason
+            commands[command_id].setEnabled(why is None)
+            commands[command_id].setToolTip(tip if why is None else f"{why} {tip}")
+            if why is not None and command_id in BRUSH_ACTIONS.values() and commands[command_id].isChecked():
+                commands[command_id].setChecked(False)
         if reason is not None:
             for command_id in BRUSH_ACTIONS.values():
                 if commands[command_id].isChecked():
@@ -2391,9 +2461,13 @@ class MainWindow(QMainWindow):
         model = page.model if page is not None else None
         if model is None or not model.drawn_from_colors:
             return None
-        levels = self.detail_levels()
         h, w = model.region_id_map.shape
         row, col = min(max(int(y * h), 0), h - 1), min(max(int(x * w), 0), w - 1)
+        if self.brush_kind() in CUT_KINDS:
+            if model.region_id_map[row, col] >= 0:
+                return translate("main_window", "Kept here: painted")
+            return translate("main_window", "Left blank here")
+        levels = self.detail_levels()
         level = int(levels[row, col]) if levels is not None else 0
         base = int(model.detail_base[row, col]) if model.detail_base is not None else 0
         if level in (MOST_STEPS, LEAST_STEPS):
@@ -2436,7 +2510,7 @@ class MainWindow(QMainWindow):
             self.erase_edits(points, radius)
             return
         regions, smoothing = self._strengths
-        if kind != ERASE and regions == smoothing == 0:
+        if kind in (MORE, SIMPLER) and regions == smoothing == 0:
             self._say(translate("main_window", "The brush changes nothing with both its strengths at 0: no stroke."))
             return
         framing = self.controls.framing()

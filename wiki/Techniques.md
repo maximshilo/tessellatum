@@ -6,13 +6,16 @@ here and a printed-text mask there, so a missed detection degrades a page gracef
 
 ## Machine learning
 
-All four models are pre-trained, ship with the app (about 15 MB in all) and run on the CPU with no network access.
+All five models are pre-trained and run on the CPU with no network access. Four live in the source (about 15 MB
+in all); the subject cut-out (91 MB) is too large for it, so the app's downloads include it and a copy run from the
+source downloads it once, checked against its SHA-256.
 
 | Model | Task | Runtime | How the page uses it |
 |---|---|---|---|
 | **YuNet** | Face detection (lightweight CNN; boxes, scores, 5 landmarks) | OpenCV DNN | Faces get regions up to 4× smaller; their tones and dark marks are settled |
 | **lbpcascade_animeface** | Drawn-face detection (boosted cascade of multi-block LBP features) | Re-implemented from OpenCV 4, compiled with Numba | As above, for cartoons and paintings YuNet misses |
 | **U²-Net-p** | Salient object segmentation (nested U-structure) | OpenCV DNN | The subject gets regions up to 4× smaller |
+| **BiRefNet-lite** | Dichotomous image segmentation (bilateral reference, Swin-T backbone, deformable convolutions) | ONNX Runtime | *Leave blank*: the subject cut out to its edge, the rest left as paper |
 | **PP-OCRv6-small (det)** | Scene text detection (Differentiable Binarization) | ONNX Runtime | Lettering is printed; no number goes on it |
 | **k-means++** | Unsupervised clustering in CIELAB | OpenCV | The palette, before perceptual merging; also measures how flat a picture is |
 

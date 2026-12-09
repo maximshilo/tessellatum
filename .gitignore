@@ -13,3 +13,8 @@ manifest.local.json
 
 # A personal copy of the system report, not published
 docs/Tessellatum_System_Report.pdf
+
+# Models downloaded rather than kept in the repository (src/tessellatum/resources/models.json): the release
+# builds and CI fetch them here
+src/tessellatum/resources/subject-birefnet-lite-768.onnx
+src/tessellatum/resources/*.part

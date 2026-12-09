@@ -433,3 +433,30 @@ def test_a_png_drawn_off_screen_is_the_one_drawn_on_the_screen(tmp_path, picture
     platform = shown.stdout.split()[0]
     assert platform != "offscreen" and hidden.stdout.split()[0] == "offscreen"
     assert (tmp_path / f"{platform}.png").read_bytes() == (tmp_path / "offscreen.png").read_bytes()
+
+
+def test_download_models_fetches_what_isn_t_here_and_says_why_it_can_t(monkeypatch, tmp_path):
+    from tessellatum.core import models
+
+    here = tmp_path / "here.onnx"
+    monkeypatch.setattr(models, "locate", lambda key: here)
+    assert api.download_models() == [here]
+    monkeypatch.setattr(models, "locate", lambda key: None)
+    told = []
+
+    def download(key, progress=None, should_cancel=None):
+        progress(10, 10)
+        return tmp_path / f"{key}.onnx"
+
+    monkeypatch.setattr(models, "download", download)
+    assert api.download_models(lambda key, done, total: told.append((key, done, total))) == [
+        tmp_path / "subject-cutout.onnx"]
+    assert told == [("subject-cutout", 10, 10)]
+
+    def failing(key, progress=None, should_cancel=None):
+        raise models.DownloadError(models.DISK, "The model couldn't be saved (No space left): is the disk full?")
+
+    monkeypatch.setattr(models, "download", failing)
+    with pytest.raises(api.WriteError) as caught:
+        api.download_models()
+    assert caught.value.code == "download-failed" and "disk full" in str(caught.value)

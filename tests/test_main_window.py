@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -1317,3 +1318,124 @@ def test_the_detail_brush_is_off_on_line_art(drive, tmp_path):
     assert not window.current_page.model.drawn_from_colors
     assert not window.commands["brush_more"].isEnabled()
     assert window.commands["brush_more"].toolTip().startswith("Line art")
+
+
+def test_keep_and_blank_wait_for_leave_blank(drive, tmp_path, monkeypatch):
+    from tessellatum.core import subject
+
+    monkeypatch.setattr(subject, "cutout_state", lambda: subject.MISSING)
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.generate_preview()
+    drive.wait()
+    commands = window.commands
+    assert commands["brush_more"].isEnabled()
+    assert not commands["brush_keep"].isEnabled() and not commands["brush_blank"].isEnabled()
+    assert "choose it first" in commands["brush_keep"].toolTip()
+    window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
+    window.generate_preview()
+    drive.wait()
+    assert window.current_page.notice == pipeline.MODEL_MISSING  # made as is: no model here
+    assert not commands["brush_blank"].isEnabled() and "subject model" in commands["brush_blank"].toolTip()
+
+
+@pytest.mark.skipif(not pipeline.subject.cutout_available(),
+                    reason="the cut-out model isn't downloaded here (tessellatum-cli models download)")
+def test_the_lock_keeper_s_cut_is_fixed_with_two_blank_strokes_painted_on_the_canvas(drive):
+    # T10: the worst of T5's twelve, its raft and the pole's lower end kept, fixed by hand in two strokes.
+    import sys as _sys
+
+    from tessellatum.core.strokes import BLANK
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+    import bench_metrics as bm
+
+    name = "l-photo-portrait-lock-keeper-1909"
+    samples = Path(__file__).resolve().parent / "sample_images"
+    mask = cv2.imread(str(samples / "subjects" / f"{name}.png"), cv2.IMREAD_GRAYSCALE)
+
+    def iou() -> float:
+        ids = window.current_page.model.region_id_map
+        h, w = ids.shape
+        reference = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+        return bm.subject_mask_match(ids >= 0, reference)["subject_found_iou"]
+
+    drive.open_path = str(samples / f"{name}.jpg")
+    window = drive.window
+    window.open_image()
+    window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
+    window.generate_preview()
+    drive.wait()
+    assert window.current_page.notice is None and iou() < 0.8
+    commands = window.commands
+    commands["brush_blank"].trigger()
+    assert window.brush_kind() == BLANK and window.preview.brush()[0] == BLANK
+    assert window.detail_level_text(0.15, 0.7) == "Kept here: painted"  # the pole's end, kept
+    calls = len(drive.calls)
+    window.preview.stroke_painted.emit(BLANK, 0.082, [(0.148, 0.494), (0.148, 0.906)])
+    window.preview.stroke_painted.emit(BLANK, 0.059, [(0.347, 0.81), (0.694, 0.81)])
+    assert [s.kind for s in window.controls.strokes()] == [BLANK, BLANK]
+    _until(lambda: len(drive.calls) > calls)
+    drive.wait()
+    assert iou() > 0.9
+    assert window.detail_level_text(0.15, 0.7) == "Left blank here"
+    window.undo()
+    window.undo()
+    _app.processEvents()
+    assert window.controls.strokes() == ()
+
+
+def test_a_page_that_can_t_leave_its_background_blank_says_why_once_and_offers_the_model(drive, tmp_path,
+                                                                                          monkeypatch):
+    from tessellatum.core import models, subject
+
+    state = [subject.MISSING]
+    monkeypatch.setattr(subject, "cutout_state", lambda: state[0])
+    Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
+    drive.open_path = str(tmp_path / "photo.png")
+    window = drive.window
+    window.open_image()
+    window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
+    window.generate_preview()
+    drive.wait()
+    told = [d for d in drive.dialogs if d[0] == "warning" and d[1] == pipeline.NOTICES[pipeline.MODEL_MISSING]]
+    assert len(told) == 1
+    size = models.model(subject.CUTOUT_MODEL).size_mb
+    assert window.notification.action_labels() == [f"Download ({size} MB)"]
+    window.controls.preset_combo.setCurrentText("Beginner")  # another page of the same picture: told already
+    window.generate_preview()
+    drive.wait()
+    assert len([d for d in drive.dialogs if d[1] == pipeline.NOTICES[pipeline.MODEL_MISSING]]) == 1
+
+    def download(key, progress=None, should_cancel=None, folder=None):
+        progress(50, 100)
+        progress(100, 100)
+        state[0] = subject.READY
+        return tmp_path / "model.onnx"
+
+    monkeypatch.setattr(models, "download", download)
+    monkeypatch.setattr(pipeline, "detect_cutout", lambda image_bgr, resized: np.ones(resized.shape[:2], bool) & (
+        np.arange(resized.shape[1])[None, :] < resized.shape[1] // 2))
+    monkeypatch.setattr(pipeline, "cutout_doubt", lambda image_bgr: 0.0)
+    calls = len(drive.calls)
+    button = window.notification._buttons.itemAt(0).widget()
+    button.click()  # downloads at once, then makes the page again
+    _until(lambda: window.model_dialog is None and len(drive.calls) > calls)
+    drive.wait()
+    assert window.current_page.notice is None and window.current_page.model.left_blank
+
+
+def test_leave_blank_s_model_is_let_go_when_another_background_is_chosen(drive, monkeypatch):
+    from tessellatum.core import subject
+
+    released = []
+    monkeypatch.setattr(subject, "release_cutout", lambda: released.append(1))
+    controls = drive.window.controls
+    controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
+    _app.processEvents()
+    assert released == []
+    controls.background_combo.setCurrentText(pipeline.SIMPLER)
+    _app.processEvents()
+    assert released

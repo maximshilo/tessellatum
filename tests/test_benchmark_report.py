@@ -505,7 +505,9 @@ def test_columns_added_since_a_result_set_was_recorded_are_blank_for_it(tmp_path
         "| printed min ΔE00, held pairs ↑ | printed close pairs ↓ | pairs kept for faces and subject | colors < L* 25 | colors > L* 90 | ink line F1 ↑ "
         "| ink printed recall ↑ | ink printed precision ↑ | tubes ↓ | ink in shapes < 5 mm ↓ "
         "| flat colors ΔE00 ↓ | flat colors ΔE00 best | ink found | ink found recall ↑ | ink found precision ↑ "
-        "| stray ink ↓ | faces found | face found recall ↑ | stray faces ↓ "
+        "| stray ink ↓ | faces found | face found recall ↑ | stray faces ↓ | subject found IoU | subject cut off "
+        "| subject cut-out IoU | subject ΔE00, exact ↓ | subject SSIM, exact ↑ | face ΔE00 in subject ↓ "
+        "| face SSIM in subject ↑ | Leave blank misjudged ↓ "
         "| face ΔE00 ↓ | face SSIM ↑ | features lost ↓ | labels on features ↓ | face regions "
         "| subject ΔE00 ↓ | subject SSIM ↑ | subject S-CIELAB ΔE00 | subject detail | text lines found | text found recall ↑ "
         "| stray text lines ↓ | text CER source "
@@ -515,14 +517,14 @@ def test_columns_added_since_a_result_set_was_recorded_are_blank_for_it(tmp_path
     assert (
         "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | – | 50.0% "
         "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
-        "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
-        "| – | 0 | 10.0% | – |"
+        "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
+        "| – | – | – | – | – | – | – | 0 | 10.0% | – |"
     ) in old_alone
     assert "| all | 1 | 1 | no targets | no targets | no targets | no targets |" in old_alone
     assert (
         "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | 90 | 50.0% | 3 | – | 10.0% | – | 4 | 0.0% | 0 | 0 | 0 | – | 0.10 | 0.40 | 2.00 | 1.90 "
         "| 0.0% | 1.0% | 1.100 | 0.50 | 8 | – | 4.5 | 2 | – | – | – | – | – | – | 0.25 | – | – | 2 | 60.0% | 3.50 | – | 0.0% | – | – | 0.0% | 1 | 1.00 "
-        "| 0 | 7.50 | 0.600 | 1 | 2 | 12 | – | – | – | – | 5 | 0.920 | 0 | 0.10 | 0.95 | 0.98 | 1 | 0 | 10.0% | – → 10/19 | ok |"
+        "| 0 | – | – | – | – | – | – | – | – | 7.50 | 0.600 | 1 | 2 | 12 | – | – | – | – | 5 | 0.920 | 0 | 0.10 | 0.95 | 0.98 | 1 | 0 | 10.0% | – → 10/19 | ok |"
     ) in old_vs_new
     assert "| all | 1 | 1 | 0/1 met | 0/1 met | 0/1 met | 0/1 met |" in old_vs_new
 

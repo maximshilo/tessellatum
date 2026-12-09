@@ -3,7 +3,9 @@
 The release workflow runs it on every standalone build it publishes, on Windows, Linux and macOS: launching the app
 alone wouldn't show a model, a compiled kernel or QtPdf missing from the bundle, as they load only once a page is made.
 It makes a page of a picture drawn here (so it needs no file), through every network the pipeline runs on a picture,
-saves its PDF and a PNG of each version into ``OUTPUT_DIR``, and exits 0. On a failure it writes the traceback to
+saves its PDF and a PNG of each version into ``OUTPUT_DIR``, and exits 0. A build must have the subject cut-out
+(``core.subject.find_cutout``, a model the build downloads rather than the source keeps): it finds the subject with it
+too; run from the source, where that model may not be downloaded yet, that check is left out. On a failure it writes the traceback to
 ``OUTPUT_DIR/self-test-error.txt`` too, since a windowed build has no console to print it to, and exits 1.
 """
 
@@ -56,6 +58,21 @@ def check_interface_assets() -> None:
         raise RuntimeError(f"the interface's assets are missing: {', '.join(lacking)}")
 
 
+def check_cutout(image: np.ndarray) -> str:
+    """Find ``image``'s subject with the cut-out and say how it went; raise if it fails, or if a build lacks it."""
+    from tessellatum.core import subject
+
+    state = subject.cutout_state()
+    if state != subject.READY:
+        if getattr(sys, "frozen", False):
+            raise RuntimeError(f"the build can't cut out a subject: {state} (see core/models.py)")
+        return f"no subject cut-out ({state}, run from the source)"
+    found = subject.find_cutout(image)
+    if found.shape != (subject.CUTOUT_INPUT, subject.CUTOUT_INPUT) or not np.isfinite(found).all():
+        raise RuntimeError(f"the subject cut-out gave a {found.shape} map")
+    return f"subject cut out ({float((found >= subject.MIN_PROBABILITY).mean()):.0%} of the picture)"
+
+
 def run(out_dir: Path) -> int:
     """Make a page and export it into ``out_dir``; 0 if every file was written, else 1 (see the module)."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -80,9 +97,11 @@ def run(out_dir: Path) -> int:
         if missing:
             raise RuntimeError(f"not written: {', '.join(missing)}")
         check_interface_assets()
+        cutout = check_cutout(image)
         print(
             f"Tessellatum {__version__} self-test passed in {time.perf_counter() - started:.1f} s: "
-            f"{page.num_regions} regions, {page.num_colors_used} colors; wrote {', '.join(p.name for p in written)}"
+            f"{page.num_regions} regions, {page.num_colors_used} colors; {cutout}; "
+            f"wrote {', '.join(p.name for p in written)}"
         )
         return 0
     except Exception:  # noqa: BLE001 -- any failure fails the check, with its traceback

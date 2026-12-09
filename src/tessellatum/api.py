@@ -10,7 +10,9 @@
 
 It makes the same pages and files as the app's Export (the window writes through the same code, ``app.exporting``),
 and the command line (``tessellatum-cli``) is built on it. It never imports Qt, except to draw a PNG
-(``save_png``), which needs PySide6's QtGui and QtPdf; a PDF, a palette and a project don't.
+(``save_png``), which needs PySide6's QtGui and QtPdf; a PDF, a palette and a project don't. A page that leaves its
+background blank also imports QtCore, once, to find the app's data folder, where a model it needs is downloaded
+(``download_models``).
 
 **Provisional** through 2.x: what ``__all__`` lists is the API, documented here and on the wiki's Command-Line-and-API
 page; a change to it is named under "API" in the changelog, and anything removed is deprecated (a
@@ -38,7 +40,7 @@ from tessellatum.app.exporting import Warning as ExportWarning
 from tessellatum.app.presets import PresetStore
 from tessellatum.app.project import ProjectError
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, page_facts, pipeline, print_size, swatches, tiling
+from tessellatum.core import difficulty, export, models, page_facts, pipeline, print_size, swatches, tiling
 from tessellatum.core import settings as registry
 from tessellatum.core.framing import IDENTITY, Framing, exif_orientation, from_exif
 from tessellatum.core.painting import Version
@@ -47,11 +49,23 @@ from tessellatum.core.render import TONE_FIELDS, TONES
 __all__ = [
     "Cancelled", "ExportWarning", "Framing", "IDENTITY", "PAPERS", "PRESETS", "Page", "Picture", "PictureError",
     "ProjectError", "SettingInfo", "Settings", "SettingsError", "TessellatumError", "VARIANTS", "WriteError",
-    "__version__", "framed", "make_page", "open_picture", "open_project", "read_settings", "save_palette", "save_pdf",
+    "__version__", "download_models", "framed", "make_page", "open_picture", "open_project", "read_settings",
+    "save_palette", "save_pdf",
     "save_png", "save_project", "save_svg", "setting_names", "settings", "settings_text",
 ]
 
 Settings = DocumentSettings
+
+
+def _models_folder() -> Path | None:
+    from tessellatum.app.datadir import models_folder
+
+    return models_folder()
+
+
+# A model downloaded rather than shipped in the source is looked for in the app's data folder, as the app does: found
+# only once one is needed (see ``core.models``).
+models.set_user_folder_finder(_models_folder)
 PRESETS: tuple[str, ...] = tuple(difficulty.PRESETS)  # the built-in difficulty presets, easiest first
 PAPERS: tuple[str, ...] = tuple(print_size.PAPERS)  # the papers by name (and a custom size, see ``settings``)
 VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED, "lines": Version.LINES}
@@ -384,14 +398,17 @@ class Page:
                  palette_format: str = "gpl", tile: str | bool | None = None) -> tuple[ExportWarning, ...]:
         """What writing the page as ``format`` ("pdf", "png", "svg", "palette") gets warned of (at ``dpi``, a PNG's; as
         ``palette_format``, a palette's; tiled onto ``tile``, a PDF's, as ``save_pdf`` takes it), as the Export dialog
-        warns."""
+        warns; first, on a page asked to leave its background blank but made as is, why (codes
+        ``subject-model-missing``, ``subject-runtime-old``, ``no-subject``, ``subject-fills-frame``, ``line-art``)."""
         fmt = FORMATS.get(format)
         if fmt is None:
             raise SettingsError(f"there is no format {format!r}: {', '.join(FORMATS)}")
         sheet = _tile_sheet(self, tile)
         drawing = self._page.drawing
         tiled = None if sheet is None else (sheet, print_size.print_scale(drawing.size, drawing.style.paper_format).printed_size_mm)
-        return exporting.export_warnings(
+        notice = self._page.notice
+        told = () if notice is None else (ExportWarning(notice, pipeline.NOTICES[notice]),)
+        return told + exporting.export_warnings(
             fmt, dpi, "." + palette_format.lstrip("."), self.colors, self.settings.values["min_label_pt"],
             self.settings.medium == difficulty.SCREEN_MEDIUM, tiled,
         )
@@ -551,3 +568,27 @@ def save_project(picture: Picture, settings: Settings, path) -> Path:
     _writing(path, lambda p: projects.save_project(p, settings, picture.name, picture._data, picture._image))
     return path
 
+
+
+# -- Models ----------------------------------------------------------------------------------------------------------
+def download_models(progress: Callable[[str, int, int], None] | None = None,
+                    cancel: Callable[[], bool] | None = None) -> list[Path]:
+    """Download the models the app's own builds include but its source doesn't (``Background: Leave blank``'s), into
+    the app's data folder, where the app and the API both find them: once, for a copy installed from the source. Each
+    is checked against its published SHA-256. ``progress`` is told each model's key, the bytes fetched and its size;
+    ``cancel``, polled as it downloads, stops it. Returns the files, those already here included. Raises
+    ``WriteError`` (code ``download-failed``) if one can't be fetched or saved, ``Cancelled`` if stopped."""
+    found = []
+    for entry in models.manifest().values():
+        here = models.locate(entry.key)
+        if here is not None:
+            found.append(here)
+            continue
+        told = None if progress is None else (lambda done, total, key=entry.key: progress(key, done, total))
+        try:
+            found.append(models.download(entry.key, told, cancel))
+        except models.DownloadError as error:
+            if error.reason == models.CANCELLED:
+                raise Cancelled(error.message) from None
+            raise WriteError(error.message, "download-failed") from None
+    return found

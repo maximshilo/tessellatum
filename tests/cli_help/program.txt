@@ -12,5 +12,6 @@ commands:
     convert   make paint-by-numbers pages of pictures or projects and write them as files
     settings  print the settings the arguments make, as a settings file; or list every setting and
               preset
+    models    list the models the app downloads rather than ships in its source, or download them
 
 Run tessellatum-cli COMMAND --help for a command's arguments.

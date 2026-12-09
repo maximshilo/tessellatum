@@ -1273,17 +1273,21 @@ def _greedy_flat_color_match(distance: np.ndarray, apart: np.ndarray, size: int)
     return best
 
 
-def face_fidelity(source_bgr: np.ndarray, painted_bgr: np.ndarray, face_boxes) -> dict[str, float | None]:
+def face_fidelity(
+    source_bgr: np.ndarray, painted_bgr: np.ndarray, face_boxes, within: np.ndarray | None = None
+) -> dict[str, float | None]:
     """How closely the finished painting matches the source inside the faces.
 
     ``face_boxes`` are (x, y, width, height) boxes in pixels of both images.
     Returns the mean CIEDE2000 error (``face_de00_mean``, as ``fidelity``
     computes it) and the mean SSIM (``face_ssim``) over the pixels inside any
-    box, so where boxes overlap, pixels count once. A pixel's SSIM comes from
-    the window centered on it, which reaches 5 px past the box. Both None
-    without boxes.
+    box, so where boxes overlap, pixels count once; with ``within`` (HxW bool),
+    only those of its pixels. A pixel's SSIM comes from the window centered on
+    it, which reaches 5 px past the box. Both None without a pixel to score.
     """
     inside = _box_mask(np.asarray(source_bgr).shape[:2], face_boxes)
+    if within is not None:
+        inside &= np.asarray(within, dtype=bool)
     if not inside.any():
         return {"face_de00_mean": None, "face_ssim": None}
     de = ciede2000(bgr_to_lab(source_bgr)[inside], bgr_to_lab(painted_bgr)[inside])
@@ -1862,6 +1866,51 @@ def page_diff_fraction(page_a: np.ndarray, page_b: np.ndarray) -> float:
     if page_a.shape != page_b.shape:
         return 1.0
     return float(np.any(page_a != page_b, axis=2).mean())
+
+
+# An exact subject mask's values (``tests/sample_images/subjects/``, made by make_subject_masks.py): void is not scored.
+MASK_SUBJECT, MASK_VOID = 255, 128
+# How far a subject's edge may be from the mask's and still count as on it: a share of the page's diagonal, about what
+# the DAVIS benchmark's contour accuracy allows (FINDINGS: 1%).
+SUBJECT_EDGE_TOLERANCE = 0.01
+
+
+def subject_mask_match(found: np.ndarray, reference: np.ndarray) -> dict[str, float | None]:
+    """How well ``found`` (HxW bool, a subject as the page sees it) matches ``reference``, an exact mask (HxW uint8:
+    ``MASK_SUBJECT``, ``MASK_VOID``, anything else background) of the same size.
+
+    ``subject_found_iou`` is the overlap over the union, ``subject_found_cutoff`` the share of the subject left out,
+    ``subject_found_islands`` the background taken in as a share of the subject, ``subject_found_edge_f`` the
+    F-measure of the two edges, each within ``SUBJECT_EDGE_TOLERANCE`` of the other. Void pixels count for none of
+    them, nor do edge pixels beside void. All None when the reference holds no subject.
+    """
+    found = np.asarray(found, dtype=bool)
+    subject = reference == MASK_SUBJECT
+    valid = reference != MASK_VOID
+    if found.shape != subject.shape or not subject.any():
+        return dict.fromkeys(("subject_found_iou", "subject_found_cutoff", "subject_found_islands", "subject_found_edge_f"))
+    found_valid = found & valid
+    union = (found_valid | subject).sum()
+    near_void = cv2.dilate((~valid).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+
+    def edge(mask: np.ndarray) -> np.ndarray:
+        m = mask.astype(np.uint8)
+        return (m - cv2.erode(m, np.ones((3, 3), np.uint8), borderType=cv2.BORDER_REPLICATE)).astype(bool) & ~near_void
+
+    edge_found, edge_ref = edge(found_valid), edge(subject)
+    tolerance = SUBJECT_EDGE_TOLERANCE * float(np.hypot(*subject.shape))
+    edge_f = 0.0
+    if edge_found.any() and edge_ref.any():
+        to_ref = cv2.distanceTransform((~edge_ref).astype(np.uint8), cv2.DIST_L2, 5)
+        to_found = cv2.distanceTransform((~edge_found).astype(np.uint8), cv2.DIST_L2, 5)
+        precision, recall = float((to_ref[edge_found] <= tolerance).mean()), float((to_found[edge_ref] <= tolerance).mean())
+        edge_f = 0.0 if precision + recall == 0 else 2 * precision * recall / (precision + recall)
+    return {
+        "subject_found_iou": float((found_valid & subject).sum() / union),
+        "subject_found_cutoff": float((subject & ~found).sum() / subject.sum()),
+        "subject_found_islands": float((found_valid & ~subject).sum() / subject.sum()),
+        "subject_found_edge_f": edge_f,
+    }
 
 
 def boundary_map(region_id_map: np.ndarray) -> np.ndarray:

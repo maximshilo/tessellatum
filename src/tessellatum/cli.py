@@ -3,6 +3,7 @@
     tessellatum-cli convert cat.jpg dog.png --preset Beginner,Medium
     tessellatum-cli settings --preset Hard --set num_colors=30 > hard.json
     tessellatum-cli settings --list
+    tessellatum-cli models download
 
 It is built on the Python API (``tessellatum.api``), imported only once the command line is read, so ``--help``,
 ``--version`` and a mistyped argument answer at once. Human messages go to stderr; what a script reads goes to
@@ -23,7 +24,7 @@ from tessellatum import __version__
 
 PROG = "tessellatum-cli"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
-COMMANDS = ("convert", "settings")
+COMMANDS = ("convert", "settings", "models")
 FORMATS = ("pdf", "png", "svg", "palette", "project")
 VARIANTS = ("page", "completed", "tinted", "lines")
 PALETTE_FORMATS = ("gpl", "ase", "swatches")
@@ -198,7 +199,20 @@ def parser() -> argparse.ArgumentParser:
     shown = settings.add_argument_group("listing")
     shown.add_argument("--list", action="store_true", help="list every setting, choice, paper and preset")
     shown.add_argument("--json", action="store_true", help="with --list: as one JSON document")
-    for each in (main, convert, settings):
+
+    models = commands.add_parser(
+        "models", formatter_class=_formatter,
+        help="list the models the app downloads rather than ships in its source, or download them",
+        description="List the models Tessellatum downloads rather than keeps in its source, and whether each is here; "
+                    "or download them, once, into the app's data folder (or --to FOLDER). The app's own builds "
+                    "already include them. Each download is checked against its published SHA-256.",
+    )
+    models.add_argument("action", nargs="?", choices=("list", "download"), default="list",
+                        help="list (default) or download")
+    models.add_argument("--to", metavar="FOLDER", type=Path,
+                        help="download into this folder instead of the app's data folder")
+    models.add_argument("-q", "--quiet", action="store_true", help="only errors on stderr")
+    for each in (main, convert, settings, models):
         if sys.version_info >= (3, 14):
             each.suggest_on_error = True
     return main
@@ -216,7 +230,15 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(argv)
     except SystemExit as stop:  # --help, --version, or a usage error, said by argparse
         return EXIT_OK if stop.code in (None, 0) else EXIT_USAGE
+    from tessellatum.core import models
+
+    if models.user_folder() is None:  # where the app keeps the models it downloads, for convert and models alike
+        from tessellatum.app.datadir import models_folder
+
+        models.set_user_folder(models_folder())
     try:
+        if args.command == "models":
+            return _models_command(args)
         if args.command == "settings":
             return _settings_command(args)
         if args.command == "convert":
@@ -250,21 +272,47 @@ def _write_out(text: str) -> None:
 def presets_file() -> Path | None:
     """Where the app keeps the user's own presets (``app.presets``), or None if it can't be found (no PySide6): the
     app's preferences folder, found with QtCore alone."""
-    try:
-        from PySide6.QtCore import QCoreApplication, QStandardPaths
-    except ImportError:
-        return None
+    from tessellatum.app.datadir import app_folder
     from tessellatum.app.presets import FILE_NAME
 
-    names = QCoreApplication.applicationName(), QCoreApplication.organizationName()
-    QCoreApplication.setApplicationName("Tessellatum")  # as the app sets them (``main``), for its folder
-    QCoreApplication.setOrganizationName("Tessellatum")
-    try:
-        folder = QStandardPaths.writableLocation(QStandardPaths.AppConfigLocation)
-    finally:  # put back: a process that runs the command line in itself (a test) keeps its own
-        QCoreApplication.setApplicationName(names[0])
-        QCoreApplication.setOrganizationName(names[1])
-    return Path(folder) / FILE_NAME if folder else None
+    folder = app_folder("AppConfigLocation")
+    return folder / FILE_NAME if folder is not None else None
+
+
+def _models_command(args: argparse.Namespace) -> int:
+    """``models``: each downloadable model and whether it is here; or download those that aren't."""
+    from tessellatum.core import models
+
+    found = models.manifest()
+    if args.action == "list":
+        for entry in found.values():
+            where = models.locate(entry.key)
+            state = f"here ({where})" if where is not None else "not here: tessellatum-cli models download"
+            _write_out(f"{entry.key}: {entry.file}, {entry.size_mb} MB, for {entry.used_by}; {state}\n")
+        return EXIT_OK
+    failed = False
+    for entry in found.values():
+        if args.to is None and models.available(entry.key):
+            if not args.quiet:
+                print(f"{entry.key}: already here ({models.locate(entry.key)})", file=sys.stderr, flush=True)
+            continue
+        shown = [-1]
+
+        def progress(done: int, total: int, shown=shown, entry=entry) -> None:
+            tenth = done * 10 // max(total, 1)
+            if not args.quiet and tenth != shown[0]:
+                shown[0] = tenth
+                print(f"{entry.key}: {tenth * 10}% of {entry.size_mb} MB", file=sys.stderr, flush=True)
+
+        try:
+            path = models.download(entry.key, progress, folder=args.to)
+        except models.DownloadError as error:
+            _error(f"{entry.key}: {error.message}")
+            failed = True
+            continue
+        if not args.quiet:
+            print(f"{entry.key}: downloaded to {path}", file=sys.stderr, flush=True)
+    return EXIT_FAILED if failed else EXIT_OK
 
 
 def _needs_presets_file(names: list[str]) -> bool:
