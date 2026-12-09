@@ -4,6 +4,7 @@ sketched in light lines with no numbers. Where it can't be, the page is made as 
 Most of these stand a disk in for the cut-out (``pipeline.detect_cutout``), so they need no model; the last ones use the
 model where it is downloaded."""
 
+import sys
 from pathlib import Path
 
 import cv2
@@ -14,6 +15,11 @@ from tessellatum import api
 from tessellatum.core import pipeline, subject
 from tessellatum.core.export import _page_ops
 from tessellatum.core.render import PAPER
+from tessellatum.core.strokes import BLANK, ERASE, KEEP, DetailStroke, cut_with_strokes
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+
+import bench_metrics as bm  # noqa: E402
 
 SAMPLES = Path(__file__).resolve().parent / "sample_images"
 CENTER, RADIUS = (200, 150), 90  # the disk, in the picture's pixels (400 x 300)
@@ -222,3 +228,72 @@ def test_juan_s_hair_is_kept_apart_from_the_dark_ground():
     kept = ids >= 0
     iou = np.count_nonzero(kept & exact) / np.count_nonzero(kept | exact)
     assert iou > 0.9
+
+
+# -- Keep and blank strokes (T10) ------------------------------------------------------------------------------------
+def test_keep_and_blank_strokes_move_the_cut_in_order_and_the_eraser_puts_it_back():
+    kept = np.zeros((100, 200), dtype=bool)
+    kept[:, :100] = True
+    keep = DetailStroke(KEEP, 0.05, ((0.75, 0.5),))  # a dab on the right half
+    blank = DetailStroke(BLANK, 0.05, ((0.25, 0.5),))  # one on the left
+    moved = cut_with_strokes((keep, blank), kept)
+    assert moved[50, 150] and not moved[50, 50] and moved[5, 5] and not moved[5, 195]
+    assert not kept[50, 150]  # a new array
+    erased = cut_with_strokes((keep, blank, DetailStroke(ERASE, 0.5, ((0.5, 0.5),))), kept)
+    assert np.array_equal(erased, kept)
+    again = cut_with_strokes((keep, DetailStroke(BLANK, 0.05, ((0.75, 0.5),))), kept)
+    assert not again[50, 150]  # the later stroke wins
+
+
+def test_keep_and_blank_strokes_move_no_detail(tmp_path):
+    picture = _picture(tmp_path)
+    settings = api.settings("Medium")
+    strokes = (DetailStroke(KEEP, 0.1, ((0.1, 0.1),)), DetailStroke(BLANK, 0.1, ((0.5, 0.5),)))
+    plain = api.make_page(picture, settings, preview=True)
+    stroked = api.make_page(picture, settings.replace(strokes=strokes), preview=True)
+    assert np.array_equal(np.asarray(stroked.image("page")), np.asarray(plain.image("page")))
+    assert stroked._page.model.detail_areas is None or np.array_equal(
+        stroked._page.model.detail_areas, plain._page.model.detail_areas)
+
+
+def test_the_painter_s_strokes_move_the_cut_on_the_page(tmp_path, cut_out):
+    picture = _picture(tmp_path)
+    base = api.settings("Medium", background=pipeline.LEAVE_BLANK)
+    keep = DetailStroke(KEEP, 0.06, ((0.1, 0.15), (0.1, 0.4)))  # a strip of the ground, top left
+    blank = DetailStroke(BLANK, 0.08, ((0.5, 0.5),))  # the disk's middle
+    page = api.make_page(picture, base.replace(strokes=(keep, blank)), preview=True)
+    ids = page._page.model.region_id_map
+    h, w = ids.shape
+    assert ids[int(0.25 * h), int(0.1 * w)] >= 0  # kept
+    assert ids[h // 2, w // 2] < 0  # left blank
+    assert cut_out[-1][h // 2, w // 2]  # though the cut-out kept it
+
+
+def test_a_painted_cut_is_trusted_where_the_map_is_unsure(tmp_path, cut_out, monkeypatch):
+    monkeypatch.setattr(pipeline, "cutout_doubt", lambda image_bgr: 0.05)
+    picture = _picture(tmp_path)
+    base = api.settings("Medium", background=pipeline.LEAVE_BLANK)
+    assert api.make_page(picture, base, preview=True)._page.notice == pipeline.NO_SUBJECT
+    painted = base.replace(strokes=(DetailStroke(BLANK, 0.02, ((0.02, 0.02),)),))
+    assert api.make_page(picture, painted, preview=True)._page.notice is None
+
+
+@needs_cutout
+def test_the_lock_keeper_s_raft_and_pole_are_left_blank_in_two_strokes():
+    # The worst of T5's twelve: the cut keeps the raft he stands on and the pole's lower end (0.78 of his mask).
+    name = "l-photo-portrait-lock-keeper-1909"
+    picture = api.open_picture(SAMPLES / f"{name}.jpg")
+    mask = cv2.imread(str(SAMPLES / "subjects" / f"{name}.png"), cv2.IMREAD_GRAYSCALE)
+    base = api.settings("Medium", background=pipeline.LEAVE_BLANK)
+
+    def iou(page):
+        ids = page._page.model.region_id_map
+        h, w = ids.shape
+        reference = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+        return bm.subject_mask_match(ids >= 0, reference)["subject_found_iou"]
+
+    before = iou(_page(picture))
+    pole = DetailStroke(BLANK, 0.082, ((0.148, 0.494), (0.148, 0.906)))
+    raft = DetailStroke(BLANK, 0.059, ((0.347, 0.81), (0.694, 0.81)))
+    after = iou(api.make_page(picture, base.replace(strokes=(pole, raft)), preview=True))
+    assert before < 0.8 and after > 0.9
