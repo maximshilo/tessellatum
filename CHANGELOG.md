@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.68] - 2026-12-09
+
+### Added
+- The app for macOS again (Apple silicon), from 2.0.67: built apart from the release, after it, by a workflow run by
+  hand (`release-macos`), so GitHub's macOS runners, sometimes unavailable for hours, no longer hold the release up. It
+  is checked as the Windows and Linux builds are (the self-test, the command line, the bundled models), attached to the
+  release, and the release's notes say how to open it (it isn't notarized).
+
 ## [2.0.67] - 2026-12-09
 
 ### Benchmarks

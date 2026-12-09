@@ -69,10 +69,13 @@ generate scratch/debug files while working, keep them out of the repo
 - Releasing is a separate step, done when the user asks to ship: after the
   PR into `main` is merged, tag the merge commit `vX.Y.Z` (matching the version) and
   push the tag. `.github/workflows/release.yml` then builds the app for
-  Windows and Linux (its macOS build is off: GitHub's runners for it went
-  unacquired too often), self-tests each build, and publishes them as one
+  Windows and Linux, self-tests each build, and publishes them as one
   GitHub release whose notes are every `CHANGELOG.md` section since the
-  previous release.
+  previous release. Once it is published, build the macOS app apart (its
+  runners went unacquired too often to hold the release up):
+  `gh workflow run release-macos.yml -f tag=vX.Y.Z` builds and checks it,
+  attaches it to the release and rewrites the notes' macOS line. If its
+  runner isn't acquired, re-run it every 30 minutes as for CI.
 
 ## Public presentation: README, wiki, gallery
 

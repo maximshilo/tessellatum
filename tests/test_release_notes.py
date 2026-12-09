@@ -69,3 +69,24 @@ def test_the_changelog_has_notes_for_this_version_and_every_one_since_1_0_0():
     major, minor, patch = (int(part) for part in __version__.split("."))
     if (major, minor) == (1, 0):  # every patch release since 1.0.0 has its section, none lost (as 1.0.7's once was)
         assert [f"## 1.0.{p} (" in text for p in range(1, patch + 1)] == [True] * patch
+
+
+def test_a_release_s_notes_say_how_to_open_its_macos_build_once_it_is_attached(tmp_path):
+    text = release_notes.notes("1.2.0", CHANGELOG)
+    assert release_notes.NO_MACOS in text
+
+    added = release_notes.with_macos(text, "1.2.0")
+    assert release_notes.NO_MACOS not in added
+    assert "`Tessellatum-1.2.0-macos-arm64.zip`" in added and "Open Anyway" in added
+    assert added.replace(release_notes.macos_download("1.2.0"), release_notes.NO_MACOS) == text
+    assert release_notes.with_macos(added, "1.2.0") == added  # run again: unchanged
+    with pytest.raises(SystemExit, match="no macOS line"):
+        release_notes.with_macos("Notes without a downloads list.", "1.2.0")
+
+    notes = tmp_path / "notes.md"
+    notes.write_text(text, encoding="utf-8")
+    script = ROOT / "packaging" / "release_notes.py"
+    import subprocess
+
+    subprocess.run([sys.executable, str(script), "--with-macos", "1.2.0", str(notes)], check=True)
+    assert notes.read_text(encoding="utf-8") == added
