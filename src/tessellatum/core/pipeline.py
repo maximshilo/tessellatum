@@ -293,7 +293,8 @@ class Handling:
     ``mix_min_share_pct`` of the picture (see ``quantize.mixed_palette``).
 
     And in what ``look`` (see ``looks``): the picture's colors mapped, after what is in it has been found, before its
-    colors and regions are made of it; Colors, as it is.
+    colors and regions are made of it; Colors, as it is. ``look_colors``, (name, RGB) each, are the colors the look is
+    made with, as many as it takes (``looks.ANCHORS``): One paint's paint.
     """
 
     line_art: bool = True
@@ -317,6 +318,7 @@ class Handling:
     mix_gain_de00: float = MIX_GAIN_DE00
     mix_min_share_pct: float = MIX_MIN_SHARE * 100
     look: str = looks.COLORS
+    look_colors: tuple[tuple[str, tuple[int, int, int]], ...] = ()
 
     def mix_rule(self) -> MixRule | None:
         """The rule mixed colors are chosen by, or None if none are to be."""
@@ -842,7 +844,7 @@ def draw_page(
     check_cancelled()
     if model.left_blank and found_text and not same_size:  # as the page drawn from: none in the blank background
         found_text = _lines_in(found_text, region_id_map >= 0)
-    letters = text.lettering(_in_look(image_bgr, resized, long_edge, handling.look), found_text) if found_text else None
+    letters = text.lettering(_in_look(image_bgr, resized, long_edge, handling), found_text) if found_text else None
     if letters is not None and not same_size:  # the page drawn from has them so already
         # As ``generate`` prints them: inside a line of text, the letters in place of the ink lying in a region.
         in_no_region = printed_ink & (region_id_map < 0)
@@ -1254,12 +1256,14 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
 
 
-def _in_look(image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, look: str) -> np.ndarray:
-    """``resized``, ``image_bgr`` at ``long_edge``, in ``look`` (see ``looks``): itself in Colors, else mapped once
-    and kept in the stage cache."""
+def _in_look(image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, handling: Handling) -> np.ndarray:
+    """``resized``, ``image_bgr`` at ``long_edge``, in ``handling``'s look (see ``looks``): itself in Colors, else
+    mapped once and kept in the stage cache."""
+    look, anchors = handling.look, handling.look_colors
     if look == looks.COLORS:
         return resized
-    return _cache.get_or_compute(image_bgr, ("look", long_edge, look), lambda: looks.apply(look, resized))
+    key = ("look", long_edge, look, tuple(rgb for _name, rgb in anchors))
+    return _cache.get_or_compute(image_bgr, key, lambda: looks.apply(look, resized, anchors))
 
 
 def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
@@ -1356,7 +1360,7 @@ def _make_page(
 ) -> GeneratedPage:
     """The page at ``long_edge``, made there: ``generate`` but for drawing a larger page from a smaller."""
     stages = _Stages(stage_callback)
-    looks.check(handling.look)
+    looks.check(handling.look, handling.look_colors)
     # A look's colors step along a ramp, kept a margin apart that keeps a gradient from banding (see ``looks``).
     margin = looks.margin_de00(handling.look, params.palette_margin_de00)
     if margin != params.palette_margin_de00:
@@ -1421,7 +1425,7 @@ def _make_page(
         levels = _detail_levels(detail, handling, params, (w, h))
         detail = levels.detail
     # What is in the picture was found on it as it is; its colors and regions are made of it in its look.
-    picture = _in_look(image_bgr, resized, long_edge, handling.look)
+    picture = _in_look(image_bgr, resized, long_edge, handling)
 
     check_cancelled()
     stages.start("quantize")
@@ -1432,7 +1436,7 @@ def _make_page(
         ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
          handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
          tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else (),
-         kept is not None, handling.look),
+         kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors)),
         # Left blank, the background takes none of the colors: the subject has them all.
         lambda: quantize(
             picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
@@ -1442,8 +1446,9 @@ def _make_page(
     )
     labels, palette_bgr = quantized[:2]
     # Exactly on the look, as chosen near it, and still the margin apart (see ``looks``).
+    look, anchors = handling.look, handling.look_colors
     labels, palette_bgr = looks.kept_apart(
-        handling.look, labels, looks.on_look(handling.look, palette_bgr), params.palette_margin_de00
+        look, labels, looks.on_look(look, palette_bgr, anchors), params.palette_margin_de00, anchors
     )
     # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
     palette_mixes = [] if mix_rule is None else [_mix_lines(recipe, handling.paints) for recipe in quantized[2]]

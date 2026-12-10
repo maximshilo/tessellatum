@@ -474,6 +474,11 @@ def _in_colors(chosen: Mapping) -> str | None:
     return None if chosen.get("look", looks.COLORS) == looks.COLORS else IN_A_LOOK
 
 
+def _with_colors(chosen: Mapping) -> str | None:
+    """Enabled while the look is made with colors the painter picks: One paint."""
+    return None if looks.ANCHORS.get(chosen.get("look", looks.COLORS), 0) else "Only with the look One paint."
+
+
 def _mixing(chosen: Mapping) -> str | None:
     if chosen.get("look", looks.COLORS) != looks.COLORS:
         return IN_A_LOOK
@@ -615,7 +620,7 @@ LEGEND_TOOLTIPS = {
     NUMBER_ONLY: "Each color's swatch with its number in it, and nothing beside it.",
     NAME: "Each color's everyday name beside its swatch (\"dusty rose\", \"olive green\"): the nearest of about 800 names, every color a different one.",
     NAME_HEX_RGB: "Its name, and under it its hex code and RGB values (\"#C0737A  RGB 192 115 122\"), exactly the color the page is painted with: to find it in a painting app, or match a paint or pencil to it.",
-    NAME_RECIPE: "Its name, and how to mix it from the paints you list (Paints…): \"3 Titanium white\", \"1 Ultramarine\", parts of one to three of them, mixed as real paint mixes (blue and yellow make green). A model of paint, not of your own tubes: a place to start. A color no mix comes within 5 ΔE00 of says how far off its closest is. With no paints listed, as Name, hex and RGB.",
+    NAME_RECIPE: "Its name, and how to mix it from the paints you list (Paints…): \"3 Titanium white\", \"1 Ultramarine\", parts of one to three of them, mixed as real paint mixes (blue and yellow make green). A model of paint, not of your own tubes: a place to start. A color no mix comes within 5 ΔE00 of says how far off its closest is. With no paints listed, as Name, hex and RGB. In the look One paint, from its paint, white and black.",
 }
 LEGEND_FACTS_TOOLTIP = (
     "Print the page's facts over its legend, on an export and on the preview: how hard it is to paint, roughly how "
@@ -665,6 +670,8 @@ LOOK_TOOLTIPS = {
     looks.COLORS: "The picture's own colors.",
     looks.GRAYS: "Every color the gray as light as it: a study in values, painted in black, white and the grays "
                  "between.",
+    looks.ONE_PAINT: "Every color one paint mixed with white or black, as light as it: a study in one tube, three in "
+                     "all. Pick the paint beside it; the legend's recipes (Name and recipe) mix each color from it.",
 }
 LOOK_TOOLTIP = (
     "The colors the page is made in. What is in the picture (faces, subject, text) is found as it is; then its colors "
@@ -726,6 +733,11 @@ CHOICES: tuple[Choice, ...] = (
     Choice("look", "Look", ENUM, looks.COLORS, "handling/look", COLORS, "Look", INTENT, LOOK_TOOLTIP,
            options=looks.LOOKS, option_tips=LOOK_TOOLTIPS, field="Handling.look",
            aliases=("grays", "greys", "grayscale", "black and white", "monochrome", "values", "value study")),
+    Choice("look_colors", "Look's paint", PAINTS, (), "handling/look_colors", COLORS, "Look", PRECISE,
+           "The paint One paint is made with: one of your paints, a tube of a sample kit, or any color you pick. A "
+           "paint mixes with Titanium white and Mars black, and the legend's recipes say how; a picked color is no "
+           "tube, so its page has no recipes.", field="Handling.look_colors",
+           aliases=("one paint", "tube", "the look's paint", "the look's colors"), enabled_when=_with_colors),
     Choice("colors_from", "Colors from", ENUM, PICTURE_COLORS, "difficulty/colors_from", COLORS, "Source of colors",
            INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit"),
            enabled_when=_in_colors),
