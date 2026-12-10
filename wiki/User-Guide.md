@@ -517,6 +517,11 @@ records the resolution that prints it on this paper.
   it from the paint, white and black ("3 Titanium white", "1 Burnt sienna"); on the 17 photos and paintings every one
   mixes within 5 ΔE00, 0.6-1.2 on average. A picked color is no tube, so its legend gives each color's hex and RGB
   instead.
+- **Sepia**: every color the warm brown as light as it, as an old photograph's print: from a near-black brown through
+  sepia and a light tan to cream.
+- **Duotone**: every color as light as it on a run between two colors you pick with the buttons beside the look, the
+  shadows' and the lights' (a deep blue and a warm ochre until you do), from a near-black of the first to a
+  near-white of the second, as a two-ink print is.
 
 A look's colors are steps of lightness, and close steps split a gradient or a texture into many small regions, so they
 keep the **Look's color margin** apart in place of the color margin: 6 ΔE00 at Beginner, 5.5 Easy, 5 Medium, 4.5

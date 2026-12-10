@@ -182,3 +182,32 @@ def test_a_project_keeps_the_look_s_paint(tmp_path):
         data = projects.settings_to_json(made)
         assert projects.settings_from_json(data).look_colors == colors
 
+
+
+# -- Sepia and Duotone (looks T3) ----------------------------------------------------------------------------------------
+@pytest.mark.parametrize("look, anchors", [
+    (looks.SEPIA, ()), (looks.DUOTONE, ()), (looks.DUOTONE, (("", (90, 20, 60)), ("", (250, 220, 160)))),
+], ids=["sepia", "duotone", "duotone picked"])
+def test_a_ramp_look_s_page_is_on_its_ramp_from_dark_to_light(look, anchors):
+    ramp = looks.ramp(look, anchors)
+    lightness = bgr_to_lab(ramp.reshape(-1, 1, 3))[:, 0, 0]
+    assert np.all(np.diff(lightness) > 0) and lightness[0] < 15 and lightness[-1] > 90  # the whole range of values
+    on_ramp = {tuple(int(v) for v in c[::-1]) for c in ramp}
+    made = api.settings("Medium", look=look).replace(look_colors=anchors)
+    for preview in (True, False):
+        page = api.make_page(api.open_picture(FACE), made, preview=preview)
+        assert all(tuple(c) in on_ramp for c in page._page.palette_rgb[: page._page.model.legend_size])
+    assert made.recipe_paints() == ()  # no tubes: no recipes
+
+
+def test_sepia_is_warm_and_duotone_runs_from_its_shadows_color_to_its_lights():
+    sepia = bgr_to_lab(looks.ramp(looks.SEPIA).reshape(-1, 1, 3))[:, 0]
+    middle = sepia[len(sepia) // 4: 3 * len(sepia) // 4]
+    assert np.all(middle[:, 2] > 5)  # yellow-brown: b* above neutral
+    shadows, lights = ("", (90, 20, 60)), ("", (250, 220, 160))
+    ramp = looks.ramp(looks.DUOTONE, (shadows, lights))[:, ::-1].astype(int)
+    for color in (shadows[1], lights[1]):  # passed through, to the rounding of 8-bit Lab
+        assert np.abs(ramp - np.array(color)).max(axis=1).min() <= 3
+    assert DocumentSettings(look=looks.DUOTONE).look_anchors() == looks.DEFAULT_DUOTONE
+    assert DocumentSettings(look=looks.DUOTONE, look_colors=(SIENNA,)).look_anchors() == (SIENNA,
+                                                                                           looks.DEFAULT_DUOTONE[1])

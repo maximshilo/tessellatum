@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.72] - 2026-12-11
+
+### Added
+- **Sepia** and **Duotone**, looks: Sepia, every color the warm brown as light as it, near-black brown to cream;
+  Duotone, a run between two colors picked beside the look, the shadows' and the lights', as a two-ink print. From
+  the command line and the API: `--set look=Duotone --set "look_colors=#5A143C;#FADCA0"`.
+
 ## [2.0.71] - 2026-12-11
 
 ### Added
