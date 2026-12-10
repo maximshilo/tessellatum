@@ -53,7 +53,7 @@ flowchart TD
    strokes) keeps its pixels as they are, blended into the mapped background by a Gaussian feather of 0.5 mm. After
    quantization, a color with pixels on both sides of the cut-out is split in two, the background's half put on the
    look and the subject's kept; a subject's color closer than the margin to one on the look merges into the look's.
-   On the 17 photos at Medium, the background's paint was 99.8-100% on the look's ramp and the subject's within a
+   On four photos at Medium (lion, Palermo, Nicole Mann, fruit; Grays and Sepia), the background's paint was 99.8-100% on the look's ramp and the subject's within a
    median 2.5-4.8 ΔE00 of the color page's. Without the cut-out the page is in the look throughout, with a notice. The colors, regions and edits below are made of the mapped picture; what was found stays as found. The
    colors chosen are then put exactly on the look (k-means' 8-bit Lab leaves a gray a level of color) and kept the
    Look's color margin apart (6 ΔE00 at Beginner down to 4 at Realistic, in place of the color margin), merging any
