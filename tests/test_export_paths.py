@@ -93,7 +93,7 @@ def test_no_path_on_the_sheet_is_past_the_budget(tmp_path, version):
             # Read back to the hundredth of a pixel the file writes, a path's outline can come out a little longer.
             assert _cells(operator, subpaths, line_width, scale) <= 1.01 * export.PATH_CELL_BUDGET
             painted[operator] += 1
-    if version is not Version.COMPLETED:
+    if version not in (Version.COMPLETED, Version.VALUES):  # the painted-in versions cover the lines
         assert painted["S"] > 10  # the lines, in groups
     assert painted["f*"] > 3  # the ink, or the paint, in bands
 

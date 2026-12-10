@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.69] - 2026-12-10
+
+### Added
+- A fifth version of the page, **Values**: the page painted in grays, each region in the gray as light as its legend
+  color (its CIE L*), to check the painting's values, light against dark. Two colors of the same lightness show as one
+  gray. On the canvas (View > Values, Ctrl+6), in every export (PNG, PDF, SVG, tiled PDF), and from the command line
+  and the API as the variant `values`. The legend stays in color.
+
 ## [2.0.68] - 2026-12-09
 
 ### Added

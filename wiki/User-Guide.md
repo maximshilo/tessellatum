@@ -83,6 +83,9 @@ the zoom and the scroll:
 - **Lines**: the page without its numbers and their leaders: its lines and what it prints of the picture itself. To
   trace onto a canvas, or to paint from the picture with the lines as a guide. Exported like the others, with its
   legend.
+- **Values**: the page painted in grays, each region in the gray as light as its legend color (its CIE L*): to check
+  the painting's values, light against dark, as a painter's value sketch does. Two colors of the same lightness show
+  as one gray; that is the check. The legend stays in color. Exported like the others.
 - **Original**: the picture itself, in the page's place, so a point of the page is the same point of the picture. It
   is shown, never exported.
 
@@ -313,7 +316,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |
-| View > Page, Completed, Tinted, Original, Lines | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4, Ctrl+5 |
+| View > Page, Completed, Tinted, Original, Lines, Values | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4, Ctrl+5, Ctrl+6 |
 | View > Zoom In, Zoom Out | Ctrl+plus, Ctrl+minus |
 | View > Fit Page, 100% | Ctrl+0, Ctrl+Alt+0 |
 | View > Rulers, Grid | Ctrl+R, Ctrl+' |

@@ -15,6 +15,9 @@ from the same regions, palette and ink as the page:
   ``TINT_OPACITY`` of the way from white to the paint, and the lines, numbers
   and ink showing through it as they would through a translucent paint: the
   page multiplied by the wash. A guide to paint from.
+- **Values**: the completed painting in grays, each region in the gray as light as its paint (its CIE L*, see
+  ``color.value_gray``): to check the painting's values, light against dark. Two paints of one lightness show as one
+  gray, which is what the check is for.
 
 And one more shows it bare:
 
@@ -25,12 +28,13 @@ And one more shows it bare:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 import numpy as np
 from PIL import Image
 
+from tessellatum.core.color import value_gray
 from tessellatum.core.render import PAPER
 
 # How far the tinted version's wash goes from white to the paint. A wash multiplies the page, which keeps the ratio of
@@ -46,7 +50,8 @@ class Version(Enum):
     PAGE = "Page"
     COMPLETED = "Completed"
     TINTED = "Tinted"
-    LINES = "Lines"  # last, so the others keep their places, as in shortcuts
+    LINES = "Lines"  # after the first three, so they keep their places, as in shortcuts
+    VALUES = "Values"  # last, after the lines, for the same reason
 
     @property
     def description(self) -> str:
@@ -60,6 +65,8 @@ _DESCRIPTIONS = {
     Version.TINTED: "The page with its colors laid on faintly, the lines and numbers showing through: "
     "a guide to paint from.",
     Version.LINES: "The page's lines without its numbers: to trace onto a canvas, or to paint from the picture.",
+    Version.VALUES: "The page painted in grays, each color as light as its paint: to check the painting's values, light "
+    "against dark.",
 }
 
 
@@ -106,6 +113,17 @@ def completed(painting: Painting) -> Image.Image:
     return Image.fromarray(painted, "RGB")
 
 
+def value_rgb(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The gray the values version paints a paint of ``rgb`` in: as light as it (see ``color.value_gray``)."""
+    gray = value_gray(rgb)
+    return gray, gray, gray
+
+
+def values(painting: Painting) -> Image.Image:
+    """The finished painting in grays: ``completed`` with every paint in its ``value_rgb``."""
+    return completed(replace(painting, palette_rgb=[value_rgb(rgb) for rgb in painting.palette_rgb]))
+
+
 def tinted(page: Image.Image, painting: Painting) -> Image.Image:
     """``page`` under a wash of its paint: multiplied by each paint taken ``TINT_OPACITY`` of the way from white."""
     wash = painting.fill([tint_rgb(rgb) for rgb in painting.palette_rgb]).astype(np.uint16)
@@ -125,8 +143,10 @@ def render_version(
         if lines is None:
             raise ValueError("the lines version needs the page drawn without its numbers")
         return lines.convert("RGB")
-    if version not in (Version.COMPLETED, Version.TINTED):
+    if version not in (Version.COMPLETED, Version.TINTED, Version.VALUES):
         raise ValueError(f"no such version of the page: {version!r}")
     if painting is None:
         raise ValueError(f"the {version.value.lower()} version needs what the page is painted with")
+    if version is Version.VALUES:
+        return values(painting)
     return completed(painting) if version is Version.COMPLETED else tinted(page, painting)

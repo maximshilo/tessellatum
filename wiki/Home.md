@@ -26,7 +26,7 @@ four small detection networks.
 | | |
 |---|---|
 | Input | Any image Pillow reads: photographs, paintings, cartoons, comics, scans |
-| Output | Preview in four versions (page, painted, tinted guide, lines only), beside the picture itself; PNG at 150-600 dpi or any size up to 16,384 px; PDF and SVG of vector art; on A4, A3 or A2 |
+| Output | Preview in five versions (page, painted, tinted guide, lines only, values in grays), beside the picture itself; PNG at 150-600 dpi or any size up to 16,384 px; PDF and SVG of vector art; on A4, A3 or A2 |
 | Perception | YuNet face detection, an LBP cascade for drawn faces, U²-Net salient objects, PP-OCR text detection |
 | Construction | Bilateral filtering, k-means in CIELAB, CIEDE2000 merging, morphology, distance transforms, crack-graph boundaries |
 | Speed | A preview in about 1–4 s (median over the benchmark images, by difficulty) |
