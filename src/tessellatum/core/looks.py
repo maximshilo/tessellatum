@@ -17,10 +17,6 @@ import numpy as np
 
 COLORS, GRAYS = "Colors", "Grays"
 LOOKS = (COLORS, GRAYS)
-# The least CIEDE2000 between two of a look's colors: a look's colors step along a ramp, lightness alone for the grays,
-# and steps closer than this split a smooth gradient into bands of slivers (on a screen's 2.5, one-paint pages grew
-# 32-54% in regions: feature-research R4b).
-LOOK_MIN_MARGIN_DE00 = 4.0
 
 # sRGB levels to linear light, and the luminance's weights (sRGB, IEC 61966-2-1).
 _LINEAR = np.where(
@@ -104,6 +100,10 @@ def kept_apart(
     return labels, palette
 
 
-def margin_de00(look: str, margin: float) -> float:
-    """The palette's margin on a page in ``look``: ``margin``, at least ``LOOK_MIN_MARGIN_DE00`` in any but Colors."""
-    return margin if look == COLORS else max(margin, LOOK_MIN_MARGIN_DE00)
+def margin_de00(look: str, margin: float, look_margin: float) -> float:
+    """The palette's margin on a page in ``look``: the color margin ``margin`` in Colors, the look's ``look_margin`` in
+    any other. A look's colors step along a ramp, lightness alone for the grays, and close steps split a gradient or a
+    texture into bands of small regions, so the levels keep them further apart than colors at the coarse ones
+    (``difficulty.PRESETS``); on a screen too, whose 2.5 grew one-paint pages 32-54% in regions (feature-research
+    R4b)."""
+    return margin if look == COLORS else look_margin

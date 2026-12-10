@@ -1358,7 +1358,7 @@ def _make_page(
     stages = _Stages(stage_callback)
     looks.check(handling.look)
     # A look's colors step along a ramp, kept a margin apart that keeps a gradient from banding (see ``looks``).
-    margin = looks.margin_de00(handling.look, params.palette_margin_de00)
+    margin = looks.margin_de00(handling.look, params.palette_margin_de00, params.look_margin_de00)
     if margin != params.palette_margin_de00:
         params = replace(params, palette_margin_de00=margin)
 
