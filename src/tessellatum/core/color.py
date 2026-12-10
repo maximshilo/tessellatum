@@ -37,6 +37,19 @@ def bgr_to_lab(colors_bgr: np.ndarray) -> np.ndarray:
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], axis=-1)
 
 
+def value_gray(rgb) -> int:
+    """The 8-bit gray as light as the sRGB color ``rgb`` (R, G, B): the gray of its CIE L*, its value.
+
+    A gray's L* is its luminance's, so the gray of the color's luminance (Y, the sRGB matrix's middle row) has its L*
+    exactly, before the rounding to 8 bits.
+    """
+    channels = np.asarray(rgb, dtype=np.float64) / 255
+    linear = np.where(channels <= 0.04045, channels / 12.92, ((channels + 0.055) / 1.055) ** 2.4)
+    y = float(linear @ _SRGB_TO_XYZ[1])
+    level = y * 12.92 if y <= 0.0031308 else 1.055 * y ** (1 / 2.4) - 0.055
+    return int(np.clip(np.rint(level * 255), 0, 255))
+
+
 def ciede2000(lab1: np.ndarray, lab2: np.ndarray) -> np.ndarray:
     """Per-element CIEDE2000 color difference (Sharma, Wu & Dalal 2005)."""
     l1, a1, b1 = lab1[..., 0], lab1[..., 1], lab1[..., 2]

@@ -55,12 +55,13 @@ REGIONS_MENU = QT_TRANSLATE_NOOP("actions", "Re&gions")
 # The views a comparison can be with, by the key of their command.
 COMPARE_WITH = {**{v.name.lower(): v for v in Version}, "original": ORIGINAL, "previous": PREVIOUS}
 
-# The versions' shortcuts: Ctrl+1 to Ctrl+3 as they always were, the Original Ctrl+4, the lines, added later, Ctrl+5;
-# and the lines' mnemonic, where L is Reset Layout's.
+# The versions' shortcuts: Ctrl+1 to Ctrl+3 as they always were, the Original Ctrl+4, the lines and the values, added
+# later, Ctrl+5 and Ctrl+6; and the mnemonics of those two, where L is Reset Layout's and V Color Vision's.
 VERSION_KEYS = {
     Version.PAGE: "Ctrl+1", Version.COMPLETED: "Ctrl+2", Version.TINTED: "Ctrl+3", Version.LINES: "Ctrl+5",
+    Version.VALUES: "Ctrl+6",
 }
-VERSION_LABELS = {Version.LINES: "Li&nes"}
+VERSION_LABELS = {Version.LINES: "Li&nes", Version.VALUES: "Valu&es"}
 
 COMMANDS = (
     Command("open", "&Open…", FILE, "Open a picture to make a page of, or a project saved before", "open",

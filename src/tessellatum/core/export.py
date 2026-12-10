@@ -38,7 +38,7 @@ from tessellatum.core.legend import (
     plain,
     render_legend,
 )
-from tessellatum.core.painting import Painting, Version, tint_rgb
+from tessellatum.core.painting import Painting, Version, tint_rgb, value_rgb
 from tessellatum.core.print_size import A4, MM_PER_INCH, PT_PER_INCH, PaperFormat, legend_paper, print_scale
 from tessellatum.core.render import PageDrawing, number_origin
 
@@ -282,7 +282,7 @@ def _page_content(
     scale = print_scale(drawing.size, paper)
     if not isinstance(version, Version):
         raise ValueError(f"no such version of the page: {version!r}")
-    if version in (Version.COMPLETED, Version.TINTED) and painting is None:
+    if version in (Version.COMPLETED, Version.TINTED, Version.VALUES) and painting is None:
         raise ValueError(f"the {version.value.lower()} version needs what the page is painted with")
 
     # Half of a line on the page's edge falls off the paper, as on the page.
@@ -291,9 +291,10 @@ def _page_content(
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
         resources = {"Font": {"F1": numbers}, "ExtGState": {"Dk": darken}}
         ops += _page_ops(drawing, scale.px_per_mm, numbered=version is Version.PAGE)
-    elif version is Version.COMPLETED:
+    elif version in (Version.COMPLETED, Version.VALUES):
         resources = {}
-        ops += _fill_ops(painting, painting.palette_rgb, scale.px_per_mm, drawing.style.line_smoothing_mm, paper)
+        colors = painting.palette_rgb if version is Version.COMPLETED else [value_rgb(c) for c in painting.palette_rgb]
+        ops += _fill_ops(painting, colors, scale.px_per_mm, drawing.style.line_smoothing_mm, paper)
         ops += _picture_ink_ops(drawing, darken=False)
     elif version is Version.TINTED:
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
