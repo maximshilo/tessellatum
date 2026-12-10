@@ -190,6 +190,12 @@ SETTINGS: tuple[Setting, ...] = (
         "color found.",
     ),
     _difficulty(
+        "look_margin_de00", "Look's color margin", "ΔE00", 0.5,
+        "How different every two of a look's colors must be (CIEDE2000), in place of the color margin. A look's "
+        "colors are steps of lightness, so close steps split a gradient or a texture into many small regions: the "
+        "levels keep them 6 apart at Beginner down to 4 at Realistic, fewer and clearer values on the coarser pages.",
+    ),
+    _difficulty(
         "paper_black_lstar", "Darkest black on paper", "L*", 1,
         "How dark the printer and the paints or pencils can go, as a lightness (0 is black). Colors darker than "
         "that look alike on paper, so they must also keep the color margin as printed, and the colors that frees go "
@@ -432,6 +438,7 @@ COLORS_FROM = (PICTURE_COLORS, MY_PAINTS)
 
 ONLY_WITH_DETAIL = "Only with More detail on faces and subject."
 IN_A_LOOK = "The look makes the page's colors: they come from the picture, in the look."
+IN_A_LOOK_MARGIN = "In a look, the Look's color margin keeps its colors apart."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 
@@ -479,6 +486,11 @@ def _with_colors(chosen: Mapping) -> str | None:
     return None if looks.ANCHORS.get(chosen.get("look", looks.COLORS), 0) else "Only with the look One paint."
 
 
+def _in_a_look(chosen: Mapping) -> str | None:
+    """Enabled while the look is any but Colors."""
+    return "Only with a look other than Colors." if chosen.get("look", looks.COLORS) == looks.COLORS else None
+
+
 def _mixing(chosen: Mapping) -> str | None:
     if chosen.get("look", looks.COLORS) != looks.COLORS:
         return IN_A_LOOK
@@ -494,7 +506,10 @@ def _mixing(chosen: Mapping) -> str | None:
 _SLIDER_META: dict[str, tuple] = {
     "num_colors": (GENERATION, "Detail", INTENT, COUNT, ("palette size", "number of colors", "how many colors"), None),
     "palette_margin_de00": (COLORS, "Palette", PRECISE, COLOR_DIFFERENCE,
-                            ("color margin", "distinct colors", "merge similar colors", "delta E"), None),
+                            ("color margin", "distinct colors", "merge similar colors", "delta E"),
+                            lambda chosen: _in_colors(chosen) and IN_A_LOOK_MARGIN),
+    "look_margin_de00": (COLORS, "Look", PRECISE, COLOR_DIFFERENCE,
+                         ("look margin", "value steps", "how many grays", "values"), lambda chosen: _in_a_look(chosen)),
     "paper_black_lstar": (COLORS, "Palette", PRECISE, LIGHTNESS,
                           ("darkest black", "black point", "printer", "dark colors"), _on_paper),
     "min_region_area_mm2": (GENERATION, "Detail", PRECISE, AREA,
@@ -675,7 +690,7 @@ LOOK_TOOLTIPS = {
 }
 LOOK_TOOLTIP = (
     "The colors the page is made in. What is in the picture (faces, subject, text) is found as it is; then its colors "
-    "are made in the look, at least 4 ΔE00 apart. "
+    "are made in the look, kept the Look's color margin apart. "
 ) + " ".join(f"{name}: {tip}" for name, tip in LOOK_TOOLTIPS.items())
 
 

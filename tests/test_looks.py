@@ -36,10 +36,12 @@ def test_grays_maps_each_pixel_to_the_gray_as_light_as_it():
         looks.apply("Sepia tone", pixels)
 
 
-def test_a_look_s_margin_is_at_least_four():
-    assert looks.margin_de00(looks.COLORS, 2.5) == 2.5
-    assert looks.margin_de00(looks.GRAYS, 2.5) == looks.LOOK_MIN_MARGIN_DE00 == 4.0
-    assert looks.margin_de00(looks.GRAYS, 10.0) == 10.0
+def test_a_look_keeps_its_own_margin_by_level():
+    assert looks.margin_de00(looks.COLORS, 2.5, 6.0) == 2.5
+    assert looks.margin_de00(looks.GRAYS, 2.5, 6.0) == 6.0
+    margins = [difficulty.params_for_preset(name).look_margin_de00 for name in difficulty.PRESETS]
+    assert margins == [6.0, 5.5, 5.0, 4.5, 4.0]  # Beginner to Realistic: fewer, clearer values on the coarse pages
+    assert all(params.palette_margin_de00 == 4.0 for params in difficulty.PRESETS.values())  # colors as they were
 
 
 @pytest.mark.parametrize("path", [FACE, LINE_ART], ids=["photo", "line art"])
@@ -77,13 +79,13 @@ def test_colors_grays_colors_gives_back_the_same_page():
     assert first._page.palette_rgb == again._page.palette_rgb
 
 
-def test_on_a_screen_a_look_keeps_its_grays_four_apart():
+def test_on_a_screen_a_look_keeps_its_grays_its_margin_apart():
     picture = api.open_picture(FACE)
     page = api.make_page(picture, api.settings("Medium", medium="Screen", look="Grays"), preview=True)
     colors = np.asarray(page._page.palette_rgb[: page._page.model.legend_size], dtype=np.uint8)[:, ::-1]
     distances = pairwise_de00(colors)
-    assert distances[~np.eye(len(colors), dtype=bool)].min() >= looks.LOOK_MIN_MARGIN_DE00 - 0.05
-    assert page._page.model.params.palette_margin_de00 == looks.LOOK_MIN_MARGIN_DE00
+    assert distances[~np.eye(len(colors), dtype=bool)].min() >= 5.0 - 0.05  # Medium's, not the screen's 2.5
+    assert page._page.model.params.palette_margin_de00 == 5.0
 
 
 def test_a_look_makes_its_own_colors_so_colors_from_and_mixing_stand_aside():
