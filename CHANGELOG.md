@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.69] - 2026-12-10
+
+### Changed
+- **Background: Leave blank** gives the subject's extra detail only where As is would: to the subject found (and the
+  faces) inside the cut-out. Until now the whole cut-out got it, which also takes in the ground a building stands on
+  or the wall behind a figure, so those parts were cut into many small regions with crowded numbers. The rest of the
+  cut-out is now painted as As is paints it. At Medium: Palermo castle 2,176 regions → 1,332 (As is: 1,273) and
+  numbers with a line through them 415 → 171; the lion 2,111 → 1,520 and 132 → 41; the Swiss castle 772 → 326 and
+  28 → 4. Pictures whose subject found already covers the cut-out (the dog, the fruit, Nicole Mann) are unchanged.
+
 ## [2.0.68] - 2026-12-09
 
 ### Added

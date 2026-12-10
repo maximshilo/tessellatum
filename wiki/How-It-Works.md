@@ -182,8 +182,11 @@ count a half or a quarter toward its region's area, so the regions there must be
 *Leave blank* goes further and paints the subject alone. U²-Net-p's subject is a rough region, right for weighting
 detail but not for a cut: it misses half a lion against grass. So a larger network, **BiRefNet-lite** (bilateral
 reference for dichotomous segmentation, run at 768 × 768 by ONNX Runtime), cuts the subject out to the pixel, once per
-picture. The colors are chosen from the subject's pixels alone. The regions are built with each palette color doubled,
-one copy inside the cut and one outside, so no region can span it and the brush rule holds on both sides; the
+picture. The colors are chosen from the subject's pixels alone. The detail stays where it would be as is: inside the
+cut, the subject U²-Net-p finds and the faces get the smaller regions, and the rest of what the cut keeps (the ground a
+building stands on, the wall behind a figure) is painted at the difficulty's own size. The regions are built with
+each palette color doubled, one copy inside the cut and one outside, so no region can span it and the brush rule holds
+on both sides; the
 regions outside become paper, and their boundaries are drawn as a light sketch, under the page's lines and with no
 numbers. With no subject, one filling the frame, line art, or no model, the page is made as is and says why.
 The painter can also say it by hand with the *detail brush*. A stroke moves two levels, each by its own strength (0

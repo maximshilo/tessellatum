@@ -747,11 +747,12 @@ preset again. A setting that does nothing with the other choices as they are is 
   rest keeps it out of the simpler background.
   *Leave blank* paints the subject alone: a second, larger network cuts it out to its edge, no region crosses that
   edge, and the rest of the page is paper, its shapes sketched in light gray lines with no numbers, in every version
-  and file. All the colors go to the subject, and the legend lists only those painted. Where it can't be done the
-  page keeps its background and says why: on line art, when no subject stands out (under 5% of the picture, or a
-  cut-out unsure of its edge, as on a wall of bricks: crop to a small subject first) or one fills the picture, or when
-  the subject model isn't here (the app's downloads include it; a copy run from the source downloads it once: the
-  banner's **Download** button fetches it, checked before it is used, and the page is made again).
+  and file. All the colors go to the subject, and the legend lists only those painted. The smaller regions go where
+  they would as is, to the faces and subject found; the rest of what is kept gets the difficulty's own size. Where it
+  can't be done the page keeps its background and says why: on line art, when no subject stands out (under 5% of the
+  picture, or a cut-out unsure of its edge, as on a wall of bricks: crop to a small subject first) or one fills the
+  picture, or when the subject model isn't here (the app's downloads include it; a copy run from the source downloads
+  it once: the banner's **Download** button fetches it, checked before it is used, and the page is made again).
 - **Print text**: the letters of signs, titles and captions found are printed, their ground left bare, and no number
   goes on them.
 

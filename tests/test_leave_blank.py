@@ -13,7 +13,9 @@ import pytest
 
 from tessellatum import api
 from tessellatum.core import pipeline, subject
+from tessellatum.core.difficulty import params_for_preset
 from tessellatum.core.export import _page_ops
+from tessellatum.core.regions import WEIGHT_UNIT
 from tessellatum.core.render import PAPER
 from tessellatum.core.strokes import BLANK, ERASE, KEEP, DetailStroke, cut_with_strokes
 
@@ -139,6 +141,44 @@ def test_only_the_subject_is_painted_and_numbered(tmp_path, cut_out):
     done = np.asarray(page.image("completed"))
     far = cv2.erode((~kept).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
     assert (done[far] == PAPER).mean() > 0.97
+
+
+def test_the_detail_goes_to_the_subject_found_inside_the_cut_out(tmp_path, cut_out, monkeypatch):
+    # The cut-out keeps the whole disk; the subject found is the picture's left half, half the disk and some ground. Only
+    # the half disk gets the subject's detail, the rest of the disk is as is, and the ground is left blank.
+    def found(image_bgr, resized):
+        h, w = resized.shape[:2]
+        mask = np.zeros((h, w), dtype=bool)
+        mask[:, : w // 2] = True
+        return mask
+
+    monkeypatch.setattr(pipeline, "detect_subject", found)
+    _picture(tmp_path)
+    image = pipeline.load_image_bgr(tmp_path / "disk.png")
+    blank = pipeline.Handling(background=pipeline.LEAVE_BLANK)
+    result = pipeline.generate(image, params_for_preset("Medium"), pipeline.PREVIEW_LONG_EDGE, collect_analysis=True,
+                               handling=blank)
+    analysis, kept = result.analysis, cut_out[-1]
+    assert result.notice is None and result.model.left_blank
+    inside = found(None, np.empty(kept.shape)) & kept
+    assert inside.any() and (kept & ~inside).any()
+    assert np.array_equal(analysis.subject, inside) and np.array_equal(analysis.detail, inside)
+
+
+def test_left_blank_the_cut_out_s_rest_is_as_is_and_the_background_simplest():
+    params = params_for_preset("Medium")
+    kept = np.zeros((40, 80), dtype=bool)
+    kept[:, 20:60] = True
+    found = np.zeros_like(kept)
+    found[:, 20:40] = True
+    blank = pipeline.Handling(background=pipeline.LEAVE_BLANK)
+    weights = pipeline._detail_levels(found, blank, params, (80, 40), kept).weights
+    assert (weights[found] == params.detail_weight * WEIGHT_UNIT).all()
+    assert (weights[kept & ~found] == WEIGHT_UNIT).all()
+    assert (weights[~kept] == pipeline.BACKGROUNDS[pipeline.LEAVE_BLANK]).all()
+    # With nothing found inside the cut-out, all of it is as is.
+    weights = pipeline._detail_levels(None, blank, params, (80, 40), kept).weights
+    assert (weights[kept] == WEIGHT_UNIT).all() and (weights[~kept] == pipeline.BACKGROUNDS[pipeline.LEAVE_BLANK]).all()
 
 
 def test_the_background_is_sketched_lighter_than_the_lines(tmp_path, cut_out):

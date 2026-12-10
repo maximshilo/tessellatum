@@ -206,8 +206,9 @@ class PageAnalysis:
     # colors. The regions lying mostly in the faces are the ones whose tones are settled (see ``tones``). All False on
     # line art, and on a picture with neither.
     detail: np.ndarray
-    # HxW bool: the picture's subject, found on it at preview size (see ``subject``), on a picture drawn from its colors;
-    # all False on line art, where it isn't looked for.
+    # HxW bool: the picture's subject, found on it at preview size (see ``subject``), on a picture drawn from its colors,
+    # and only inside the cut-out on a page that leaves its background blank; all False on line art, where it isn't
+    # looked for.
     subject: np.ndarray
     min_paintable_width_px: float  # brush width: narrower parts of a region are given to a neighbor
     regions: list[Region]  # regions drawn on the page, in region-id order
@@ -1081,15 +1082,24 @@ class _Detail:
 
 
 def _detail_levels(
-    found: np.ndarray | None, handling: Handling, params: DifficultyParams, size: tuple[int, int]
+    found: np.ndarray | None, handling: Handling, params: DifficultyParams, size: tuple[int, int],
+    kept: np.ndarray | None = None,
 ) -> _Detail:
     """How much detail a picture drawn from its colors gets, on a page ``size`` (width, height): ``found`` (the faces
     and subject, HxW bool, or None) at the difficulty's ``detail_weight``, the rest as ``handling.background`` says,
-    and ``handling.strokes`` moving that, and the smoothing, by their strengths (see ``strokes``)."""
+    and ``handling.strokes`` moving that, and the smoothing, by their strengths (see ``strokes``). On a page that leaves
+    its background blank, ``kept`` (HxW bool) is the subject cut out: the rest of it is as is, and the background
+    outside it as Leave blank says."""
     w, h = size
-    # With no face or subject found, the whole picture is the background, and is left as it is.
-    elsewhere = BACKGROUNDS[handling.background] if found is not None else WEIGHT_UNIT
-    base = weight_map((h, w), found, params.detail_weight, elsewhere)
+    if kept is not None:
+        base = weight_map((h, w), found, params.detail_weight)
+        if base is None:
+            base = np.full((h, w), WEIGHT_UNIT, dtype=np.uint8)
+        base[~kept] = BACKGROUNDS[LEAVE_BLANK]
+    else:
+        # With no face or subject found, the whole picture is the background, and is left as it is.
+        elsewhere = BACKGROUNDS[handling.background] if found is not None else WEIGHT_UNIT
+        base = weight_map((h, w), found, params.detail_weight, elsewhere)
     base_areas = None if base is None else _levels(base)
     if not any(stroke.kind not in brush.CUT_KINDS for stroke in handling.strokes):  # keep and blank move no detail
         return _Detail(found, base, None, base_areas, base_areas, None)
@@ -1389,8 +1399,11 @@ def _make_page(
             found = detect_faces(image_bgr, resized)
             if found:
                 in_faces = faces.mask(found, (w, h))
-        if kept is not None:  # the cut-out is the subject, and a face in the background is left blank with it
-            in_subject = kept
+        if kept is not None:
+            # Left blank, the detail goes where it goes as is, inside the cut-out: the subject found, and the faces. The
+            # cut-out keeps more than the subject -- the ground a building stands on, a wall behind a figure -- which is
+            # painted as is, not at the subject's detail; a face in the background is left blank with it.
+            in_subject = detect_subject(image_bgr, resized) & kept
             if in_faces is not None:
                 in_faces = in_faces & kept
                 in_faces = in_faces if in_faces.any() else None
@@ -1401,7 +1414,7 @@ def _make_page(
             detail = None
     levels = _Detail(None, None, None, None, None, None)  # line art's detail is drawn by its own ink
     if ink_mask is None:
-        levels = _detail_levels(detail, handling, params, (w, h))
+        levels = _detail_levels(detail, handling, params, (w, h), kept)
         detail = levels.detail
 
     check_cancelled()
