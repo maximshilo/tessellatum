@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from tessellatum.core import faces, ink, kernels, marks, mixing, models, redraw, subject, text, tones
+from tessellatum.core import faces, ink, kernels, looks, marks, mixing, models, redraw, subject, text, tones
 from tessellatum.core.edits import EditOutcome, Footprint, RegionEdit, apply_edits
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.labels import text_box_size
@@ -291,6 +291,9 @@ class Handling:
     And with what: ``paints``, the painter's own, or none; and with ``mix_paints``, colors mixed from two of them as
     well, each where it brings the pixels it paints ``mix_gain_de00`` nearer on average and they are at least
     ``mix_min_share_pct`` of the picture (see ``quantize.mixed_palette``).
+
+    And in what ``look`` (see ``looks``): the picture's colors mapped, after what is in it has been found, before its
+    colors and regions are made of it; Colors, as it is.
     """
 
     line_art: bool = True
@@ -313,6 +316,7 @@ class Handling:
     mix_paints: bool = False
     mix_gain_de00: float = MIX_GAIN_DE00
     mix_min_share_pct: float = MIX_MIN_SHARE * 100
+    look: str = looks.COLORS
 
     def mix_rule(self) -> MixRule | None:
         """The rule mixed colors are chosen by, or None if none are to be."""
@@ -838,7 +842,7 @@ def draw_page(
     check_cancelled()
     if model.left_blank and found_text and not same_size:  # as the page drawn from: none in the blank background
         found_text = _lines_in(found_text, region_id_map >= 0)
-    letters = text.lettering(resized, found_text) if found_text else None
+    letters = text.lettering(_in_look(image_bgr, resized, long_edge, handling.look), found_text) if found_text else None
     if letters is not None and not same_size:  # the page drawn from has them so already
         # As ``generate`` prints them: inside a line of text, the letters in place of the ink lying in a region.
         in_no_region = printed_ink & (region_id_map < 0)
@@ -1250,6 +1254,14 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
 
 
+def _in_look(image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, look: str) -> np.ndarray:
+    """``resized``, ``image_bgr`` at ``long_edge``, in ``look`` (see ``looks``): itself in Colors, else mapped once
+    and kept in the stage cache."""
+    if look == looks.COLORS:
+        return resized
+    return _cache.get_or_compute(image_bgr, ("look", long_edge, look), lambda: looks.apply(look, resized))
+
+
 def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
                   strokes: tuple[DetailStroke, ...] = ()) -> tuple[np.ndarray | None, str | None]:
     """What a page that leaves its background blank keeps: the subject cut out (see ``detect_cutout``), as the pixels
@@ -1344,6 +1356,11 @@ def _make_page(
 ) -> GeneratedPage:
     """The page at ``long_edge``, made there: ``generate`` but for drawing a larger page from a smaller."""
     stages = _Stages(stage_callback)
+    looks.check(handling.look)
+    # A look's colors step along a ramp, kept a margin apart that keeps a gradient from banding (see ``looks``).
+    margin = looks.margin_de00(handling.look, params.palette_margin_de00)
+    if margin != params.palette_margin_de00:
+        params = replace(params, palette_margin_de00=margin)
 
     def report(stage: str) -> None:
         if progress_callback is not None:
@@ -1403,6 +1420,8 @@ def _make_page(
     if ink_mask is None:
         levels = _detail_levels(detail, handling, params, (w, h))
         detail = levels.detail
+    # What is in the picture was found on it as it is; its colors and regions are made of it in its look.
+    picture = _in_look(image_bgr, resized, long_edge, handling.look)
 
     check_cancelled()
     stages.start("quantize")
@@ -1413,15 +1432,19 @@ def _make_page(
         ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
          handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
          tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else (),
-         kept is not None),
+         kept is not None, handling.look),
         # Left blank, the background takes none of the colors: the subject has them all.
         lambda: quantize(
-            resized, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
+            picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
             halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
             paints_bgr=_paints_bgr(handling.paints), mix=mix_rule, faces=in_faces, within=kept,
         ),
     )
     labels, palette_bgr = quantized[:2]
+    # Exactly on the look, as chosen near it, and still the margin apart (see ``looks``).
+    labels, palette_bgr = looks.kept_apart(
+        handling.look, labels, looks.on_look(handling.look, palette_bgr), params.palette_margin_de00
+    )
     # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
     palette_mixes = [] if mix_rule is None else [_mix_lines(recipe, handling.paints) for recipe in quantized[2]]
     report("quantize")
@@ -1445,7 +1468,7 @@ def _make_page(
     made = _cache.get_or_compute(
         image_bgr, ("regions", long_edge, params, replace(handling, edits=()), style.paper_format),
         lambda: _page_regions(
-            resized, labels, palette_bgr, ink_mask, halo_px, levels, in_faces, found_text, params, handling,
+            picture, labels, palette_bgr, ink_mask, halo_px, levels, in_faces, found_text, params, handling,
             paper,
             min_area_px, min_width_px, thin_px, check_cancelled, kept,
         ),
@@ -1458,7 +1481,7 @@ def _make_page(
         check_cancelled()
         stages.start("edits")
         edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink,
-                                      resized, min_area_px, min_width_px)
+                                      picture, min_area_px, min_width_px)
         region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
         edit_outcomes, edit_footprints = edited.outcomes, edited.footprints
         if palette_mixes:

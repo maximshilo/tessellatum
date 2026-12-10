@@ -552,7 +552,7 @@ def test_the_framing_is_kept_and_a_version_4_project_has_none(tmp_path):
     path = tmp_path / "framed.tessellatum"
     _save(path, DocumentSettings(framing=framing))
     assert projects.read_project(path).settings.framing == framing
-    assert projects.FORMAT_VERSION == 5
+    assert projects.FORMAT_VERSION >= 5
 
     # Saved before there were framings: its picture as stored, whatever a camera's tag says.
     plain = tmp_path / "plain.tessellatum"
@@ -560,6 +560,22 @@ def test_the_framing_is_kept_and_a_version_4_project_has_none(tmp_path):
     assert "framing" not in json.loads(zipfile.ZipFile(plain).read(projects.MANIFEST))["settings"]
     _manifest_change(plain, lambda info: info.update(format_version=4))
     assert projects.read_project(plain).settings.framing == IDENTITY
+
+
+def test_the_look_is_kept_and_a_version_5_project_is_in_colors(tmp_path):
+    path = tmp_path / "grays.tessellatum"
+    _save(path, DocumentSettings(look="Grays"))
+    assert projects.read_project(path).settings.look == "Grays"
+    assert projects.FORMAT_VERSION == 6  # an older Tessellatum refuses a project with a look rather than drop it
+
+    # Saved before there were looks: in colors.
+    plain = tmp_path / "plain.tessellatum"
+    _save(plain)
+    _manifest_change(plain, lambda info: (info.update(format_version=5), info["settings"]["choices"].pop("look")))
+    assert projects.read_project(plain).settings.look == "Colors"
+    _manifest_change(path, lambda info: info["settings"]["choices"].update(look="Sepia tone"))
+    with pytest.raises(ProjectError):
+        projects.read_project(path)
 
 
 @pytest.mark.parametrize("framing, reason", [

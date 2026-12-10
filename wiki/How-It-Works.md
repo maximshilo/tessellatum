@@ -40,6 +40,12 @@ flowchart TD
    detail strokes and region edits are kept on the picture, and carried into the framed picture's frame for the steps
    below; an edit with a point outside the frame isn't made.
 
+   **The look.** Once the faces, the subject, the text and line art's ink are found on the picture as it is, the
+   picture is mapped into the page's look (*Look*): in Grays, each pixel the gray of its luminance, which has its
+   CIE L*. The colors, regions and edits below are made of the mapped picture; what was found stays as found. The
+   colors chosen are then put exactly on the look (k-means' 8-bit Lab leaves a gray a level of color) and kept at
+   least 4 ΔE00 apart, merging any two the snap brought closer.
+
 1. **Quantize.** The image is smoothed with an edge-preserving bilateral filter and reduced to a small palette of flat
    colors by k-means clustering in CIELAB. Colors a painter could not tell apart or mix, closer than the color margin
    (4 ΔE00 at every level), are then merged into the color their pixels average to, so a photograph of fur or stone

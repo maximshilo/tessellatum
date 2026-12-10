@@ -25,7 +25,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Mapping
 
-from tessellatum.core import difficulty
+from tessellatum.core import difficulty, looks
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
@@ -431,6 +431,7 @@ MY_PAINTS = "My paints"
 COLORS_FROM = (PICTURE_COLORS, MY_PAINTS)
 
 ONLY_WITH_DETAIL = "Only with More detail on faces and subject."
+IN_A_LOOK = "The look makes the page's colors: they come from the picture, in the look."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 
@@ -468,7 +469,14 @@ def _on_screen(chosen: Mapping) -> str | None:
     return None
 
 
+def _in_colors(chosen: Mapping) -> str | None:
+    """Enabled while the look is Colors: any other makes the page's colors itself."""
+    return None if chosen.get("look", looks.COLORS) == looks.COLORS else IN_A_LOOK
+
+
 def _mixing(chosen: Mapping) -> str | None:
+    if chosen.get("look", looks.COLORS) != looks.COLORS:
+        return IN_A_LOOK
     if chosen.get("colors_from") != MY_PAINTS:
         return "Only with Colors from: My paints."
     if not chosen.get("mix_paints"):
@@ -653,6 +661,15 @@ BACKGROUND_TOOLTIP = (
 MEDIUM_TOOLTIP = "What the page will be colored with. " + " ".join(
     f"{name}: {tip}" for name, tip in MEDIUM_TOOLTIPS.items()
 )
+LOOK_TOOLTIPS = {
+    looks.COLORS: "The picture's own colors.",
+    looks.GRAYS: "Every color the gray as light as it: a study in values, painted in black, white and the grays "
+                 "between.",
+}
+LOOK_TOOLTIP = (
+    "The colors the page is made in. What is in the picture (faces, subject, text) is found as it is; then its colors "
+    "are made in the look, at least 4 ΔE00 apart. "
+) + " ".join(f"{name}: {tip}" for name, tip in LOOK_TOOLTIPS.items())
 
 
 @dataclass(frozen=True)
@@ -706,15 +723,19 @@ CHOICES: tuple[Choice, ...] = (
     Choice("medium", "Coloring on", ENUM, difficulty.DEFAULT_MEDIUM, "difficulty/medium", COLORS, "Medium", INTENT,
            MEDIUM_TOOLTIP, options=tuple(difficulty.MEDIA), option_tips=MEDIUM_TOOLTIPS,
            aliases=("screen", "procreate", "digital", "paper")),
+    Choice("look", "Look", ENUM, looks.COLORS, "handling/look", COLORS, "Look", INTENT, LOOK_TOOLTIP,
+           options=looks.LOOKS, option_tips=LOOK_TOOLTIPS, field="Handling.look",
+           aliases=("grays", "greys", "grayscale", "black and white", "monochrome", "values", "value study")),
     Choice("colors_from", "Colors from", ENUM, PICTURE_COLORS, "difficulty/colors_from", COLORS, "Source of colors",
-           INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit")),
+           INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit"),
+           enabled_when=_in_colors),
     Choice("paints", "Paints", PAINTS, (), "difficulty/paints", COLORS, "Source of colors", PRECISE,
            "List the paints or pencils you have, or load them from a palette file.", field="Handling.paints",
            aliases=("paints", "pencils", "kit", "palette file")),
     Choice("mix_paints", "Mix colors from my paints", BOOL, False, "difficulty/mix_paints", COLORS, "Mixing", PRECISE,
            MIX_TOOLTIP, field="Handling.mix_paints", aliases=("mixing", "mixes"),
-           enabled_when=lambda chosen: None if chosen.get("colors_from") == MY_PAINTS
-           else "Only with Colors from: My paints."),
+           enabled_when=lambda chosen: _in_colors(chosen) or (None if chosen.get("colors_from") == MY_PAINTS
+                                                              else "Only with Colors from: My paints.")),
     Choice("tone", "Tone", ENUM, DEFAULT_TONE, "style/tone", DOCUMENT, "Tone", INTENT,
            "How dark the lines, numbers and leaders print: each tone sets the three grays at once.",
            options=(*TONES, CUSTOM_TONE), option_tips={**TONE_TOOLTIPS, CUSTOM_TONE: CUSTOM_TONE_TOOLTIP},

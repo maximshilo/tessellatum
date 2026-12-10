@@ -501,6 +501,19 @@ records the resolution that prints it on this paper.
   there is no darkest black, and the color margin is at most 2.5 ΔE00, a little over what an eye tells apart side by
   side, so more of the picture's own shades stay on the legend.
 
+## Look
+
+**Look** (under Colors) is the colors the page is made in.
+- **Colors**, the default: the picture's own.
+- **Grays**: every color the gray as light as it (its CIE L*): a study in values, to paint in black, white and the
+  grays between. What is in the picture (faces, subject, text, line art's ink) is found on it in its colors, as
+  always; then its colors are made in grays, so a look changes the page's colors and nothing it finds. The grays keep
+  at least 4 ΔE00 apart, also coloring on a screen (whose 2.5 would split a smooth gradient into bands).
+
+A look makes the page's colors itself, so **Colors from** and mixing are turned off while one is on; the paints listed
+are kept for the next page in colors. The **Values** view shows any page, in colors or not, in the grays of its
+colors' lightness.
+
 ## Colors from
 
 **Colors from** (under Regions) says where the page's colors come from.

@@ -56,7 +56,7 @@ from tessellatum.app.snapshot import (  # noqa: F401 - the panel's names for the
     DocumentSettings,
     ExportOptions,
 )
-from tessellatum.core import difficulty, export, settings, swatches, tiling
+from tessellatum.core import difficulty, export, looks, settings, swatches, tiling
 from tessellatum.core.framing import IDENTITY as NO_FRAMING
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.paints import distinct, paints_text, parse_paints
@@ -109,7 +109,7 @@ FLASH_MS = 1500  # how long a setting found stays outlined
 PAGE_SECTIONS = {
     settings.SOURCE: (PICTURE, "Picture handling"),
     settings.GENERATION: ("Difficulty", "Detail", "Faces and subject"),
-    settings.COLORS: ("Medium", "Source of colors", "Palette", "Mixing"),
+    settings.COLORS: ("Medium", "Look", "Source of colors", "Palette", "Mixing"),
     settings.DOCUMENT: ("Page", "Lines and numbers", "Tone", "Legend"),
 }
 # Each page's advanced settings, by their registry sections, under one Advanced group folded at the foot of the page:
@@ -395,6 +395,12 @@ class ControlsPanel(QWidget):
         self._edits: tuple = ()
         # How the picture is framed (``core.framing``), likewise the picture's alone.
         self._framing = NO_FRAMING
+        self.look_combo = SegmentedControl()
+        self.look_combo.addItems(list(looks.LOOKS))
+        for index, name in enumerate(looks.LOOKS):
+            self.look_combo.setItemData(index, term(settings.LOOK_TOOLTIPS[name]), Qt.ToolTipRole)
+        self.look_combo.setCurrentText(looks.COLORS)
+        self.look_combo.setToolTip(term(settings.LOOK_TOOLTIP))
         self.colors_from_combo = SegmentedControl()
         self.colors_from_combo.addItems(list(COLORS_FROM))
         self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
@@ -564,7 +570,7 @@ class ControlsPanel(QWidget):
             "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
             "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
             **self._switches,
-            "background": self.background_combo,
+            "background": self.background_combo, "look": self.look_combo,
         }
         self._lay_out(preset_row, colors_from_row)
 
@@ -597,6 +603,7 @@ class ControlsPanel(QWidget):
         for check in self._switches.values():
             check.toggled.connect(lambda _checked: self._on_switch_changed())
         self.background_combo.currentTextChanged.connect(lambda _name: self._save())
+        self.look_combo.currentTextChanged.connect(lambda _name: self._on_look_changed())
 
         self._show_preset(difficulty.DEFAULT_PRESET)
         self._show_resolution()
@@ -1142,6 +1149,7 @@ class ControlsPanel(QWidget):
             for check in self._switches.values():
                 check.setChecked(True)
             self.background_combo.setCurrentText(AS_IS)
+            self.look_combo.setCurrentText(looks.COLORS)
             self._dpi, self._pixels = DEFAULT_DPI, None
             self.resolution_unit.setCurrentIndex(self.resolution_unit.findData(DPI))
             self._show_resolution()
@@ -1186,6 +1194,7 @@ class ControlsPanel(QWidget):
         for name, check in self._switches.items():
             self._store.setValue(settings.choice(name).key, check.isChecked())
         self._store.setValue(settings.choice("background").key, self.background_combo.currentText())
+        self._store.setValue(settings.choice("look").key, self.look_combo.currentText())
         self._store.setValue(_UNIT_KEY, self._unit())
         self._store.setValue(_DPI_KEY, self._dpi)
         if self._pixels is not None:
@@ -1259,6 +1268,10 @@ class ControlsPanel(QWidget):
             background = self._store.value(settings.choice("background").key)
             if background in BACKGROUNDS:
                 self.background_combo.setCurrentText(background)
+            look = self._store.value(settings.choice("look").key)
+            if look in looks.LOOKS:
+                self.look_combo.setCurrentText(look)
+            self._show_paints()
             for key, attr in ((_DPI_KEY, "_dpi"), (_PIXELS_KEY, "_pixels")):
                 try:
                     setattr(self, attr, int(self._store.value(key)))
@@ -1300,6 +1313,7 @@ class ControlsPanel(QWidget):
             mix=self.mix_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
             background=self.background_combo.currentText(),
+            look=self.look_combo.currentText(),
             strokes=self._strokes,
             edits=self._edits,
             framing=self._framing,
@@ -1348,6 +1362,8 @@ class ControlsPanel(QWidget):
             for name, check in self._switches.items():
                 check.setChecked(getattr(snapshot, name))
             self.background_combo.setCurrentText(snapshot.background)
+            self.look_combo.setCurrentText(snapshot.look)
+            self._show_paints()
             self._strokes = snapshot.strokes
             self._edits = snapshot.edits
             self._framing = snapshot.framing
@@ -1483,12 +1499,16 @@ class ControlsPanel(QWidget):
         self._show_enablement()
         self._save()
 
+    def _on_look_changed(self) -> None:
+        self._show_paints()  # a look makes its own colors: Colors from and mixing stand aside
+        self._save()
+
     def _chosen(self) -> dict:
         """The choices the registry's enablement reads, as shown (see ``Setting.disabled_reason``)."""
         return {
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
-            "mix_paints": self.mix_check.isChecked(),
+            "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
             **{name: check.isChecked() for name, check in self._switches.items()},
         }
 
@@ -1534,7 +1554,11 @@ class ControlsPanel(QWidget):
             if count
             else translate("controls_panel", "Paints…")
         )
-        if self.colors_from_combo.currentText() == MY_PAINTS and not self._paints:
+        reason = settings.choice("colors_from").disabled_reason(self._chosen())
+        self.colors_from_combo.setEnabled(reason is None)
+        if reason is not None:
+            self.colors_from_combo.setToolTip(f"{term(reason)} {term(COLORS_FROM_TOOLTIP)}")
+        elif self.colors_from_combo.currentText() == MY_PAINTS and not self._paints:
             self.colors_from_combo.setToolTip(translate("controls_panel", "No paints listed: the colors come from "
                                                                           "the picture. ") + term(COLORS_FROM_TOOLTIP))
         else:

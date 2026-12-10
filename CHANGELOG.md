@@ -4,6 +4,19 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.70] - 2026-12-11
+
+### Added
+- **Look** (Colors page): the colors the page is made in. **Colors**, the picture's own, as before; **Grays**, every
+  color the gray as light as it (its CIE L*), a study in values. Faces, subject, text and line art's ink are found on
+  the picture in its colors, then the colors, regions and edits are made of it in the look; the grays keep at least
+  4 ΔE00 apart, also on a screen. While a look is on, Colors from and mixing are off (the paints listed are kept).
+  From the command line and the API: `--set look=Grays`, `settings(look="Grays")`.
+- Projects keep the look: format 6, which an older Tessellatum refuses rather than make the page in colors.
+
+### Benchmarks
+- `bench.py run --look Grays`: every page made in a look, scored against the picture in that look.
+
 ## [2.0.69] - 2026-12-10
 
 ### Added

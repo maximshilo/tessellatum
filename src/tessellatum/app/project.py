@@ -64,7 +64,7 @@ from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH,
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 5
+FORMAT_VERSION = 6
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -86,7 +86,7 @@ IMAGE_FORMATS = {
     "GIF",
 }  # what Open Image reads (``gui.main_window.image_filter``)
 
-_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background")  # the text choices
+_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background", "look")  # the text choices
 # The most detail strokes a project holds, and points in all of them: far more than a painter paints, and bounded, so
 # a file can't ask for unbounded work.
 MAX_STROKES = 10_000
@@ -386,8 +386,15 @@ def _from_4(data: dict) -> dict:
     return {**data, "format_version": 5}
 
 
+def _from_5(data: dict) -> dict:
+    """Version 5 (2.0.45 to 2.0.69) to 6 (2.0.70, the look): nothing to change, since a version 5 project has no look,
+    which takes its default, Colors. Version 6 says that an older Tessellatum, which would leave the look out and make
+    the page in colors, refuses the project instead."""
+    return {**data, "format_version": 6}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
-_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
+_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5}
 
 
 def _migrate(data: dict) -> dict:

@@ -64,6 +64,7 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `core/pipeline.py` | Orchestration: working size, stage cache, the full generation, drawing a page at print size |
 | `core/settings.py`, `core/difficulty.py` | The settings registry: every user setting, slider or choice, with its range, default and description; the five presets |
 | `core/print_size.py` | The print model: A4, A3 and A2 geometry, pixels per millimetre, unit conversions |
+| `core/looks.py` | The page's look: the picture mapped (Grays) after detection and before quantize, the palette put back on the look and kept 4 ΔE00 apart |
 | `core/quantize.py`, `core/color.py` | Bilateral filter, k-means palette, CIEDE2000 merge, a palette from the painter's paints and the colors they mix; exact color conversion |
 | `core/paints.py`, `core/paint_kits.py` | The painter's paints: read from text and from palette files; generic sample kits to start from |
 | `core/mixing.py`, `spectral_data.py` | Mixing recipes and a palette's two-paint mixes by Kubelka-Munk theory over reflectance curves; spectral.js's data (MIT) |
