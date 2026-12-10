@@ -1403,7 +1403,8 @@ def _make_page(
             # Left blank, the detail goes where it goes as is, inside the cut-out: the subject found, and the faces. The
             # cut-out keeps more than the subject -- the ground a building stands on, a wall behind a figure -- which is
             # painted as is, not at the subject's detail; a face in the background is left blank with it.
-            in_subject = detect_subject(image_bgr, resized) & kept
+            if handling.detail:
+                in_subject = detect_subject(image_bgr, resized) & kept
             if in_faces is not None:
                 in_faces = in_faces & kept
                 in_faces = in_faces if in_faces.any() else None

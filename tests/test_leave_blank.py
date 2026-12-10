@@ -163,6 +163,10 @@ def test_the_detail_goes_to_the_subject_found_inside_the_cut_out(tmp_path, cut_o
     inside = found(None, np.empty(kept.shape)) & kept
     assert inside.any() and (kept & ~inside).any()
     assert np.array_equal(analysis.subject, inside) and np.array_equal(analysis.detail, inside)
+    # Without more detail on faces and subject, as is gives the subject none: neither does Leave blank.
+    plain = pipeline.generate(image, params_for_preset("Medium"), pipeline.PREVIEW_LONG_EDGE, collect_analysis=True,
+                              handling=pipeline.Handling(background=pipeline.LEAVE_BLANK, detail=False))
+    assert plain.model.left_blank and not plain.analysis.subject.any() and not plain.analysis.detail.any()
 
 
 def test_left_blank_the_cut_out_s_rest_is_as_is_and_the_background_simplest():
