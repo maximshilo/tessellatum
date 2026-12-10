@@ -158,7 +158,8 @@ class SettingInfo:
 # The document's field for each choice of the registry (``snapshot._CHOICE_FIELDS``, the other way round).
 _FIELDS = {"preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend_detail": "legend",
            "colors_from": "colors_from", "mix_paints": "mix", "line_art": "line_art", "detail": "detail",
-           "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look"}
+           "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
+           "look_colors": "look_colors"}
 
 
 def setting_names() -> list[SettingInfo]:
@@ -239,6 +240,8 @@ def _paper_named(name: str) -> tuple[str, tuple[float, float] | None]:
 
 
 def _choice_value(choice, value):
+    if choice.kind == registry.PAINTS:
+        return _look_colors(choice, value)
     if choice.kind == registry.BOOL:
         if isinstance(value, bool):
             return value
@@ -252,6 +255,40 @@ def _choice_value(choice, value):
         if option.casefold() == str(value).strip().casefold():
             return option
     raise SettingsError(f"{choice.name} is one of {', '.join(choice.options)}, not {value!r}")
+
+
+def _look_colors(choice, value) -> tuple:
+    """The look's colors ``value`` names: (name, RGB) pairs as they are; or text, colors parted by ";", each a paint
+    of a sample kit by its name (its pigment code may be left out: "burnt sienna") or a hex code ("#8A4426"), a
+    picked color with no name and so no recipes."""
+    from tessellatum.core import paint_kits
+    import re
+
+    if isinstance(value, (tuple, list)) and all(isinstance(p, (tuple, list)) for p in value):
+        colors = tuple((str(name), tuple(int(c) for c in rgb)) for name, rgb in value)
+        reason = choice.check(colors)
+        if reason is not None or not all(0 <= c <= 255 for _n, rgb in colors for c in rgb):
+            raise SettingsError(f"{choice.name}: {reason or 'a color is out of 0-255'}")
+        return colors
+    tubes = {}
+    for kit in paint_kits.KITS:
+        for name, rgb in kit.paints:
+            tubes.setdefault(name.casefold(), (name, rgb))
+            tubes.setdefault(name.split(" (")[0].casefold(), (name, rgb))
+    found = []
+    for part in str(value).split(";"):
+        text = part.strip()
+        if not text:
+            continue
+        code = re.fullmatch(r"#?([0-9a-fA-F]{6})", text)
+        rgb = None if code is None else tuple(int(code.group(1)[i:i + 2], 16) for i in (0, 2, 4))
+        if rgb is not None:
+            found.append(("", rgb))
+        elif text.casefold() in tubes:
+            found.append(tubes[text.casefold()])
+        else:
+            raise SettingsError(f"{choice.name}: {text!r} is neither a sample kit's paint nor a hex code (#8A4426)")
+    return tuple(found)
 
 
 def _number(setting, value) -> float:
@@ -428,8 +465,9 @@ class Page:
     def _recipes(self):
         """The legend's recipes, mixed once, if it prints them."""
         if "recipes" not in self._kept:
-            wanted = exporting.wants_recipes(self.settings.legend, self.settings.paints)
-            self._kept["recipes"] = (exporting.mix_recipes(self._page.palette_rgb, self.settings.paints) if wanted
+            paints = self.settings.recipe_paints()
+            wanted = exporting.wants_recipes(self.settings.legend, paints)
+            self._kept["recipes"] = (exporting.mix_recipes(self._page.palette_rgb, paints) if wanted
                                      else None)
         return self._kept["recipes"]
 

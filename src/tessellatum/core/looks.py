@@ -55,11 +55,11 @@ _LSTAR_STEPS = 4096
 
 
 def check(look: str, anchors: tuple = ()) -> None:
-    """Raises ValueError if ``look`` is not one of ``LOOKS``, or ``anchors`` ((name, RGB) each) aren't as many as it
-    takes."""
+    """Raises ValueError if ``look`` is not one of ``LOOKS``, or takes fewer colors than ``anchors`` ((name, RGB)
+    each) gives; fewer are filled out with the defaults (``anchors_for``)."""
     if look not in LOOKS:
         raise ValueError(f"there is no look {look!r}: {', '.join(LOOKS)}")
-    if len(anchors) != ANCHORS[look]:
+    if len(anchors) > ANCHORS[look]:
         raise ValueError(f"{look} takes {ANCHORS[look]} colors, not {len(anchors)}")
 
 
@@ -73,6 +73,7 @@ def anchors_for(look: str, anchors: tuple = ()) -> tuple:
 def apply(look: str, image_bgr: np.ndarray, anchors: tuple = ()) -> np.ndarray:
     """``image_bgr`` (HxWx3 uint8) in ``look``, made with ``anchors``: itself for Colors, else a new array."""
     check(look, anchors)
+    anchors = anchors_for(look, anchors)
     if look == COLORS:
         return image_bgr
     if look == GRAYS:
@@ -93,6 +94,7 @@ def grays(image_bgr: np.ndarray) -> np.ndarray:
 def ramp(look: str, anchors: tuple = ()) -> np.ndarray:
     """Nx3 uint8 BGR: ``look``'s colors from dark to light, each a step of lightness (the grays: all 256)."""
     check(look, anchors)
+    anchors = anchors_for(look, anchors)
     if look == COLORS:
         raise ValueError("Colors has no ramp")
     if look == GRAYS:
@@ -105,6 +107,7 @@ def on_look(look: str, colors_bgr: np.ndarray, anchors: tuple = ()) -> np.ndarra
     as it. The palette is chosen from the picture in its look, in Lab rounded to 8 bits, which leaves a color a level
     or two off the look; this takes it back onto the look."""
     check(look, anchors)
+    anchors = anchors_for(look, anchors)
     if look == COLORS:
         return colors_bgr
     colors = np.asarray(colors_bgr, dtype=np.uint8).reshape(-1, 1, 3)

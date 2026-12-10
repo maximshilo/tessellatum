@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.71] - 2026-12-11
+
+### Added
+- **One paint**, a look: every color one paint mixed with white or black, as light as it, by the same Kubelka-Munk
+  model as the recipes. The paint is picked beside the look: one of your paints, a sample kit's tube, or any color.
+  With Name and recipe, the legend says how to mix each color from the paint, Titanium white and Mars black (a picked
+  color is no tube: hex and RGB instead). From the command line and the API: `--set look="One paint"
+  --set look_colors="burnt sienna"` (a kit's tube by name, or a hex code).
+
 ## [2.0.70] - 2026-12-11
 
 ### Added
