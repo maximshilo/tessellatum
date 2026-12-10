@@ -115,14 +115,20 @@ def ramp(look: str, anchors: tuple = ()) -> np.ndarray:
     return _ramp(look, _key(anchors))[0]
 
 
-def on_look(look: str, colors_bgr: np.ndarray, anchors: tuple = ()) -> np.ndarray:
+def on_look(look: str, colors_bgr: np.ndarray, anchors: tuple = (), free: np.ndarray | None = None) -> np.ndarray:
     """Nx3 uint8: each of ``colors_bgr`` (Nx3 uint8) put on ``look``: itself in Colors, else the look's color as light
     as it. The palette is chosen from the picture in its look, in Lab rounded to 8 bits, which leaves a color a level
-    or two off the look; this takes it back onto the look."""
+    or two off the look; this takes it back onto the look. With ``free`` (N bools), only the colors it marks: the
+    others are a subject's kept in color."""
     check(look, anchors)
     anchors = anchors_for(look, anchors)
     if look == COLORS:
         return colors_bgr
+    if free is not None:
+        found = np.array(colors_bgr, dtype=np.uint8).reshape(-1, 3)
+        if np.any(free):
+            found[free] = on_look(look, found[free], anchors)
+        return found
     colors = np.asarray(colors_bgr, dtype=np.uint8).reshape(-1, 1, 3)
     if look == GRAYS:
         return grays(colors).reshape(-1, 3)
@@ -131,17 +137,23 @@ def on_look(look: str, colors_bgr: np.ndarray, anchors: tuple = ()) -> np.ndarra
 
 
 def kept_apart(
-    look: str, labels: np.ndarray, palette_bgr: np.ndarray, margin: float, anchors: tuple = ()
+    look: str, labels: np.ndarray, palette_bgr: np.ndarray, margin: float, anchors: tuple = (),
+    free: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """``labels`` and ``palette_bgr`` (``on_look``'s) with every two colors at least ``margin`` CIEDE2000 apart: put
     on the look, two colors chosen apart can come closer, and those are merged as ``quantize`` merges, the closest
     pair first, into the color their pixels average to, on the look. A label past the palette (line art's ink) keeps
-    its place after it. The arrays given are left as they are."""
+    its place after it. The arrays given are left as they are.
+
+    With ``free`` (a bool per color), only the colors it marks are on the look; the others are a subject's, kept in
+    color (Subject in color). Two of the subject's merge into their average, as ``quantize`` merges; a subject's color
+    closer than ``margin`` to one on the look merges into that one, which stays on the look."""
     from tessellatum.core.color import pairwise_de00
 
     palette = np.asarray(palette_bgr, dtype=np.uint8)
     if look == COLORS or len(palette) < 2:
         return labels, palette
+    free = np.ones(len(palette), dtype=bool) if free is None else np.array(free, dtype=bool)
     counts = np.bincount(labels[labels < len(palette)].ravel(), minlength=len(palette)).astype(np.float64)
     merged = False
     while len(palette) > 1:
@@ -156,11 +168,18 @@ def kept_apart(
         if not merged:
             labels, merged = labels.copy(), True
         palette = palette.copy()
-        palette[keep] = on_look(look, np.rint(mean).astype(np.uint8)[None], anchors)[0]
+        if free[keep] and free[gone]:
+            palette[keep] = on_look(look, np.rint(mean).astype(np.uint8)[None], anchors)[0]
+        elif free[keep] or free[gone]:  # the subject's color into the look's: it stays on the look
+            palette[keep] = palette[keep] if free[keep] else palette[gone]
+            free[keep] = True
+        else:
+            palette[keep] = np.rint(mean).astype(np.uint8)
         counts[keep] = total
         labels[labels == gone] = keep
         labels[labels > gone] -= 1
         palette, counts = np.delete(palette, gone, axis=0), np.delete(counts, gone)
+        free = np.delete(free, gone)
     return labels, palette
 
 

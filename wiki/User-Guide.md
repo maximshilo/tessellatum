@@ -523,6 +523,14 @@ records the resolution that prints it on this paper.
   shadows' and the lights' (a deep blue and a warm ochre until you do), from a near-black of the first to a
   near-white of the second, as a two-ink print is.
 
+**Subject in color** (with any look but Colors) keeps the subject in its own colors and puts the background in the
+look: a red coat on a gray street. The subject is cut out as **Background: Leave blank** cuts it, by the subject model
+(download it once, in the app or with `tessellatum-cli models download`), and the **Keep** and **Blank** brushes
+correct the cut-out here too. It fades into the background over half a millimeter, so the edge makes no band of thin
+regions. A color found on both sides of the edge, a lion's tan fur on a tan ground, is two on the legend: the
+subject's own and the background's in the look. Without a subject to cut out (no model, line art, no one subject, or
+a subject filling the picture), the whole page is in the look, and the page says why.
+
 A look's colors are steps of lightness, and close steps split a gradient or a texture into many small regions, so they
 keep the **Look's color margin** apart in place of the color margin: 6 ΔE00 at Beginner, 5.5 Easy, 5 Medium, 4.5
 Hard and 4 Realistic, also coloring on a screen. A Beginner page in grays has about 8-9 values, a Realistic one 12-14.

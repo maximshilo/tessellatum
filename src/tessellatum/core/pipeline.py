@@ -61,6 +61,8 @@ BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_U
 MODEL_MISSING, OLD_RUNTIME, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
     "subject-model-missing", "subject-runtime-old", "no-subject", "subject-fills-frame", "line-art"
 )
+# Why a page asked to keep its subject in color is in its look throughout: ``IN_COLOR`` and one of the codes above.
+IN_COLOR = "in-color-"
 NOTICES = {
     MODEL_MISSING: "Leaving the background blank needs the subject model, which isn't here, so the background is kept "
                    "as is. Download it once: in the app, or with tessellatum-cli models download.",
@@ -71,7 +73,20 @@ NOTICES = {
     FILLS_FRAME: "The subject fills the picture: there is no background to leave blank, so it is kept as is.",
     LINE_ART: "Line art is drawn by its own lines, which a blank background would cut through, so the background is "
               "kept as is.",
+    IN_COLOR + MODEL_MISSING: "Keeping the subject in color needs the subject model, which isn't here, so the whole "
+                              "page is in the look. Download it once: in the app, or with tessellatum-cli models "
+                              "download.",
+    IN_COLOR + OLD_RUNTIME: "Keeping the subject in color needs ONNX Runtime 1.25 or later (on Python 3.11 or later), "
+                            "so the whole page is in the look.",
+    IN_COLOR + NO_SUBJECT: "No one subject stands out from this picture's background, so the whole page is in the "
+                           "look. If the subject is small, crop to it (Frame) and try again.",
+    IN_COLOR + FILLS_FRAME: "The subject fills the picture, so the whole page is in its colors' look: there is no "
+                            "background to set apart.",
+    IN_COLOR + LINE_ART: "Line art has no subject to cut out, so the whole page is in the look.",
 }
+# How far a subject kept in color fades into its background in the look: about a brush's edge, so the boundary
+# makes no band of slivers between the two.
+IN_COLOR_FEATHER_MM = 0.5
 # A subject cut out covering less of the picture than this is no subject: a texture's stray patch, a speck. The
 # subjectless photographs of the benchmark keep 0-1.7%; every subject at least 21% (blank-background T9).
 MIN_KEPT_SHARE = 0.05
@@ -319,6 +334,8 @@ class Handling:
     mix_min_share_pct: float = MIX_MIN_SHARE * 100
     look: str = looks.COLORS
     look_colors: tuple[tuple[str, tuple[int, int, int]], ...] = ()
+    # In a look, the subject cut out (as Leave blank cuts it) keeps its own colors, the background in the look.
+    subject_in_color: bool = False
 
     def mix_rule(self) -> MixRule | None:
         """The rule mixed colors are chosen by, or None if none are to be."""
@@ -369,6 +386,8 @@ class PageModel:
     # whether it was left blank (no region there, -1 on the map); empty and False on every other page.
     sketch: list[np.ndarray] = field(default_factory=list)
     left_blank: bool = False
+    # Whether its subject was kept in color in its look (``Handling.subject_in_color``, the cut-out found).
+    in_color: bool = False
 
 
 @dataclass
@@ -844,7 +863,9 @@ def draw_page(
     check_cancelled()
     if model.left_blank and found_text and not same_size:  # as the page drawn from: none in the blank background
         found_text = _lines_in(found_text, region_id_map >= 0)
-    letters = text.lettering(_in_look(image_bgr, resized, long_edge, handling), found_text) if found_text else None
+    in_color = _kept_subject(image_bgr, resized, False, handling.strokes)[0] if model.in_color else None
+    letters = (text.lettering(_in_look(image_bgr, resized, long_edge, handling, in_color), found_text) if found_text
+               else None)
     if letters is not None and not same_size:  # the page drawn from has them so already
         # As ``generate`` prints them: inside a line of text, the letters in place of the ink lying in a region.
         in_no_region = printed_ink & (region_id_map < 0)
@@ -1256,14 +1277,50 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
 
 
-def _in_look(image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, handling: Handling) -> np.ndarray:
+def _in_look(image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, handling: Handling,
+             in_color: np.ndarray | None = None) -> np.ndarray:
     """``resized``, ``image_bgr`` at ``long_edge``, in ``handling``'s look (see ``looks``): itself in Colors, else
-    mapped once and kept in the stage cache."""
+    mapped once and kept in the stage cache. With ``in_color`` (HxW bool, the subject cut out), the subject keeps its
+    colors, fading into the background in the look over ``IN_COLOR_FEATHER_MM``."""
     look, anchors = handling.look, handling.look_colors
     if look == looks.COLORS:
         return resized
     key = ("look", long_edge, look, tuple(rgb for _name, rgb in anchors))
-    return _cache.get_or_compute(image_bgr, key, lambda: looks.apply(look, resized, anchors))
+    mapped = _cache.get_or_compute(image_bgr, key, lambda: looks.apply(look, resized, anchors))
+    if in_color is None:
+        return mapped
+
+    def blend() -> np.ndarray:
+        h, w = resized.shape[:2]
+        sigma = max(0.5, print_scale((w, h)).mm_to_px(IN_COLOR_FEATHER_MM) / 2)
+        alpha = cv2.GaussianBlur(in_color.astype(np.float32), (0, 0), sigma)[..., None]
+        return np.clip(np.rint(resized * alpha + mapped * (1 - alpha)), 0, 255).astype(np.uint8)
+
+    return _cache.get_or_compute(image_bgr, key + ("in color", _cut_strokes(handling)), blend)
+
+
+def _split_at_subject(
+    labels: np.ndarray, palette_bgr: np.ndarray, in_color: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``labels`` and ``palette_bgr`` with the subject ``in_color`` (HxW bool) kept in its colors: a color found on
+    both sides of it becomes two, the subject's and the background's, so that the background's can go on the look
+    (``looks.on_look``); and which colors go there, a bool each. A tan ground and a lion's tan fur are one color in
+    the picture as mapped; the fur keeps it, the ground takes the look's."""
+    count = len(palette_bgr)
+    inside = np.bincount(labels[in_color].ravel(), minlength=count)[:count]
+    outside = np.bincount(labels[~in_color].ravel(), minlength=count)[:count]
+    both = np.flatnonzero((inside > 0) & (outside > 0))
+    split = labels.copy()
+    for offset, color in enumerate(both):
+        split[(labels == color) & ~in_color] = count + offset
+    palette = np.vstack([np.asarray(palette_bgr, dtype=np.uint8).reshape(-1, 3), np.asarray(palette_bgr)[both]])
+    free = np.concatenate([inside == 0, np.ones(len(both), dtype=bool)])
+    return split, palette.astype(np.uint8), free
+
+
+def _cut_strokes(handling: Handling) -> tuple:
+    """The painter's strokes that move the cut-out (Keep and Blank): what a subject cut out depends on."""
+    return tuple(stroke for stroke in handling.strokes if stroke.kind in brush.CUT_KINDS)
 
 
 def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
@@ -1398,6 +1455,17 @@ def _make_page(
         kept, notice = _kept_subject(image_bgr, resized, ink_mask is not None, handling.strokes)
         if kept is None:
             handling = replace(handling, background=AS_IS)
+    # In a look, a subject kept in color: cut out as Leave blank cuts it; where it can't be, the page is in the look
+    # throughout, and says why.
+    in_color = None
+    if handling.subject_in_color and handling.look != looks.COLORS:
+        if kept is not None:
+            in_color = kept
+        else:
+            stages.start("detect")
+            in_color, why = _kept_subject(image_bgr, resized, ink_mask is not None, handling.strokes)
+            if in_color is None and notice is None:
+                notice = IN_COLOR + why
 
     # A picture drawn from its colors spends more detail on its subject and its faces, and keeps their colors apart as
     # the screen shows them (see ``quantize``). Line art's are drawn by its own ink.
@@ -1425,7 +1493,7 @@ def _make_page(
         levels = _detail_levels(detail, handling, params, (w, h))
         detail = levels.detail
     # What is in the picture was found on it as it is; its colors and regions are made of it in its look.
-    picture = _in_look(image_bgr, resized, long_edge, handling)
+    picture = _in_look(image_bgr, resized, long_edge, handling, in_color)
 
     check_cancelled()
     stages.start("quantize")
@@ -1436,7 +1504,8 @@ def _make_page(
         ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
          handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
          tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else (),
-         kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors)),
+         kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors), in_color is not None,
+         _cut_strokes(handling) if in_color is not None else ()),
         # Left blank, the background takes none of the colors: the subject has them all.
         lambda: quantize(
             picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
@@ -1447,8 +1516,11 @@ def _make_page(
     labels, palette_bgr = quantized[:2]
     # Exactly on the look, as chosen near it, and still the margin apart (see ``looks``).
     look, anchors = handling.look, handling.look_colors
+    free = None  # which colors go on the look: all, unless the subject keeps its own
+    if in_color is not None:
+        labels, palette_bgr, free = _split_at_subject(labels, palette_bgr, in_color)
     labels, palette_bgr = looks.kept_apart(
-        look, labels, looks.on_look(look, palette_bgr, anchors), params.palette_margin_de00, anchors
+        look, labels, looks.on_look(look, palette_bgr, anchors, free), params.palette_margin_de00, anchors, free
     )
     # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
     palette_mixes = [] if mix_rule is None else [_mix_lines(recipe, handling.paints) for recipe in quantized[2]]
@@ -1608,6 +1680,7 @@ def _make_page(
         mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
         detail_areas=levels.areas, detail_base=levels.base, smoothing_areas=levels.smoothing,
         edit_outcomes=edit_outcomes, edit_footprints=edit_footprints, sketch=sketch, left_blank=kept is not None,
+        in_color=in_color is not None,
     )
     stages.end()
     return GeneratedPage(

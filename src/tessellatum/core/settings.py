@@ -757,6 +757,12 @@ CHOICES: tuple[Choice, ...] = (
            "a picked color is no tube, so its page has no recipes. Duotone: the shadows' color and the lights'.",
            field="Handling.look_colors",
            aliases=("one paint", "tube", "the look's paint", "the look's colors"), enabled_when=_with_colors),
+    Choice("subject_in_color", "Subject in color", BOOL, False, "handling/subject_in_color", COLORS, "Look", INTENT,
+           "Keep the subject in its own colors, the background in the look: the subject cut out as Leave blank cuts "
+           "it (the subject model, moved by your Keep and Blank strokes), fading into the look over half a "
+           "millimeter. Without a subject to cut out, the whole page is in the look, and the page says why.",
+           field="Handling.subject_in_color", aliases=("color splash", "colour splash", "subject in colour",
+                                                       "selective color"), enabled_when=_in_a_look),
     Choice("colors_from", "Colors from", ENUM, PICTURE_COLORS, "difficulty/colors_from", COLORS, "Source of colors",
            INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit"),
            enabled_when=_in_colors),

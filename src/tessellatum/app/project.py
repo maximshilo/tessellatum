@@ -94,7 +94,7 @@ MAX_STROKE_POINTS = 1_000_000
 # The most region edits a project holds, and points in all of them, likewise.
 MAX_EDITS = 10_000
 MAX_EDIT_POINTS = 1_000_000
-_SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts")
+_SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts", "subject_in_color")
 
 
 class ProjectError(TessellatumError):

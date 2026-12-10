@@ -49,7 +49,7 @@ domain ([sources](tests/sample_images/SOURCES.md)).
 
 Crop, turn or straighten the picture in the app (phone photos open upright); pick a difficulty from Beginner to
 Realistic, or tune any of 41 settings; preview the page, its painted version, a
-tinted painting guide, its lines alone and its values in grays, or make the whole page in grays, in one paint with its white and black, in sepia or in a duotone of two colors; export a PNG at the resolution you choose (600 dpi by default) or a PDF or SVG of vector art (a PDF tiled over home-printer sheets for a large page), on A4 to A1, US Letter, Legal or Tabloid, a canvas size (40 × 50 cm and six more) or a custom size.
+tinted painting guide, its lines alone and its values in grays, or make the whole page in grays, in one paint with its white and black, in sepia or in a duotone of two colors, the subject kept in its colors if you like; export a PNG at the resolution you choose (600 dpi by default) or a PDF or SVG of vector art (a PDF tiled over home-printer sheets for a large page), on A4 to A1, US Letter, Legal or Tabloid, a canvas size (40 × 50 cm and six more) or a custom size.
 Paint more detail or a simpler background where you want it with a detail brush, or simplify the whole background at
 once; recolor regions with a click or a drag, merge or split them by hand (or fix one the analysis flags), the edits kept when the page is made again. Compare two pages side by side, inspect a color or a single region on paper, check the page's paintability measures, see how hard
 it is to paint (1 to 10), roughly how long it takes and the paint each color needs, and keep the work as a project, recovered if the app closes unexpectedly.

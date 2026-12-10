@@ -8,8 +8,8 @@ import pytest
 
 from tessellatum import api
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, looks, pipeline, settings
-from tessellatum.core.color import bgr_to_lab, pairwise_de00, value_gray
+from tessellatum.core import difficulty, looks, pipeline, settings, subject
+from tessellatum.core.color import bgr_to_lab, ciede2000, pairwise_de00, value_gray
 from tessellatum.core.pipeline import Handling
 
 SAMPLES = Path(__file__).resolve().parent / "sample_images"
@@ -211,3 +211,68 @@ def test_sepia_is_warm_and_duotone_runs_from_its_shadows_color_to_its_lights():
     assert DocumentSettings(look=looks.DUOTONE).look_anchors() == looks.DEFAULT_DUOTONE
     assert DocumentSettings(look=looks.DUOTONE, look_colors=(SIENNA,)).look_anchors() == (SIENNA,
                                                                                            looks.DEFAULT_DUOTONE[1])
+
+
+# -- Subject in color (looks T5) -----------------------------------------------------------------------------------------
+def _painted(page):
+    """The page's painted colors at each pixel (BGR) and where it is painted, from its model."""
+    model = page._page.model
+    ids = model.region_id_map
+    colors = np.asarray(model.palette_bgr)[np.asarray(model.region_color)]
+    out = np.zeros(ids.shape + (3,), np.uint8)
+    out[ids >= 0] = colors[ids[ids >= 0]]
+    return out, ids >= 0
+
+
+def _cut_out(path, shape):
+    import cv2
+
+    image = pipeline.load_image_bgr(path)
+    found = pipeline.detect_cutout(image, pipeline.resize_to_long_edge(image, max(shape)))
+    return cv2.resize(found.astype(np.uint8), shape[::-1], interpolation=cv2.INTER_NEAREST)
+
+
+@pytest.mark.skipif(subject.cutout_state() != subject.READY, reason="needs the subject model")
+@pytest.mark.parametrize("look", [looks.GRAYS, looks.SEPIA])
+def test_a_subject_in_color_keeps_its_colors_and_its_background_takes_the_look(look):
+    import cv2
+
+    picture = api.open_picture(FACE)
+    colors = api.make_page(picture, api.settings("Medium"), preview=True)
+    page = api.make_page(picture, api.settings("Medium", look=look, subject_in_color=True), preview=True)
+    assert page._page.model.in_color and page._page.notice is None
+    shown, painted = _painted(page)
+    before, painted_before = _painted(colors)
+    cut = _cut_out(FACE, shown.shape[:2])
+    ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+    outside = ~cv2.dilate(cut, ring).astype(bool) & painted
+    inside = cv2.erode(cut, ring).astype(bool) & painted & painted_before
+    ramp = looks.ramp(look).astype(np.int64) @ np.array([65536, 256, 1])
+    assert np.isin(shown[outside].astype(np.int64) @ np.array([65536, 256, 1]), ramp).mean() > 0.99
+    distance = ciede2000(bgr_to_lab(before[inside].reshape(-1, 1, 3)).reshape(-1, 3),
+                         bgr_to_lab(shown[inside].reshape(-1, 1, 3)).reshape(-1, 3))
+    assert np.median(distance) < 4.0  # measured 2.5: about the color margin, as the colors are found again
+    assert page.regions <= colors.regions * 1.1  # no band of slivers along the subject's edge (measured -16% to +4%)
+
+
+def test_without_its_cut_out_a_subject_in_color_is_in_the_look_throughout_and_says_why(monkeypatch):
+    monkeypatch.setattr(subject, "cutout_state", lambda: subject.OLD_RUNTIME)
+    pipeline.clear_cache()
+    page = api.make_page(api.open_picture(FACE), api.settings("Medium", look="Grays", subject_in_color=True),
+                         preview=True)
+    assert page._page.notice == pipeline.IN_COLOR + pipeline.OLD_RUNTIME
+    assert "whole page is in the look" in pipeline.NOTICES[page._page.notice]
+    assert not page._page.model.in_color and _gray(page._page.palette_rgb)
+    line_art = api.make_page(api.open_picture(LINE_ART),
+                             api.settings("Medium", look="Grays", subject_in_color=True), preview=True)
+    assert line_art._page.notice == pipeline.IN_COLOR + pipeline.LINE_ART and _gray(line_art._page.palette_rgb)
+
+
+def test_subject_in_color_is_a_switch_of_a_look():
+    assert settings.choice("subject_in_color").disabled_reason({"look": looks.COLORS}) is not None
+    assert settings.choice("subject_in_color").disabled_reason({"look": looks.GRAYS}) is None
+    made = api.settings(look="Sepia", subject_in_color="on")
+    assert made.subject_in_color and made.handling().subject_in_color
+    from tessellatum.app import project as projects
+
+    assert projects.settings_from_json(projects.settings_to_json(made)).subject_in_color
