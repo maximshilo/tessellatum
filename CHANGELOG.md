@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.75] - 2026-12-11
+
+### Changed
+- **Subject in color** takes the subject's colors from **My paints**, and their mixes with **Mix colors from my
+  paints**, each mix with its recipe: in a look, Colors from and mixing are back on while Subject in color is. The
+  background keeps the look's steps it has without the paints. In One paint, the recipes mix from the look's paint,
+  white and black, and your paints.
+
 ## [2.0.74] - 2026-12-11
 
 ### Added

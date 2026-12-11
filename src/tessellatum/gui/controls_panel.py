@@ -624,7 +624,7 @@ class ControlsPanel(QWidget):
         self.legend_facts_check.toggled.connect(lambda _checked: self._save())
         self.colors_from_combo.currentTextChanged.connect(lambda _name: self._on_colors_from_changed())
         self.mix_check.toggled.connect(lambda _checked: self._on_mix_changed())
-        self.subject_color_check.toggled.connect(lambda _checked: self._save())
+        self.subject_color_check.toggled.connect(lambda _checked: self._on_look_changed())
         self.paints_button.clicked.connect(self.edit_paints)
         self.look_paint_button.clicked.connect(lambda: self._pick_look_paint(0))
         self.look_second_button.clicked.connect(lambda: self._pick_look_paint(1))
@@ -1639,7 +1639,7 @@ class ControlsPanel(QWidget):
         self._save()
 
     def _on_look_changed(self) -> None:
-        self._show_paints()  # a look makes its own colors: Colors from and mixing stand aside
+        self._show_paints()  # a look makes its own colors: Colors from and mixing stand aside, but for its subject's
         self._save()
 
     def _chosen(self) -> dict:
@@ -1648,6 +1648,7 @@ class ControlsPanel(QWidget):
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
             "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
+            "subject_in_color": self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
         }
 

@@ -625,3 +625,14 @@ def test_duotone_takes_two_colors_beside_it(panel):
     panel.look_combo.setCurrentText(looks.SEPIA)
     assert panel.look_paint_button.isHidden() and panel.look_second_button.isHidden()
     assert panel.snapshot().handling().look_colors == ()
+
+
+def test_subject_in_color_lets_colors_from_and_mixing_back_in(panel):
+    from tessellatum.core import looks
+
+    panel.look_combo.setCurrentText(looks.GRAYS)
+    assert not panel.colors_from_combo.isEnabled()
+    panel.subject_color_check.setChecked(True)
+    assert panel.colors_from_combo.isEnabled()
+    panel.subject_color_check.setChecked(False)
+    assert not panel.colors_from_combo.isEnabled()

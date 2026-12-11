@@ -553,8 +553,10 @@ look: a red coat on a gray street. The subject is cut out as **Background: Leave
 (download it once, in the app or with `tessellatum-cli models download`), and the **Keep** and **Blank** brushes
 correct the cut-out here too. It fades into the background over half a millimeter, so the edge makes no band of thin
 regions. A color found on both sides of the edge, a lion's tan fur on a tan ground, is two on the legend: the
-subject's own and the background's in the look. Without a subject to cut out (no model, line art, no one subject, or
-a subject filling the picture), the whole page is in the look, and the page says why.
+subject's own and the background's in the look. The subject's colors are the picture's, or with **Colors from: My
+paints** your paints, and with **Mix colors from my paints** their mixes too, each with its recipe on the legend; the
+background keeps the look's steps as it has them without your paints. Without a subject to cut out (no model, line
+art, no one subject, or a subject filling the picture), the whole page is in the look, and the page says why.
 
 A look's colors are steps of lightness, and close steps split a gradient or a texture into many small regions, so they
 keep the **Look's color margin** apart in place of the color margin: 6 ΔE00 at Beginner, 5.5 Easy, 5 Medium, 4.5
@@ -562,8 +564,8 @@ Hard and 4 Realistic, also coloring on a screen. A Beginner page in grays has ab
 A picture whose detail is texture in lightness (a pineapple's skin, a bunch of grapes) can still have more regions in
 a look than in colors.
 
-A look makes the page's colors itself, so **Colors from** and mixing are turned off while one is on; the paints listed
-are kept for the next page in colors. The **Values** view shows any page, in colors or not, in the grays of its
+A look makes the page's colors itself, so **Colors from** and mixing are turned off while one is on, unless
+**Subject in color** is on, when they choose the subject's; the paints listed are kept for the next page in colors. The **Values** view shows any page, in colors or not, in the grays of its
 colors' lightness.
 
 ## Colors from

@@ -175,8 +175,10 @@ class DocumentSettings:
 
     def paints_used(self) -> tuple:
         """The paints the page takes its colors from: none unless Colors from is My paints, and none in a look,
-        which makes the colors itself."""
-        return self.paints if self.colors_from == MY_PAINTS and self.look == looks.COLORS else ()
+        which makes the colors itself, unless it keeps the subject in color, whose colors they are then."""
+        if self.colors_from != MY_PAINTS:
+            return ()
+        return self.paints if self.look == looks.COLORS or self.subject_in_color else ()
 
     def look_anchors(self) -> tuple:
         """The colors the page's look is made with: as many as it takes (none in Colors and Grays)."""
@@ -184,9 +186,14 @@ class DocumentSettings:
 
     def recipe_paints(self) -> tuple:
         """The paints the legend's recipes are mixed from, (name, RGB) each: in One paint, its paint, white and
-        black (none for a picked color, which is no tube); in any other look, the paints listed."""
+        black (none for a picked color, which is no tube), and the paints a subject kept in color takes its colors
+        from; in any other look, the paints listed."""
         if self.look == looks.ONE_PAINT:
-            return looks.recipe_paints(self.look, self.look_anchors())
+            own = looks.recipe_paints(self.look, self.look_anchors())
+            if not own:
+                return ()
+            names = {name for name, _rgb in own}
+            return own + tuple(paint for paint in self.paints_used() if paint[0] not in names)
         return self.paints
 
     def handling(self) -> Handling:
