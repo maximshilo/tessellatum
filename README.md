@@ -74,7 +74,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
   selection with swap refinement), extended with two-paint mixes only where a mix brings what it paints clearly
   closer to the picture.
 - Physical color mixing: spectral reflectance reconstructed from sRGB and mixed by Kubelka-Munk theory, for recipes
-  that mix each color from the painter's paints and for the mixed colors a palette may take.
+  that mix each color from the painter's paints and for the mixed colors a palette may take; greedy backward
+  elimination finds the fewest tubes those recipes need.
 - Mathematical morphology to detect ink lines, fine facial features and text backgrounds.
 - Euclidean distance transforms and Voronoi partitioning to remove every region a brush can't paint.
 - Connected-component labeling, contour tracing and polygon simplification.
