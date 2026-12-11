@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.76] - 2026-12-11
+
+### Changed
+- The README's screenshot shows the window as it is now: the sidebar's width today, and the Show row folded into
+  its list, as it is at that size with the Values view.
+
 ## [2.0.75] - 2026-12-11
 
 ### Changed
