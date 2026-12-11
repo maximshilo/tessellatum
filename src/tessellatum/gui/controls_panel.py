@@ -423,6 +423,7 @@ class ControlsPanel(QWidget):
         # The colors the look is made with (One paint's paint), picked from a menu beside it.
         self._look_colors: tuple = ()
         self.look_paint_button = QPushButton()  # One paint's paint, Duotone's shadows
+        self.look_paint_button.setAccessibleName(translate("controls_panel", "The paint the page is made with"))
         self.look_paint_button.setToolTip(term(settings.choice("look_colors").tooltip))
         self.look_second_button = QPushButton()  # Duotone's lights
         self.look_row = Reflow()
