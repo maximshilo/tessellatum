@@ -78,6 +78,7 @@ _CHOICE_FIELDS = {
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
     "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
     "look_colors": "look_colors", "subject_in_color": "subject_in_color", "fewest_paints": "fewest_paints",
+    "always_use": "always_use",
 }
 
 
@@ -93,6 +94,9 @@ class DocumentSettings:
     fewest_paints: bool = False  # the legend's recipes mixed from as few of the paints as they need
     colors_from: str = PICTURE_COLORS
     paints: tuple = ()  # the paints listed, (name, (r, g, b)) each, kept whatever the colors come from
+    # Colors the page always has with Colors from: The picture, (name, (r, g, b)) each, a picked color's name empty;
+    # kept whatever the colors come from, as the paints are.
+    always_use: tuple = ()
     mix: bool = False
     line_art: bool = True
     detail: bool = True
@@ -181,6 +185,10 @@ class DocumentSettings:
             return ()
         return self.paints if self.look == looks.COLORS or self.subject_in_color else ()
 
+    def always_used(self) -> tuple:
+        """The colors the page is held to (``always_use``): only with Colors from: The picture, in Colors."""
+        return self.always_use if self.colors_from == PICTURE_COLORS and self.look == looks.COLORS else ()
+
     def look_anchors(self) -> tuple:
         """The colors the page's look is made with: as many as it takes (none in Colors and Grays)."""
         return looks.anchors_for(self.look, self.look_colors)
@@ -208,7 +216,7 @@ class DocumentSettings:
             **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
             look_colors=self.look_anchors(), subject_in_color=self.subject_in_color,
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
-            paints=paints, mix_paints=bool(paints) and self.mix,
+            paints=paints, mix_paints=bool(paints) and self.mix, always_use=self.always_used(),
         )
 
     def changed_entries(self, made: DocumentSettings) -> tuple[str, ...]:

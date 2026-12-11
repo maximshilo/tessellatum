@@ -161,6 +161,8 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
         "paints": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.paints],
         **({"look_colors": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.look_colors]}
            if snapshot.look_colors else {}),
+        **({"always_use": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.always_use]}
+           if snapshot.always_use else {}),
         "strokes": [
             {"kind": s.kind, "radius": s.radius, "points": [list(point) for point in s.points], "regions": s.regions,
              "smoothing": s.smoothing}
@@ -263,6 +265,18 @@ def settings_from_json(data) -> DocumentSettings:
                 and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgb),
                 f"the look's color {name!r} has no color")
         picked.append((name, tuple(rgb)))
+    always_use = data.get("always_use", [])
+    _expect(isinstance(always_use, list) and len(always_use) <= settings.ALWAYS_USE_MOST,
+            "the colors it always uses aren't a list")
+    always = []
+    for paint in always_use:
+        _expect(isinstance(paint, dict), "a color it always uses isn't a color")
+        name, rgb = paint.get("name"), paint.get("rgb")
+        _expect(isinstance(name, str) and len(name) <= 200, "a color it always uses has no name")  # a picked one: ""
+        _expect(isinstance(rgb, list) and len(rgb) == 3
+                and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgb),
+                f"the color {name!r} it always uses has no color")
+        always.append((name, tuple(rgb)))
     strokes = _strokes_from_json(data.get("strokes", []))
     edits = _edits_from_json(data.get("edits", []))
     framing = _framing_from_json(data.get("framing"))
@@ -291,7 +305,8 @@ def settings_from_json(data) -> DocumentSettings:
             and tiling.MIN_OVERLAP_MM <= overlap_mm <= tiling.MAX_OVERLAP_MM, "its export's overlap is wrong")
     try:
         return DocumentSettings(
-            **fields, values=values, paints=tuple(listed), look_colors=tuple(picked), strokes=strokes, edits=edits,
+            **fields, values=values, paints=tuple(listed), look_colors=tuple(picked), always_use=tuple(always),
+            strokes=strokes, edits=edits,
             framing=framing,
             export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels, tile, float(overlap_mm)),
         )
@@ -409,9 +424,9 @@ def _from_5(data: dict) -> dict:
 
 
 def _from_6(data: dict) -> dict:
-    """Version 6 (2.0.70 to 2.0.79) to 7 (2.0.80, a legend color changed or merged on every region that has it):
-    nothing to change, since a version 6 project has no such edit. Version 7 says that an older Tessellatum, which
-    doesn't know those edits, refuses the project as a newer one's instead of as a broken one."""
+    """Version 6 (2.0.70 to 2.0.79) to 7 (2.0.80: a legend color changed or merged on every region that has it;
+    2.0.81: colors always used): nothing to change, since a version 6 project has neither. Version 7 says that an
+    older Tessellatum, which knows neither, refuses the project as a newer one's instead of making another page."""
     return {**data, "format_version": 7}
 
 

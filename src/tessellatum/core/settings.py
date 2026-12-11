@@ -501,6 +501,15 @@ def _in_a_look(chosen: Mapping) -> str | None:
     return "Only with a look other than Colors." if chosen.get("look", looks.COLORS) == looks.COLORS else None
 
 
+def _from_the_picture(chosen: Mapping) -> str | None:
+    """Enabled while the page's colors are the picture's, in Colors: Always use's colors are held among them."""
+    if chosen.get("look", looks.COLORS) != looks.COLORS:
+        return "Not in a look: it makes its colors itself."
+    if chosen.get("colors_from") == MY_PAINTS:
+        return "Only with Colors from: The picture. With My paints, every color is one of them already."
+    return None
+
+
 def _mixing(chosen: Mapping) -> str | None:
     if _with_paints(chosen) is not None:
         return IN_A_LOOK_PAINTS
@@ -665,6 +674,14 @@ COLORS_FROM_TOOLTIP = (
     "name on the legend. Every color on the legend is then one you have; two closer than the color margin are never "
     "both used."
 )
+# The most colors Always use holds: about half of Hard's colors.
+ALWAYS_USE_MOST = 12
+ALWAYS_USE_TOOLTIP = (
+    "Colors the page always has, exactly, with Colors from: The picture: some of your paints, a sample kit's tubes, or "
+    "colors you pick. The page finds the rest of its colors around them, and paints each of them where the picture is "
+    "nearest it; a color of the picture within the color margin of one merges into it. One no part of the picture is "
+    "near isn't on the page, and the page says so. At most 12."
+)
 MIX_TOOLTIP = (
     "With My paints: the page may also take colors mixed from two of your paints, in 1 + 1 to 3 + 1 parts, where the "
     "picture has colors none of your paints comes close to. Your paints come first; a mix is added only if it brings "
@@ -785,6 +802,10 @@ CHOICES: tuple[Choice, ...] = (
     Choice("paints", "Paints", PAINTS, (), "difficulty/paints", COLORS, "Source of colors", PRECISE,
            "List the paints or pencils you have, or load them from a palette file.", field="Handling.paints",
            aliases=("paints", "pencils", "kit", "palette file")),
+    Choice("always_use", "Always use", PAINTS, (), "difficulty/always_use", COLORS, "Source of colors", PRECISE,
+           ALWAYS_USE_TOOLTIP, field="Handling.always_use",
+           aliases=("lock colors", "fixed colors", "keep a color", "must have", "always"),
+           enabled_when=_from_the_picture),
     Choice("mix_paints", "Mix colors from my paints", BOOL, False, "difficulty/mix_paints", COLORS, "Mixing", PRECISE,
            MIX_TOOLTIP, field="Handling.mix_paints", aliases=("mixing", "mixes"),
            enabled_when=lambda chosen: _with_paints(chosen) or (None if chosen.get("colors_from") == MY_PAINTS
