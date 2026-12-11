@@ -431,6 +431,8 @@ class ControlsPanel(QWidget):
         self.look_row.addWidget(self.look_combo, 1)
         self.look_row.addWidget(self.look_paint_button)
         self.look_row.addWidget(self.look_second_button)
+        self.subject_color_check = QCheckBox(term(settings.choice("subject_in_color").label))
+        self.subject_color_check.setToolTip(term(settings.choice("subject_in_color").tooltip))
         self.colors_from_combo = SegmentedControl()
         self.colors_from_combo.addItems(list(COLORS_FROM))
         self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
@@ -601,6 +603,7 @@ class ControlsPanel(QWidget):
             "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
             **self._switches,
             "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
+            "subject_in_color": self.subject_color_check,
         }
         self._lay_out(preset_row, colors_from_row)
 
@@ -621,6 +624,7 @@ class ControlsPanel(QWidget):
         self.legend_facts_check.toggled.connect(lambda _checked: self._save())
         self.colors_from_combo.currentTextChanged.connect(lambda _name: self._on_colors_from_changed())
         self.mix_check.toggled.connect(lambda _checked: self._on_mix_changed())
+        self.subject_color_check.toggled.connect(lambda _checked: self._save())
         self.paints_button.clicked.connect(self.edit_paints)
         self.look_paint_button.clicked.connect(lambda: self._pick_look_paint(0))
         self.look_second_button.clicked.connect(lambda: self._pick_look_paint(1))
@@ -1188,6 +1192,7 @@ class ControlsPanel(QWidget):
             self.overlap_spin.setValue(tiling.OVERLAP_MM)
             self.colors_from_combo.setCurrentText(PICTURE_COLORS)  # the paints listed are kept, for next time
             self.mix_check.setChecked(False)
+            self.subject_color_check.setChecked(False)
             self._show_paints()
             for check in self._switches.values():
                 check.setChecked(True)
@@ -1234,6 +1239,7 @@ class ControlsPanel(QWidget):
         self._store.setValue(_COLORS_FROM_KEY, self.colors_from_combo.currentText())
         self._store.setValue(_PAINTS_KEY, paints_text(self._paints))
         self._store.setValue(_MIX_KEY, self.mix_check.isChecked())
+        self._store.setValue(settings.choice("subject_in_color").key, self.subject_color_check.isChecked())
         for name, control in self.controls.items():
             self._store.setValue(control.setting.key, control.value())
         for name, check in self._switches.items():
@@ -1285,6 +1291,8 @@ class ControlsPanel(QWidget):
             if colors_from in COLORS_FROM:
                 self.colors_from_combo.setCurrentText(colors_from)
             self.mix_check.setChecked(self._store.value(_MIX_KEY) in (True, "true", "True", 1, "1"))
+            self.subject_color_check.setChecked(
+                self._store.value(settings.choice("subject_in_color").key) in (True, "true", "True", 1, "1"))
             self._show_paints()
             palette_format = self._store.value(_PALETTE_FORMAT_KEY)
             if palette_format in swatches.FORMATS:
@@ -1359,6 +1367,7 @@ class ControlsPanel(QWidget):
             colors_from=self.colors_from_combo.currentText(),
             paints=self._paints,
             mix=self.mix_check.isChecked(),
+            subject_in_color=self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
             background=self.background_combo.currentText(),
             look=self.look_combo.currentText(),
@@ -1407,6 +1416,7 @@ class ControlsPanel(QWidget):
             self._paints = distinct(snapshot.paints)
             self.colors_from_combo.setCurrentText(snapshot.colors_from)
             self.mix_check.setChecked(snapshot.mix)
+            self.subject_color_check.setChecked(snapshot.subject_in_color)
             self._show_paints()
             for name, check in self._switches.items():
                 check.setChecked(getattr(snapshot, name))
@@ -1667,6 +1677,11 @@ class ControlsPanel(QWidget):
         reason = mix.disabled_reason(chosen)
         self.mix_check.setEnabled(reason is None)
         self.mix_check.setToolTip(term(mix.tooltip) if reason is None else f"{term(reason)} {term(mix.tooltip)}")
+        in_color = settings.choice("subject_in_color")
+        reason = in_color.disabled_reason(chosen)
+        self.subject_color_check.setEnabled(reason is None)
+        self.subject_color_check.setToolTip(
+            term(in_color.tooltip) if reason is None else f"{term(reason)} {term(in_color.tooltip)}")
         background = settings.choice("background")
         reason = background.disabled_reason(chosen)
         self.background_combo.setEnabled(reason is None)

@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.73] - 2026-12-11
+
+### Added
+- **Subject in color** (with a look): the subject keeps its own colors, the background takes the look. The subject is
+  cut out as Background: Leave blank cuts it (the subject model; Keep and Blank correct it), feathered over half a
+  millimeter; a color on both sides of its edge becomes two, the subject's and the look's. Without a subject to cut
+  out, the whole page is in the look, and the page says why. `--set subject_in_color=on`.
+
 ## [2.0.72] - 2026-12-11
 
 ### Added

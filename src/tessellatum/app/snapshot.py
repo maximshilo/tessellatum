@@ -77,7 +77,7 @@ _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
     "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
-    "look_colors": "look_colors",
+    "look_colors": "look_colors", "subject_in_color": "subject_in_color",
 }
 
 
@@ -101,6 +101,7 @@ class DocumentSettings:
     # The colors the look is made with, (name, (r, g, b)) each, a picked color's name empty: One paint's paint. Kept
     # whatever the look, as the paints are; a look takes as many as it needs, the rest from ``looks.anchors_for``.
     look_colors: tuple = ()
+    subject_in_color: bool = False  # in a look, the subject kept in its own colors
     strokes: tuple = ()  # the painter's detail strokes (``core.strokes.DetailStroke``), in the order painted
     edits: tuple = ()  # the painter's region edits (``core.edits.RegionEdit``), in the order made
     # How the picture is framed before its page is made (``core.framing``). The strokes and edits stay in the
@@ -193,7 +194,7 @@ class DocumentSettings:
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
             **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
-            look_colors=self.look_anchors(),
+            look_colors=self.look_anchors(), subject_in_color=self.subject_in_color,
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
             paints=paints, mix_paints=bool(paints) and self.mix,
         )
