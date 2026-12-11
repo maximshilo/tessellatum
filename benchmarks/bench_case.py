@@ -418,6 +418,7 @@ def main() -> int:
     parser.add_argument("--threads", type=int)
     parser.add_argument("--paper", default="A4", help="the sheet the page is made for and measured on (from 1.0.9)")
     parser.add_argument("--background", default="As is", help="the Background choice the page is made with (2.0.12)")
+    parser.add_argument("--look", default="Colors", help="the Look the page is made in, and scored against (2.0.70)")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
@@ -490,6 +491,13 @@ def main() -> int:
         page_options["handling"] = dataclasses.replace(
             page_options.get("handling", Handling()), background=args.background
         )
+    if args.look != "Colors":
+        from tessellatum.core.pipeline import Handling
+
+        if "look" not in {field.name for field in dataclasses.fields(Handling)}:
+            print("this version has no Look", file=sys.stderr)
+            return 2
+        page_options["handling"] = dataclasses.replace(page_options.get("handling", Handling()), look=args.look)
 
     def run_once(collect_analysis: bool = False):
         probe.reset()
@@ -523,6 +531,11 @@ def main() -> int:
     )
 
     reference = bm.reference_resize(image_bgr, long_edge)
+    if args.look != "Colors":
+        # The page is made of the picture in its look, and scored against that: in colors, a gray page is all error.
+        from tessellatum.core import looks
+
+        reference = looks.apply(args.look, reference)
     h, w = reference.shape[:2]
     if has_analysis:
         # The timed runs leave analysis off, as the app does; one more run collects it.

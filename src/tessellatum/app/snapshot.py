@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Mapping
 
-from tessellatum.core import difficulty, settings, swatches, tiling
+from tessellatum.core import difficulty, looks, settings, swatches, tiling
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.painting import Version
@@ -76,7 +76,7 @@ def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_
 _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
-    "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts",
+    "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
 }
 
 
@@ -96,6 +96,7 @@ class DocumentSettings:
     detail: bool = True
     text: bool = True
     background: str = AS_IS
+    look: str = looks.COLORS  # the colors the page is made in (``core.looks``)
     strokes: tuple = ()  # the painter's detail strokes (``core.strokes.DetailStroke``), in the order painted
     edits: tuple = ()  # the painter's region edits (``core.edits.RegionEdit``), in the order made
     # How the picture is framed before its page is made (``core.framing``). The strokes and edits stay in the
@@ -168,14 +169,15 @@ class DocumentSettings:
         return FactsSettings(**self._owned(settings.FACTS), on_legend=self.legend_facts)
 
     def paints_used(self) -> tuple:
-        """The paints the page takes its colors from: none unless Colors from is My paints."""
-        return self.paints if self.colors_from == MY_PAINTS else ()
+        """The paints the page takes its colors from: none unless Colors from is My paints, and none in a look,
+        which makes the colors itself."""
+        return self.paints if self.colors_from == MY_PAINTS and self.look == looks.COLORS else ()
 
     def handling(self) -> Handling:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
-            **switches, **self._owned(settings.HANDLING), background=self.background,
+            **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
             paints=paints, mix_paints=bool(paints) and self.mix,
         )

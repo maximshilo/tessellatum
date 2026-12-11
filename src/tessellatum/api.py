@@ -158,7 +158,7 @@ class SettingInfo:
 # The document's field for each choice of the registry (``snapshot._CHOICE_FIELDS``, the other way round).
 _FIELDS = {"preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend_detail": "legend",
            "colors_from": "colors_from", "mix_paints": "mix", "line_art": "line_art", "detail": "detail",
-           "text": "text", "background": "background", "legend_facts": "legend_facts"}
+           "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look"}
 
 
 def setting_names() -> list[SettingInfo]:

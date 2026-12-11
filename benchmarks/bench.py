@@ -96,6 +96,12 @@ def main(argv: list[str] | None = None) -> int:
         help="the Background choice every page is made with (from 2.0.12; Leave blank from 2.0.63, with the subject "
         "model downloaded): how much detail goes outside the faces and subject",
     )
+    run_p.add_argument(
+        "--look",
+        default="Colors",
+        help="the Look every page is made in (from 2.0.70: Colors, Grays), and scored against: the picture in that "
+        "look, since a page in grays against the picture in colors is all error",
+    )
     run_p.add_argument("--timeout", type=float, default=1800.0, help="seconds before a case is killed and recorded as a timeout")
     run_p.add_argument(
         "--append",
@@ -199,7 +205,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 "version": ", ".join(sorted(versions)) or "unknown",
                 "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "machine": _machine_info(),
-                "settings": {"threads": args.threads, "paper": args.paper, "background": args.background},
+                "settings": {"threads": args.threads, "paper": args.paper, "background": args.background,
+                             "look": args.look},
                 "cases": results,
             }
             (out_dir / "results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -235,6 +242,8 @@ def _run_case(
         cmd += ["--paper", args.paper]
     if args.background != "As is":
         cmd += ["--background", args.background]
+    if args.look != "Colors":
+        cmd += ["--look", args.look]
     try:
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired:
