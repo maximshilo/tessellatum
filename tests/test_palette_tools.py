@@ -181,3 +181,64 @@ def test_the_paints_needed_print_over_the_legend():
     recipes.needed = "Paints needed: Ultramarine, Titanium white, Mars black (3 of 12)."
     told = render_legend(palette, 1200, 6.0, NAME_RECIPE, names=["red", "gray", "black"], recipes=recipes)
     assert told.height > plain.height
+
+
+# -- Change and merge a legend color (T4, feature-research C25) -----------------------------------------------------
+from tessellatum.app import project as projects  # noqa: E402
+from tessellatum.core.edits import CHANGE_COLOR, MERGE_COLORS  # noqa: E402
+
+
+def test_changing_a_color_needs_a_page_and_a_color_picked(window, tmp_path):
+    assert not window.commands["change_color"].isEnabled()
+    _open(window, tmp_path, 0)
+    assert not window.commands["change_color"].isEnabled() and "Pick a color" in window.commands["change_color"].toolTip()
+    window.inspector.select(0)
+    _app.processEvents()
+    assert window.commands["change_color"].isEnabled() and window.commands["merge_color"].isEnabled()
+    assert window.change_color_menu in window.inspector.menu_actions
+
+
+def test_a_color_changed_is_another_on_the_page_its_number_kept_and_undone_in_one_step(window, tmp_path):
+    _open(window, tmp_path, 0)
+    before = window.current_page
+    window.inspector.select(1)
+    _app.processEvents()
+    window.change_color((255, 0, 255))
+    _settle(window)
+    page = window.current_page
+    assert window.controls.edits()[-1].kind == CHANGE_COLOR
+    assert tuple(page.palette_rgb[1]) == (255, 0, 255) and len(page.palette_rgb) == len(before.palette_rgb)
+    assert np.array_equal(page.model.region_id_map, before.model.region_id_map)
+    window.undo()
+    _settle(window)
+    window.generate_preview()
+    _settle(window)
+    assert tuple(window.current_page.palette_rgb[1]) == tuple(before.palette_rgb[1])
+
+
+def test_a_color_merged_into_another_leaves_the_legend_a_color_shorter(window, tmp_path):
+    _open(window, tmp_path, 0)
+    before = window.current_page
+    window.inspector.select(0)
+    _app.processEvents()
+    window._fill_merge_color_menu()
+    assert len(window.merge_color_menu.actions()) == len(before.palette_rgb) - 1  # every other color
+    window.merge_color(2)
+    _settle(window)
+    assert window.controls.edits()[-1].kind == MERGE_COLORS
+    assert len(window.current_page.palette_rgb) == len(before.palette_rgb) - 1
+    assert tuple(before.palette_rgb[0]) not in {tuple(c) for c in window.current_page.palette_rgb}
+
+
+def test_a_project_keeps_a_changed_color(window, tmp_path):
+    _open(window, tmp_path, 0)
+    window.inspector.select(1)
+    _app.processEvents()
+    window.change_color((255, 0, 255))
+    _settle(window)
+    path = tmp_path / "colors.tessellatum"
+    source = (tmp_path / "picture-0.png").read_bytes()
+    projects.save_project(path, window.controls.snapshot(), "picture-0.png", source, window.current_image_bgr)
+    loaded = projects.read_project(path)
+    assert loaded.format_version == projects.FORMAT_VERSION == 7
+    assert loaded.settings.edits[-1].kind == CHANGE_COLOR and loaded.settings.edits[-1].rgb == (255, 0, 255)

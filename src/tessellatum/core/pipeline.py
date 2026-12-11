@@ -1407,9 +1407,9 @@ def _sketch(background: np.ndarray, smoothing_px: float) -> list[np.ndarray]:
 
 def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_color, palette_bgr, printed_ink,
             resized: np.ndarray, min_area_px: int, min_width_px: float):
-    """The regions after ``handling.edits`` (see ``edits.apply_edits``), and each color they added's recipe as the
-    legend writes it (None for a paint), with mixing on. A color added is what the paints mix to nearest it, with mixing
-    on: a color the painter can make."""
+    """The regions after ``handling.edits`` (see ``edits.apply_edits``), each color they added's recipe as the legend
+    writes it (None for a paint), with mixing on, and each color a change of color made another's, by palette index. A
+    color added or changed to is what the paints mix to nearest it, with mixing on: a color the painter can make."""
     recipes: list = []
     new_color = None
     if handling.mix_rule() is not None:
@@ -1424,14 +1424,18 @@ def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_
         handling.edits, region_id_map, region_color, palette_bgr, printed_ink, params.palette_margin_de00, new_color,
         resized, min_area_px, min_width_px,
     )
-    added_mixes = []
+    added_mixes, changed_mixes = [], {}
     if recipes:
         made = {recipe.rgb: recipe for recipe in recipes}
-        for index in edited.added:
+
+        def lines(index: int):
             b, g, r = (int(v) for v in edited.palette_bgr[index])
             recipe = made[(r, g, b)]
-            added_mixes.append(None if len(recipe.parts) == 1 else mixing.recipe_lines(recipe, handling.paints))
-    return edited, added_mixes
+            return None if len(recipe.parts) == 1 else mixing.recipe_lines(recipe, handling.paints)
+
+        added_mixes = [lines(index) for index in edited.added]
+        changed_mixes = {index: lines(index) for index in edited.changed}
+    return edited, added_mixes, changed_mixes
 
 
 def _make_page(
@@ -1603,12 +1607,16 @@ def _make_page(
     if handling.edits:
         check_cancelled()
         stages.start("edits")
-        edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink,
-                                      picture, min_area_px, min_width_px)
+        edited, added_mixes, changed_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr,
+                                                     printed_ink, picture, min_area_px, min_width_px)
         region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
         edit_outcomes, edit_footprints = edited.outcomes, edited.footprints
         if palette_mixes:
-            palette_mixes = palette_mixes + added_mixes
+            palette_mixes = list(palette_mixes) + added_mixes
+            for index, lines in changed_mixes.items():
+                palette_mixes[index] = lines
+            # A color the edits made a paint, or a mix, where the legend has the other: in the legend's order again.
+            region_color, palette_bgr, palette_mixes = _mixes_last(region_color, palette_bgr, palette_mixes)
     clearable = None
     if ink_mask is not None:
         # A number may clear hatching, but no line: not half of one between two areas, nor the ink left where two

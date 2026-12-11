@@ -185,6 +185,17 @@ paints. That share is measured in the background once the page is made, and fill
   **Colors from** becomes **My paints** with mixing off, in one step to undo. Every page you make next takes its
   colors from those only, so a series of pictures shares one palette, and the paints you mix for the first serve the
   rest. In a look, it is there when Colors from is: with **Subject in color** on.
+- **Change Color…** (on the color picked): every region of that color becomes another, its legend number kept: one of
+  the legend's colors, one of your paints, or a color of your own (with Mix colors from my paints, what your paints mix
+  to nearest it, with its recipe). For a tube you don't have, or a color you'd rather paint. A color within the color
+  margin of another legend color merges into it instead, as two colors that close can't both be on a legend. No region
+  changes shape.
+- **Merge Color Into…**: every region of the color picked becomes another legend color, and those that touch it join
+  it, so no line divides one color: for two colors you can't tell apart. The legend is a color shorter.
+
+Both are edits like the region edits (see [Editing regions](#editing-regions)): listed with them, one step to undo,
+kept in the project, and made again on a page made again with other settings, found by a point on the color's
+largest region. They work in any look; a color changed off a look's steps is kept as you chose it.
 
 ### A region
 
