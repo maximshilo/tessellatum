@@ -18,6 +18,7 @@ source downloads it once, checked against its SHA-256.
 | **BiRefNet-lite** | Dichotomous image segmentation (bilateral reference, Swin-T backbone, deformable convolutions) | ONNX Runtime | *Leave blank*: the subject cut out to its edge, the rest left as paper |
 | **PP-OCRv6-small (det)** | Scene text detection (Differentiable Binarization) | ONNX Runtime | Lettering is printed; no number goes on it |
 | **k-means++** | Unsupervised clustering in CIELAB | OpenCV | The palette, before perceptual merging; also measures how flat a picture is |
+| **Lloyd's algorithm with fixed centers** | k-means with some centers held, seeded as k-means++ | NumPy | The palette around the colors the painter always uses (OpenCV's k-means moves every center) |
 
 Each network is fed exactly as its reference implementation feeds it (input size, scaling, ImageNet normalization), and
 its outputs are post-processed in Tessellatum: score thresholds and non-maximum suppression for faces, a probability
