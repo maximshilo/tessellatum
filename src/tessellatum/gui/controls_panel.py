@@ -422,12 +422,15 @@ class ControlsPanel(QWidget):
         self.look_combo.setToolTip(term(settings.LOOK_TOOLTIP))
         # The colors the look is made with (One paint's paint), picked from a menu beside it.
         self._look_colors: tuple = ()
-        self.look_paint_button = QPushButton()
+        self.look_paint_button = QPushButton()  # One paint's paint, Duotone's shadows
         self.look_paint_button.setAccessibleName(translate("controls_panel", "The paint the page is made with"))
         self.look_paint_button.setToolTip(term(settings.choice("look_colors").tooltip))
+        self.look_second_button = QPushButton()  # Duotone's lights
+        self.look_second_button.setAccessibleName(translate("controls_panel", "The lights' color"))
         self.look_row = Reflow()
         self.look_row.addWidget(self.look_combo, 1)
         self.look_row.addWidget(self.look_paint_button)
+        self.look_row.addWidget(self.look_second_button)
         self.colors_from_combo = SegmentedControl()
         self.colors_from_combo.addItems(list(COLORS_FROM))
         self.colors_from_combo.setToolTip(term(COLORS_FROM_TOOLTIP))
@@ -619,7 +622,8 @@ class ControlsPanel(QWidget):
         self.colors_from_combo.currentTextChanged.connect(lambda _name: self._on_colors_from_changed())
         self.mix_check.toggled.connect(lambda _checked: self._on_mix_changed())
         self.paints_button.clicked.connect(self.edit_paints)
-        self.look_paint_button.clicked.connect(self._pick_look_paint)
+        self.look_paint_button.clicked.connect(lambda: self._pick_look_paint(0))
+        self.look_second_button.clicked.connect(lambda: self._pick_look_paint(1))
         self.resolution_unit.currentIndexChanged.connect(lambda _index: self._on_unit_changed())
         self.resolution_spin.valueChanged.connect(lambda _value: self._on_resolution_edited())
         for radio in (self.png_radio, self.pdf_radio, self.svg_radio, self.palette_radio):
@@ -1525,15 +1529,19 @@ class ControlsPanel(QWidget):
         look = self.look_combo.currentText()
         anchors = looks.anchors_for(look, self._look_colors)
         entry = settings.choice("look_colors")
-        reason = entry.disabled_reason(self._chosen())
-        self.look_paint_button.setEnabled(reason is None)
-        self.look_paint_button.setVisible(reason is None)  # beside the look that takes it, not under every other
-        if anchors:
-            name, rgb = anchors[0]
-            self.look_paint_button.setIcon(swatch_icon(tuple(rgb)))
-            self.look_paint_button.setText(_paint_text(anchors[0]) + "…")
-        tip = term(entry.tooltip)
-        self.look_paint_button.setToolTip(tip if reason is None else f"{term(reason)} {tip}")
+        tips = {looks.ONE_PAINT: (translate("controls_panel", "The paint the page is made with"),),
+                looks.DUOTONE: (translate("controls_panel", "The shadows' color"),
+                                translate("controls_panel", "The lights' color"))}.get(look, ())
+        for index, button in enumerate((self.look_paint_button, self.look_second_button)):
+            shown = index < len(anchors)  # beside the look that takes it, not under every other
+            button.setEnabled(shown)
+            button.setVisible(shown)
+            if shown:
+                button.setIcon(swatch_icon(tuple(anchors[index][1])))
+                button.setText(_paint_text(anchors[index]) + "…")
+                if index < len(tips):
+                    button.setAccessibleName(tips[index])
+                button.setToolTip(f"{tips[index]}. {term(entry.tooltip)}" if index < len(tips) else term(entry.tooltip))
 
     def look_colors(self) -> tuple:
         """The colors picked for the look, (name, RGB) each, a picked color's name empty."""
@@ -1544,13 +1552,14 @@ class ControlsPanel(QWidget):
         colors = tuple((name, tuple(rgb)) for name, rgb in colors)
         if colors == self._look_colors:
             return
-        self.edit_label = translate("controls_panel", "Look's Paint")
+        self.edit_label = translate("controls_panel", "Look's Colors")
         self._look_colors = colors
         self._show_look_paint()
         self._save()
 
-    def _pick_look_paint(self) -> None:
-        """A menu of the paints the look can be made with: those listed, each sample kit's, or a color picked."""
+    def _pick_look_paint(self, index: int = 0) -> None:
+        """A menu of the colors the look's ``index``th can be: the paints listed, each sample kit's, or a color
+        picked."""
         from PySide6.QtGui import QColor
         from PySide6.QtWidgets import QColorDialog, QMenu
 
@@ -1558,12 +1567,18 @@ class ControlsPanel(QWidget):
 
         menu = QMenu(self)
         current = looks.anchors_for(self.look_combo.currentText(), self._look_colors)
+        index = min(index, max(0, len(current) - 1))
+
+        def chosen(paint) -> None:
+            colors = list(current) or [paint]
+            colors[index] = paint
+            self.set_look_colors(tuple(colors))
 
         def add(target: QMenu, paint) -> None:
             action = target.addAction(swatch_icon(tuple(paint[1])), _paint_text(paint))
             action.setCheckable(True)
-            action.setChecked(bool(current) and tuple(current[0][1]) == tuple(paint[1]))
-            action.triggered.connect(lambda _checked=False, p=paint: self.set_look_colors((p,)))
+            action.setChecked(bool(current) and tuple(current[index][1]) == tuple(paint[1]))
+            action.triggered.connect(lambda _checked=False, p=paint: chosen(p))
 
         if self._paints:
             menu.addSection(translate("controls_panel", "My paints"))
@@ -1579,13 +1594,14 @@ class ControlsPanel(QWidget):
         other.setToolTip(translate("controls_panel", "Any color: no tube, so the legend has no recipes"))
 
         def pick() -> None:
-            start = QColor(*current[0][1]) if current else QColor(*looks.DEFAULT_PAINT[1])
-            color = QColorDialog.getColor(start, self, translate("controls_panel", "Look's Paint"))
+            start = QColor(*current[index][1]) if current else QColor(*looks.DEFAULT_PAINT[1])
+            color = QColorDialog.getColor(start, self, translate("controls_panel", "Look's Colors"))
             if color.isValid():
-                self.set_look_colors((("", (color.red(), color.green(), color.blue())),))
+                chosen(("", (color.red(), color.green(), color.blue())))
 
         other.triggered.connect(pick)
-        menu.exec(self.look_paint_button.mapToGlobal(self.look_paint_button.rect().bottomLeft()))
+        button = self.look_second_button if index == 1 else self.look_paint_button
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
 
     def _wants_recipes(self) -> bool:
         return self.legend_combo.currentText() == NAME_RECIPE

@@ -11,9 +11,14 @@ the same whatever the look, so a look changes only the colors the page is made i
   shades by Kubelka-Munk theory (``mixing``), the paint's own the color of its own lightness. A ramp of mixes runs
   from the black to the white, so the picture's lightness, 0 to 100, is spread over the ramp's, the black's L* to the
   white's: the darkest pixel the black, the lightest the white, every step between kept in order.
+- **Sepia**: a warm brown ramp, as an old photograph's print: near-black brown, sepia, a light tan, cream; the colors
+  between the four are made in CIELAB, so each step is as even to the eye as the ramp allows.
+- **Duotone**: two colors the painter picks, the shadows' and the lights', from a near-black of the first to a
+  near-white of the second through both, as a two-ink print is.
 
 A look other than Colors is a **ramp**: a run of colors from dark to light, one for each lightness, and a pixel takes
-the ramp's color as light as it. Its colors (``anchors``) are what the painter picks: One paint's tube.
+the ramp's color as light as it. Its colors (``anchors``) are what the painter picks: One paint's tube, Duotone's two
+colors.
 
 Qt-free.
 """
@@ -24,16 +29,24 @@ from functools import lru_cache
 
 import numpy as np
 
-COLORS, GRAYS, ONE_PAINT = "Colors", "Grays", "One paint"
-LOOKS = (COLORS, GRAYS, ONE_PAINT)
-# How many of the painter's colors each look takes (its ``anchors``): One paint, the paint.
-ANCHORS = {COLORS: 0, GRAYS: 0, ONE_PAINT: 1}
+COLORS, GRAYS, ONE_PAINT, SEPIA, DUOTONE = "Colors", "Grays", "One paint", "Sepia", "Duotone"
+LOOKS = (COLORS, GRAYS, ONE_PAINT, SEPIA, DUOTONE)
+# How many of the painter's colors each look takes (its ``anchors``): One paint, the paint; Duotone, the shadows' color
+# and the lights'.
+ANCHORS = {COLORS: 0, GRAYS: 0, ONE_PAINT: 1, SEPIA: 0, DUOTONE: 2}
 # The white and the black One paint's tube is mixed with (the sample kits', see ``paint_kits``), named as the legend's
 # recipes call them.
 WHITE = ("Titanium white (PW6)", (246, 246, 241))
 BLACK = ("Mars black (PBk11)", (34, 32, 32))
 # The paint One paint offers before one is picked: the kits' ultramarine, a classic one-tube study.
 DEFAULT_PAINT = ("Ultramarine blue (PB29)", (36, 44, 150))
+# Duotone's two colors before any are picked: a deep blue in the shadows, a warm ochre in the lights.
+DEFAULT_DUOTONE = (("", (28, 52, 96)), ("", (232, 184, 96)))
+# Sepia's colors, dark to light: a near-black brown, sepia, a light tan and cream.
+SEPIA_COLORS = ((34, 24, 18), (112, 66, 20), (196, 152, 104), (246, 236, 214))
+# The lightness Duotone's ramp starts at and ends at, past its two colors (CIE L*): a near-black and a near-white, so
+# a page in two light or two dark colors still has its darks and its lights.
+_DUOTONE_ENDS_LSTAR = (8.0, 97.0)
 
 # sRGB levels to linear light, and the luminance's weights (sRGB, IEC 61966-2-1).
 _LINEAR = np.where(
@@ -66,7 +79,7 @@ def check(look: str, anchors: tuple = ()) -> None:
 def anchors_for(look: str, anchors: tuple = ()) -> tuple:
     """The colors ``look`` is made with: ``anchors``, cut or filled out with the defaults to as many as it takes."""
     wanted = ANCHORS[look] if look in ANCHORS else 0
-    defaults = (DEFAULT_PAINT,)
+    defaults = DEFAULT_DUOTONE if look == DUOTONE else (DEFAULT_PAINT,)
     return tuple(anchors[:wanted]) + defaults[len(anchors[:wanted]):wanted]
 
 
@@ -179,15 +192,52 @@ def _ramp(look: str, rgbs: tuple) -> tuple[np.ndarray, np.ndarray]:
     once, and each one's L*, rising."""
     from tessellatum.core import mixing
 
+    if look == SEPIA:
+        return _lab_ramp(np.array(SEPIA_COLORS, dtype=np.uint8))
+    if look == DUOTONE:
+        return _lab_ramp(np.array(rgbs, dtype=np.uint8), ends=_DUOTONE_ENDS_LSTAR)
     if look != ONE_PAINT:
-        raise ValueError(f"{look} has no ramp of mixes")
+        raise ValueError(f"{look} has no ramp")
     paint = np.array([rgbs[0], BLACK[1], WHITE[1]], dtype=np.uint8)
     curves = mixing.reflectance(paint)
     share = np.linspace(0.0, 1.0, _RAMP_MIXES + 1)
     # Black into the paint, then white: the paint's own color between them.
     shades = mixing.seen_rgb(mixing.mix(curves[[0, 1]], np.stack([1 - share, share], axis=1)))[::-1]
     tints = mixing.seen_rgb(mixing.mix(curves[[0, 2]], np.stack([1 - share, share], axis=1)))[1:]
-    rgb = np.concatenate([shades, tints])
+    return _rising(np.concatenate([shades, tints]))
+
+
+def _lab_ramp(colors_rgb: np.ndarray, ends: tuple[float, float] | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """A ramp through ``colors_rgb`` (Nx3 uint8 sRGB), taken dark to light, made in CIELAB between each two; with
+    ``ends``, from the darkest color's hue at the first L* to the lightest's at the second, past them."""
+    import cv2
+
+    lab = cv2.cvtColor(colors_rgb.reshape(-1, 1, 3)[:, :, ::-1], cv2.COLOR_BGR2Lab).reshape(-1, 3).astype(np.float64)
+    lab[:, 0] *= 100 / 255  # 8-bit Lab to L* 0-100
+    lab[:, 1:] -= 128
+    lab = lab[np.argsort(lab[:, 0], kind="stable")]
+    if ends is not None:
+        dark, light = lab[0].copy(), lab[-1].copy()
+        # The near-black keeps a little of the shadows' color, the near-white a little of the lights'.
+        dark[0], dark[1:] = min(ends[0], dark[0]), dark[1:] * 0.35
+        light[0], light[1:] = max(ends[1], light[0]), light[1:] * 0.15
+        lab = np.vstack([dark, lab, light])
+    steps = []
+    for start, stop in zip(lab[:-1], lab[1:]):
+        count = max(2, int(np.ceil(np.linalg.norm(stop - start) * 4)))  # a step every quarter of a unit of Lab
+        steps.append(start + (stop - start) * np.linspace(0, 1, count, endpoint=False)[:, None])
+    steps.append(lab[-1:])
+    found = np.vstack(steps)
+    eight_bit = np.empty_like(found)
+    eight_bit[:, 0] = found[:, 0] * 255 / 100
+    eight_bit[:, 1:] = found[:, 1:] + 128
+    bgr = cv2.cvtColor(np.clip(np.rint(eight_bit), 0, 255).astype(np.uint8).reshape(-1, 1, 3), cv2.COLOR_Lab2BGR)
+    return _rising(bgr.reshape(-1, 3)[:, ::-1])
+
+
+def _rising(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(colors, lstar): the ramp ``rgb`` (Nx3 uint8, dark to light) as BGR, each color once, kept where it is lighter
+    than every color before it, and each one's L*."""
     bgr = np.ascontiguousarray(rgb[:, ::-1])
     lstar = _lstar(_LINEAR[bgr] @ _LUMINANCE_BGR)
     # Each step of lightness once, in order: a mix no lighter than the one before it adds nothing to a ramp by L*.

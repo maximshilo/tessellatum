@@ -482,8 +482,8 @@ def _in_colors(chosen: Mapping) -> str | None:
 
 
 def _with_colors(chosen: Mapping) -> str | None:
-    """Enabled while the look is made with colors the painter picks: One paint."""
-    return None if looks.ANCHORS.get(chosen.get("look", looks.COLORS), 0) else "Only with the look One paint."
+    """Enabled while the look is made with colors the painter picks: One paint, Duotone."""
+    return None if looks.ANCHORS.get(chosen.get("look", looks.COLORS), 0) else "Only with the looks One paint and Duotone."
 
 
 def _in_a_look(chosen: Mapping) -> str | None:
@@ -687,6 +687,9 @@ LOOK_TOOLTIPS = {
                  "between.",
     looks.ONE_PAINT: "Every color one paint mixed with white or black, as light as it: a study in one tube, three in "
                      "all. Pick the paint beside it; the legend's recipes (Name and recipe) mix each color from it.",
+    looks.SEPIA: "Every color the warm brown as light as it, as an old photograph's print: near-black brown to cream.",
+    looks.DUOTONE: "Every color as light as it on a run from one color you pick in the shadows to another in the "
+                   "lights, as a two-ink print: pick both beside it.",
 }
 LOOK_TOOLTIP = (
     "The colors the page is made in. What is in the picture (faces, subject, text) is found as it is; then its colors "
@@ -748,10 +751,11 @@ CHOICES: tuple[Choice, ...] = (
     Choice("look", "Look", ENUM, looks.COLORS, "handling/look", COLORS, "Look", INTENT, LOOK_TOOLTIP,
            options=looks.LOOKS, option_tips=LOOK_TOOLTIPS, field="Handling.look",
            aliases=("grays", "greys", "grayscale", "black and white", "monochrome", "values", "value study")),
-    Choice("look_colors", "Look's paint", PAINTS, (), "handling/look_colors", COLORS, "Look", PRECISE,
-           "The paint One paint is made with: one of your paints, a tube of a sample kit, or any color you pick. A "
-           "paint mixes with Titanium white and Mars black, and the legend's recipes say how; a picked color is no "
-           "tube, so its page has no recipes.", field="Handling.look_colors",
+    Choice("look_colors", "Look's colors", PAINTS, (), "handling/look_colors", COLORS, "Look", PRECISE,
+           "The colors the look is made with. One paint: the paint, one of your paints, a tube of a sample kit, or "
+           "any color you pick; a paint mixes with Titanium white and Mars black, and the legend's recipes say how; "
+           "a picked color is no tube, so its page has no recipes. Duotone: the shadows' color and the lights'.",
+           field="Handling.look_colors",
            aliases=("one paint", "tube", "the look's paint", "the look's colors"), enabled_when=_with_colors),
     Choice("colors_from", "Colors from", ENUM, PICTURE_COLORS, "difficulty/colors_from", COLORS, "Source of colors",
            INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit"),

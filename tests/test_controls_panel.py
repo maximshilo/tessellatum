@@ -613,3 +613,15 @@ def test_the_panel_offers_the_look_s_paint_beside_one_paint_only(panel):
     assert panel.snapshot().look_colors == (sienna,) and panel.look_paint_button.text().startswith("Burnt sienna")
     panel.look_combo.setCurrentText(looks.GRAYS)
     assert panel.look_paint_button.isHidden() and panel.snapshot().look_colors == (sienna,)  # kept for next time
+
+
+def test_duotone_takes_two_colors_beside_it(panel):
+    from tessellatum.core import looks
+
+    panel.look_combo.setCurrentText(looks.DUOTONE)
+    assert not panel.look_paint_button.isHidden() and not panel.look_second_button.isHidden()
+    panel.set_look_colors((("", (90, 20, 60)), ("", (250, 220, 160))))
+    assert panel.snapshot().handling().look_colors == (("", (90, 20, 60)), ("", (250, 220, 160)))
+    panel.look_combo.setCurrentText(looks.SEPIA)
+    assert panel.look_paint_button.isHidden() and panel.look_second_button.isHidden()
+    assert panel.snapshot().handling().look_colors == ()

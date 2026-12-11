@@ -45,7 +45,9 @@ flowchart TD
    CIE L*. In One paint, onto a ramp of the paint's mixes: black into the paint, then white, each mixed by the
    Kubelka-Munk model the recipes use, in 400 steps a side, kept where each is lighter than the last. The picture's
    L*, 0 to 100, is spread over the ramp's, the black's to the white's, and each pixel takes the ramp's color nearest
-   its lightness. The colors, regions and edits below are made of the mapped picture; what was found stays as found. The
+   its lightness. Sepia and Duotone are ramps made in CIELAB between their colors (Sepia's four browns; Duotone's two
+   picked colors, past them a near-black of the first at L* 8 and a near-white of the second at L* 97), a step every
+   quarter unit, and mapped the same way. The colors, regions and edits below are made of the mapped picture; what was found stays as found. The
    colors chosen are then put exactly on the look (k-means' 8-bit Lab leaves a gray a level of color) and kept the
    Look's color margin apart (6 ΔE00 at Beginner down to 4 at Realistic, in place of the color margin), merging any
    two the snap brought closer. Steps of lightness alone split a texture in lightness into more regions than colors
