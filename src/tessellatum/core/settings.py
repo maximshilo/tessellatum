@@ -652,6 +652,10 @@ LEGEND_FACTS_TOOLTIP = (
     "long it takes and how much paint in all; and each color's paint beside its swatch. Coloring on a screen, the "
     "difficulty and the coloring time."
 )
+FEWEST_PAINTS_TOOLTIP = (
+    "Mix the legend's recipes from as few of your paints as still mix every color they can: often about half of a "
+    "box of 12. The legend says which paints it needs. In One paint, its paint, white and black stay."
+)
 LEGEND_TOOLTIP = "What the legend writes beside each color's swatch, to find, buy or mix it by. " + " ".join(
     f"{name}: {tip}" for name, tip in LEGEND_TOOLTIPS.items()
 )
@@ -795,6 +799,10 @@ CHOICES: tuple[Choice, ...] = (
     Choice("legend_facts", "Page facts on the legend", BOOL, False, "style/legend_facts", DOCUMENT, "Legend", PRECISE,
            LEGEND_FACTS_TOOLTIP, field="FactsSettings.on_legend", policy=IMMEDIATE,
            aliases=("facts", "difficulty", "painting time", "paint", "ml", "milliliters")),
+    Choice("fewest_paints", "Fewest paints", BOOL, False, "style/fewest_paints", DOCUMENT, "Legend", PRECISE,
+           FEWEST_PAINTS_TOOLTIP, policy=IMMEDIATE, aliases=("fewest tubes", "which tubes", "buy", "shopping list"),
+           enabled_when=lambda chosen: None if chosen.get("legend_detail") == NAME_RECIPE
+           else "Only with Legend: Name and recipe."),
     Choice("line_art", "Print line art's own ink", BOOL, True, "handling/line_art", SOURCE, "Picture handling",
            PRECISE, "On a cartoon or a comic, print its ink lines and paint the areas they enclose. Off, it is drawn "
            "from its colors like a photograph.", field="Handling.line_art", aliases=("cartoon", "comic", "ink lines")),

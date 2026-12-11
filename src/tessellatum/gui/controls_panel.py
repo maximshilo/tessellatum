@@ -220,6 +220,7 @@ def _kept_look_colors(kept) -> tuple:
         return ()
 _MIX_KEY = settings.choice("mix_paints").key
 _LEGEND_FACTS_KEY = settings.choice("legend_facts").key
+_FEWEST_KEY = settings.choice("fewest_paints").key
 _PALETTE_FORMAT_KEY = "export/palette"
 _UNIT_KEY = "export/unit"
 _DPI_KEY = "export/dpi"
@@ -393,6 +394,8 @@ class ControlsPanel(QWidget):
         self.legend_combo.setToolTip(term(LEGEND_TOOLTIP))
         self.legend_facts_check = QCheckBox(term(settings.choice("legend_facts").label))
         self.legend_facts_check.setToolTip(term(settings.choice("legend_facts").tooltip))
+        self.fewest_check = QCheckBox(term(settings.choice("fewest_paints").label))
+        self.fewest_check.setToolTip(term(settings.choice("fewest_paints").tooltip))
         self.paper_combo = ChoiceCombo()
         self.paper_combo.addItems(list(settings.PAPER_CHOICES))
         for index, name in enumerate(settings.PAPER_CHOICES):
@@ -601,6 +604,7 @@ class ControlsPanel(QWidget):
             "preset": self.preset_combo, "paper": self.paper_combo, "medium": self.medium_combo,
             "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
             "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
+            "fewest_paints": self.fewest_check,
             **self._switches,
             "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
             "subject_in_color": self.subject_color_check,
@@ -622,6 +626,7 @@ class ControlsPanel(QWidget):
         self.medium_combo.currentTextChanged.connect(lambda _name: self._on_medium_changed())
         self.legend_combo.valueChanged.connect(self._on_legend_changed)
         self.legend_facts_check.toggled.connect(lambda _checked: self._save())
+        self.fewest_check.toggled.connect(lambda _checked: self._on_fewest_changed())
         self.colors_from_combo.currentTextChanged.connect(lambda _name: self._on_colors_from_changed())
         self.mix_check.toggled.connect(lambda _checked: self._on_mix_changed())
         self.subject_color_check.toggled.connect(lambda _checked: self._on_look_changed())
@@ -1187,6 +1192,7 @@ class ControlsPanel(QWidget):
             self.medium_combo.setCurrentText(difficulty.DEFAULT_MEDIUM)
             self.legend_combo.setCurrentText(DEFAULT_LEGEND_DETAIL)
             self.legend_facts_check.setChecked(False)
+            self.fewest_check.setChecked(False)
             self.palette_combo.setCurrentIndex(0)
             self.tile_combo.setCurrentIndex(0)
             self.overlap_spin.setValue(tiling.OVERLAP_MM)
@@ -1233,6 +1239,7 @@ class ControlsPanel(QWidget):
         self._store.setValue(_MEDIUM_KEY, self.medium_combo.currentText())
         self._store.setValue(_LEGEND_KEY, self.legend_combo.currentText())
         self._store.setValue(_LEGEND_FACTS_KEY, self.legend_facts_check.isChecked())
+        self._store.setValue(_FEWEST_KEY, self.fewest_check.isChecked())
         self._store.setValue(_PALETTE_FORMAT_KEY, self.palette_combo.currentData())
         self._store.setValue(_TILE_KEY, self.tile_combo.currentData() or "")
         self._store.setValue(_OVERLAP_KEY, self.overlap_spin.value())
@@ -1284,6 +1291,7 @@ class ControlsPanel(QWidget):
             if legend in LEGEND_DETAILS:
                 self.legend_combo.setCurrentText(legend)
             self.legend_facts_check.setChecked(self._store.value(_LEGEND_FACTS_KEY) in (True, "true", "True", 1, "1"))
+            self.fewest_check.setChecked(self._store.value(_FEWEST_KEY) in (True, "true", "True", 1, "1"))
             kept_paints = self._store.value(_PAINTS_KEY)
             if isinstance(kept_paints, str):
                 self._paints = distinct(parse_paints(kept_paints).paints)
@@ -1364,6 +1372,7 @@ class ControlsPanel(QWidget):
             medium=self.medium_combo.currentText(),
             legend=self.legend_combo.currentText(),
             legend_facts=self.legend_facts_check.isChecked(),
+            fewest_paints=self.fewest_check.isChecked(),
             colors_from=self.colors_from_combo.currentText(),
             paints=self._paints,
             mix=self.mix_check.isChecked(),
@@ -1413,6 +1422,7 @@ class ControlsPanel(QWidget):
             self.medium_combo.setCurrentText(snapshot.medium)
             self.legend_combo.setCurrentText(snapshot.legend)
             self.legend_facts_check.setChecked(snapshot.legend_facts)
+            self.fewest_check.setChecked(snapshot.fewest_paints)
             self._paints = distinct(snapshot.paints)
             self.colors_from_combo.setCurrentText(snapshot.colors_from)
             self.mix_check.setChecked(snapshot.mix)
@@ -1664,6 +1674,7 @@ class ControlsPanel(QWidget):
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
             "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
+            "legend_detail": self.legend_combo.currentText(),
             "subject_in_color": self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
         }
@@ -1694,6 +1705,10 @@ class ControlsPanel(QWidget):
         reason = mix.disabled_reason(chosen)
         self.mix_check.setEnabled(reason is None)
         self.mix_check.setToolTip(term(mix.tooltip) if reason is None else f"{term(reason)} {term(mix.tooltip)}")
+        fewest = settings.choice("fewest_paints")
+        reason = fewest.disabled_reason(chosen)
+        self.fewest_check.setEnabled(reason is None)
+        self.fewest_check.setToolTip(term(fewest.tooltip) if reason is None else f"{term(reason)} {term(fewest.tooltip)}")
         in_color = settings.choice("subject_in_color")
         reason = in_color.disabled_reason(chosen)
         self.subject_color_check.setEnabled(reason is None)
@@ -1877,7 +1892,13 @@ class ControlsPanel(QWidget):
         self._show_preset_tooltips()
         self._save()
 
+    def _on_fewest_changed(self) -> None:
+        self._save()
+        if not self._loading:
+            self.paints_changed.emit()  # the recipes mixed again, from fewer paints or all
+
     def _on_legend_changed(self, detail: str) -> None:
+        self._show_enablement()  # Fewest paints, only with recipes
         self._save()
         if not self._loading:
             self.legend_detail_changed.emit(detail)

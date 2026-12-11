@@ -21,6 +21,7 @@ from types import MappingProxyType
 from typing import Callable, Mapping
 
 from tessellatum.core import difficulty, export, mixing, page_facts, svg, swatches, tiling
+from tessellatum.core.color_names import hex_code
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import GeneratedPage
@@ -69,11 +70,31 @@ def export_warnings(fmt: str, dpi: float | None, palette_format: str, colors: in
 
 
 # -- What the legend prints ------------------------------------------------------------------------------------------
-def mix_recipes(palette_rgb, paints) -> list[list[str]]:
+class Recipes(list):
+    """The legend's recipes, each color's lines, and ``needed``: with Fewest paints, the sentence that says which
+    paints they're mixed from, over the legend's swatches (see ``legend.paragraph``); else empty."""
+
+    needed: str = ""
+
+
+def mix_recipes(palette_rgb, paints, fewest: bool = False, keep: int = 0) -> Recipes:
     """How to mix each of the colors ``palette_rgb`` from ``paints`` ((name, RGB) each), as the legend writes it: up to
-    a second with many paints, so off a window's GUI thread."""
-    found = mixing.recipes(palette_rgb, [rgb for _name, rgb in paints])
-    return [mixing.recipe_lines(recipe, paints) for recipe in found]
+    a second with many paints, so off a window's GUI thread. With ``fewest``, from as few of the paints as still mix
+    them (``mixing.fewest_paints``, the first ``keep`` always among them: a few seconds), and the paints they're mixed
+    from said."""
+    paints = tuple(paints)
+    if fewest:
+        paints_rgb = [rgb for _name, rgb in paints]
+        mixed_from = tuple(paints[i] for i in mixing.fewest_paints(palette_rgb, paints_rgb, keep))
+    else:
+        mixed_from = paints
+    found = mixing.recipes(palette_rgb, [rgb for _name, rgb in mixed_from])
+    made = Recipes(mixing.recipe_lines(recipe, mixed_from) for recipe in found)
+    if fewest and found:
+        used = sorted({paint for recipe in found for paint, _parts in recipe.parts})
+        names = ", ".join(mixed_from[i][0] or hex_code(mixed_from[i][1]) for i in used)
+        made.needed = f"Paints needed: {names} ({len(used)} of {len(paints)})."
+    return made
 
 
 def wants_recipes(legend: str, paints) -> bool:
