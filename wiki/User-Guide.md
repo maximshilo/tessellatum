@@ -400,6 +400,12 @@ The dialog shows the whole picture as it is framed so far, the crop over it, the
 - **Straighten** up to 45 degrees either way, on the slider or in tenths of a degree in the box; or **Draw Level Line**
   and draw along something that should be level (or upright), and the picture is turned to make it so. The corners
   are cut so none is left blank, the picture keeping its shape;
+- **Crop to Subject**: the crop set about the picture's subject, with a little room around it (a twentieth of the
+  subject's width and height a side), in the crop's shape if it has one; adjust it after. It is found on the picture
+  as framed so far, so turn and straighten first. With the subject cut-out model (the one **Background: Leave
+  blank** downloads) it keeps the whole subject on every annotated sample picture; without it, the smaller model
+  can cut a close-up or a building short. Where no subject stands out (a landscape, a street) it says so and
+  leaves the crop;
 - **Reset**: the whole picture, as its camera held it.
 
 Below, how many of the picture's pixels the page is made of. Cropping, turning and mirroring move the pixels as they

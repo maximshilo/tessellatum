@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.77] - 2026-12-12
+
+### Added
+- **Crop to Subject** in Frame Picture: the crop set about the picture's subject, with a twentieth of its size more
+  a side, in the crop's shape if it has one, for you to adjust. Found on the picture as framed so far, by the subject
+  cut-out model when it is downloaded (it keeps the whole subject on all 12 annotated sample pictures), else by the
+  smaller subject model. Where no subject stands out, it says so and leaves the crop.
+
 ## [2.0.76] - 2026-12-11
 
 ### Changed
