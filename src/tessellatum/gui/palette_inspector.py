@@ -211,6 +211,7 @@ class PaletteInspector(QWidget):
     color_selected = Signal(object)  # the palette index picked, or None
     isolate_changed = Signal(bool)
     regions_requested = Signal(int)  # Enter on a color: list its regions (the region inspector's)
+    menu_actions: tuple = ()  # the window's actions on the colors, at the foot of a color's menu
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -491,6 +492,10 @@ class PaletteInspector(QWidget):
             (translate("palette_inspector", "Copy Name"), "name"),
         ):
             menu.addAction(label, lambda w=what: self.copy(w, index))
+        if self.menu_actions:
+            menu.addSeparator()
+            for action in self.menu_actions:
+                menu.addAction(action)
         menu.exec(self.list.viewport().mapToGlobal(position))
 
     # -- The list ---------------------------------------------------------------------------------------

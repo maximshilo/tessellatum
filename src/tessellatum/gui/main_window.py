@@ -719,6 +719,9 @@ class MainWindow(QMainWindow):
         commands["recolor_region"].triggered.connect(lambda: self._popup_region_menu(self.recolor_menu))
         commands["merge_region"].triggered.connect(lambda: self._popup_region_menu(self.merge_menu))
         commands["clear_edits"].triggered.connect(self.clear_edits)
+        commands["use_colors_as_paints"].triggered.connect(self.use_colors_as_paints)
+        self._colors_as_paints_tip = commands["use_colors_as_paints"].toolTip()
+        self.inspector.menu_actions = (commands["use_colors_as_paints"],)
         commands["recolor_tool"].setIconText(translate("main_window", "Recolor"))  # its button's, on the island
         commands["merge_tool"].setIconText(translate("main_window", "Merge"))
         commands["erase_edits"].setIconText(translate("main_window", "Eraser"))
@@ -1344,6 +1347,7 @@ class MainWindow(QMainWindow):
             self._restoring = False
         self.controls.edit_label = None
         self._recorded = self.controls.snapshot()
+        self._sync_palette_commands()
         self._on_settings_changed_for_preview()
         self._regenerate_if_made()
         self._sync_brush_commands()
@@ -1357,6 +1361,7 @@ class MainWindow(QMainWindow):
         self._restore_cached()
         self._schedule_redraw()
         self._show_freshness()
+        self._sync_palette_commands()  # a look can take the paints away
 
     def _on_source_changed_for_preview(self) -> None:
         # Another picture, however it came: no redraw of the last one's page, no label of its outcome, and no time
@@ -2656,6 +2661,7 @@ class MainWindow(QMainWindow):
         return None
 
     def _sync_edit_commands(self) -> None:
+        self._sync_palette_commands()
         reason = self._edit_reason()
         for command_id in ("recolor_region", "merge_region", "merge_into_neighbor"):
             self.commands[command_id].setEnabled(reason is None)
@@ -2669,6 +2675,44 @@ class MainWindow(QMainWindow):
         tip = self._regions_button_tip
         self.regions_button.setToolTip(tip if page else translate("main_window", "Make a page first: the edits "
                                                                                  "change its regions.") + " " + tip)
+
+    # -- The legend's colors (palette-tools) -------------------------------------------------------------------
+    def _palette_reason(self) -> str | None:
+        """Why the page's colors can't be made the painter's paints, or None if they can."""
+        if self.current_page is None or not len(self.current_page.palette_rgb):
+            return translate("main_window", "Make a page first: its colors become your paints.")
+        reason = self.controls.colors_from_reason()
+        return None if reason is None else term(reason)
+
+    def _sync_palette_commands(self) -> None:
+        command = self.commands["use_colors_as_paints"]
+        reason = self._palette_reason()
+        command.setEnabled(reason is None)
+        command.setToolTip(self._colors_as_paints_tip if reason is None else f"{reason} {self._colors_as_paints_tip}")
+
+    def page_colors_as_paints(self) -> tuple:
+        """The page's legend colors as paints, (name, RGB) each: named as the legend names them (a name the legend
+        gives twice, with its hex)."""
+        page = self.current_page
+        names = list(page.color_names or [])
+        rgbs = [tuple(int(v) for v in rgb) for rgb in page.palette_rgb]
+        hexes = ["#{:02X}{:02X}{:02X}".format(*rgb) for rgb in rgbs]
+        given = [names[i] if i < len(names) and names[i] else hexes[i] for i in range(len(rgbs))]
+        twice = {name for name in given if given.count(name) > 1}
+        return tuple((f"{name} {hexes[i]}" if name in twice and name != hexes[i] else name, rgbs[i])
+                     for i, name in enumerate(given))
+
+    def use_colors_as_paints(self) -> None:
+        """The page's colors become the painter's paints and the colors of the next pages come from them: one
+        palette for a series of pictures, one step to undo."""
+        reason = self._palette_reason()
+        if reason is not None:
+            self._say(reason)
+            return
+        paints = self.page_colors_as_paints()
+        self.controls.use_as_paints(paints)
+        self._say(translate("main_window", "Your paints are this page's {count} colors: the next page takes its "
+                                           "colors from them.").format(count=len(paints)))
 
     def _neighbor_to_merge(self, region: int) -> int | None:
         """The region beside ``region`` it shares the most edge with, free of printed lines (the lowest id of those

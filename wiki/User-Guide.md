@@ -180,6 +180,12 @@ paints. That share is measured in the background once the page is made, and fill
 - **Copy** the hex (Ctrl+C, or the Copy button), or the RGB or name from the button's menu or a color's right-click
   menu.
 
+**Edit > Colors** (also on a color's right-click menu) shapes the legend:
+- **Use These Colors as My Paints**: your paints become this page's colors, named as the legend names them, and
+  **Colors from** becomes **My paints** with mixing off, in one step to undo. Every page you make next takes its
+  colors from those only, so a series of pictures shares one palette, and the paints you mix for the first serve the
+  rest. In a look, it is there when Colors from is: with **Subject in color** on.
+
 ### A region
 
 Click a region on the canvas, in any view, to pick it: its color is picked in the palette, the region is outlined, and
