@@ -58,6 +58,9 @@ flowchart TD
    strokes) keeps its pixels as they are, blended into the mapped background by a Gaussian feather of 0.5 mm. After
    quantization, a color with pixels on both sides of the cut-out is split in two, the background's half put on the
    look and the subject's kept; a subject's color closer than the margin to one on the look merges into the look's.
+   With My paints, the subject's colors are chosen from the paints (and their mixes), and the background's are those
+   the picture as mapped gets without them, so a gray ground keeps its steps rather than the few grays nearest the
+   paints; the colors each side doesn't use are dropped, and the mixed colors listed last.
    The subject shares the legend with the look's steps, so it keeps fewer colors than on a color page. In Grays at
    Medium, on the 13 of the 17 photos and paintings with a subject to cut out, the background's paint was 99.8-100%
    on the ramp, the subject a median 3.0 ΔE00 from the color page's (0.6 to 5.7 by picture), and the regions −37% to

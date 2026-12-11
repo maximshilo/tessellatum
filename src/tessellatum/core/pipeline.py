@@ -1318,6 +1318,36 @@ def _split_at_subject(
     return split, palette.astype(np.uint8), free
 
 
+def _paints_in_subject(
+    labels: np.ndarray, palette_bgr: np.ndarray, mixes: list, plain: tuple, in_color: np.ndarray
+) -> tuple[np.ndarray, np.ndarray, list, np.ndarray]:
+    """One palette of the subject ``in_color`` (HxW bool) in the colors chosen from the paints (``labels``,
+    ``palette_bgr``, ``mixes``, a recipe or None each, or none without mixing) and the background in those chosen
+    without them (``plain``: its labels and palette), the colors neither side uses dropped; and which go on the look,
+    a bool each: the background's."""
+    plain_labels, plain_bgr = plain
+    count = len(palette_bgr)
+    joined = np.where(in_color, labels, plain_labels + count)
+    used = np.bincount(joined.ravel(), minlength=count + len(plain_bgr)) > 0
+    new_index = np.cumsum(used) - 1
+    palette = np.vstack([np.asarray(palette_bgr, dtype=np.uint8).reshape(-1, 3),
+                         np.asarray(plain_bgr, dtype=np.uint8).reshape(-1, 3)])[used]
+    free = np.concatenate([np.zeros(count, dtype=bool), np.ones(len(plain_bgr), dtype=bool)])[used]
+    recipes = [lines for lines, kept in zip(list(mixes) + [None] * len(plain_bgr), used) if kept] if mixes else []
+    return new_index[joined].astype(labels.dtype), palette, recipes, free
+
+
+def _mixes_last(labels: np.ndarray, palette_bgr: np.ndarray, mixes: list) -> tuple[np.ndarray, np.ndarray, list]:
+    """``labels``, ``palette_bgr`` and ``mixes`` (a recipe or None each) with the mixed colors after the rest, in
+    order, as the legend lists them (``legend.mixed_from``); a label past the palette (line art's ink) stays."""
+    order = [i for i, lines in enumerate(mixes) if lines is None] + [i for i, lines in enumerate(mixes) if lines]
+    if order == list(range(len(mixes))):
+        return labels, palette_bgr, mixes
+    new_index = np.arange(max(int(labels.max()) + 1, len(order)), dtype=labels.dtype)
+    new_index[order] = np.arange(len(order), dtype=labels.dtype)
+    return new_index[labels], np.asarray(palette_bgr)[order], [mixes[i] for i in order]
+
+
 def _cut_strokes(handling: Handling) -> tuple:
     """The painter's strokes that move the cut-out (Keep and Blank): what a subject cut out depends on."""
     return tuple(stroke for stroke in handling.strokes if stroke.kind in brush.CUT_KINDS)
@@ -1498,32 +1528,48 @@ def _make_page(
     check_cancelled()
     stages.start("quantize")
     mix_rule = handling.mix_rule()
-    quantized = _cache.get_or_compute(
-        image_bgr,
-        # Line art's colors are taken around its ink, unless line art is turned off (see ``Handling``).
-        ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
-         handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
-         tuple(rgb for _name, rgb in handling.paints), mix_rule, handling.strokes if ink_mask is None else (),
-         kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors), in_color is not None,
-         _cut_strokes(handling) if in_color is not None else ()),
-        # Left blank, the background takes none of the colors: the subject has them all.
-        lambda: quantize(
-            picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
-            halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
-            paints_bgr=_paints_bgr(handling.paints), mix=mix_rule, faces=in_faces, within=kept,
-        ),
-    )
+
+    def quantized_with(paints: tuple, mix: MixRule | None) -> tuple:
+        return _cache.get_or_compute(
+            image_bgr,
+            # Line art's colors are taken around its ink, unless line art is turned off (see ``Handling``).
+            ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
+             handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
+             tuple(rgb for _name, rgb in paints), mix, handling.strokes if ink_mask is None else (),
+             kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors), in_color is not None,
+             _cut_strokes(handling) if in_color is not None else ()),
+            # Left blank, the background takes none of the colors: the subject has them all.
+            lambda: quantize(
+                picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
+                halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
+                paints_bgr=_paints_bgr(paints), mix=mix, faces=in_faces, within=kept,
+            ),
+        )
+
+    quantized = quantized_with(handling.paints, mix_rule)
     labels, palette_bgr = quantized[:2]
+    # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
+    palette_mixes = [] if mix_rule is None else [_mix_lines(recipe, handling.paints) for recipe in quantized[2]]
     # Exactly on the look, as chosen near it, and still the margin apart (see ``looks``).
     look, anchors = handling.look, handling.look_colors
     free = None  # which colors go on the look: all, unless the subject keeps its own
-    if in_color is not None:
+    if in_color is not None and handling.paints and kept is None and ink_mask is None:
+        # The subject in the painter's paints, the background in the look's steps as chosen without them: chosen from
+        # the paints, a gray ground would get the few nearest them, white and black.
+        labels, palette_bgr, palette_mixes, free = _paints_in_subject(
+            labels, palette_bgr, palette_mixes, quantized_with((), None)[:2], in_color)
+    elif in_color is not None:
         labels, palette_bgr, free = _split_at_subject(labels, palette_bgr, in_color)
+    chosen_bgr, chosen_mixes = palette_bgr, palette_mixes
     labels, palette_bgr = looks.kept_apart(
         look, labels, looks.on_look(look, palette_bgr, anchors, free), params.palette_margin_de00, anchors, free
     )
-    # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
-    palette_mixes = [] if mix_rule is None else [_mix_lines(recipe, handling.paints) for recipe in quantized[2]]
+    if palette_mixes and look != looks.COLORS:
+        # A subject kept in color mixed from the paints: its colors keep their recipes, wherever the look moved them
+        # in the palette; the look's, and any it averaged, have none.
+        recipes = {tuple(int(v) for v in color): lines for color, lines in zip(chosen_bgr, chosen_mixes)}
+        palette_mixes = [recipes.get(tuple(int(v) for v in color)) for color in palette_bgr]
+        labels, palette_bgr, palette_mixes = _mixes_last(labels, palette_bgr, palette_mixes)
     report("quantize")
 
     check_cancelled()

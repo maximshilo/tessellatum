@@ -97,9 +97,18 @@ def test_a_look_makes_its_own_colors_so_colors_from_and_mixing_stand_aside():
     assert in_grays.handling().look == looks.GRAYS and in_grays.paints == paints  # kept for the next page in colors
     chosen = in_grays.chosen()
     for name in ("colors_from", "mix_paints"):
-        assert settings.choice(name).disabled_reason(chosen) == settings.IN_A_LOOK
+        assert settings.choice(name).disabled_reason(chosen) == settings.IN_A_LOOK_PAINTS
     assert settings.choice("colors_from").disabled_reason(mine.chosen()) is None
-    assert settings.entry("mix_gain_de00").disabled_reason(chosen) == settings.IN_A_LOOK
+    assert settings.entry("mix_gain_de00").disabled_reason(chosen) == settings.IN_A_LOOK_PAINTS
+    # A subject kept in color takes its colors from the paints, mixed as asked, and its recipes from them too.
+    splash = in_grays.replace(subject_in_color=True)
+    assert splash.handling().paints == paints and splash.handling().mix_paints
+    for name in ("colors_from", "mix_paints"):
+        assert settings.choice(name).disabled_reason(splash.chosen()) is None
+    assert settings.entry("mix_gain_de00").disabled_reason(splash.chosen()) is None
+    one_paint = splash.replace(look=looks.ONE_PAINT)
+    assert [name for name, _rgb in one_paint.recipe_paints()] == [
+        name for name, _rgb in looks.recipe_paints(looks.ONE_PAINT, one_paint.look_anchors())] + ["Ultramarine", "Titanium white"]
 
 
 def test_the_look_is_a_setting_by_name():
@@ -282,3 +291,28 @@ def test_subject_in_color_is_a_switch_of_a_look():
     from tessellatum.app import project as projects
 
     assert projects.settings_from_json(projects.settings_to_json(made)).subject_in_color
+
+
+@pytest.mark.skipif(subject.cutout_state() != subject.READY, reason="needs the subject model")
+@pytest.mark.parametrize("mix", [False, True])
+def test_a_subject_in_color_takes_its_colors_from_my_paints_and_the_background_keeps_the_look_s_steps(mix):
+    from tessellatum.core import paint_kits
+
+    kit = paint_kits.kit("Acrylics").paints
+    picture = api.open_picture(FACE)
+    made = api.settings("Medium", look="Grays", subject_in_color=True, colors_from="My paints",
+                        mix_paints=mix).replace(paints=kit)
+    page = api.make_page(picture, made, preview=True)
+    model = page._page.model
+    assert model.in_color and page._page.notice is None
+    legend = [tuple(rgb) for rgb in model.palette_rgb[: model.legend_size]]
+    mixes = list(model.mixes[: model.legend_size]) if model.mixes else [None] * len(legend)
+    grays = [rgb for rgb in legend if len(set(rgb)) == 1]
+    kept = [(rgb, lines) for rgb, lines in zip(legend, mixes) if len(set(rgb)) > 1]
+    paints = {tuple(rgb) for _name, rgb in kit}
+    assert kept and all(rgb in paints or lines for rgb, lines in kept)  # the subject: paints, or mixes of them
+    assert any(lines for _rgb, lines in kept) == mix
+    # The background in the look's steps as chosen without the paints, not the few grays nearest them.
+    plain = api.make_page(picture, api.settings("Medium", look="Grays", subject_in_color=True), preview=True)
+    plain_grays = [rgb for rgb in plain._page.palette_rgb[: plain._page.model.legend_size] if len(set(rgb)) == 1]
+    assert len(grays) >= len(plain_grays) - 1

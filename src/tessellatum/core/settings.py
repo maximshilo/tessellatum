@@ -438,6 +438,8 @@ COLORS_FROM = (PICTURE_COLORS, MY_PAINTS)
 
 ONLY_WITH_DETAIL = "Only with More detail on faces and subject."
 IN_A_LOOK = "The look makes the page's colors: they come from the picture, in the look."
+IN_A_LOOK_PAINTS = ("The look makes the page's colors: they come from the picture, in the look. With Subject in "
+                    "color on, the subject's can come from your paints.")
 IN_A_LOOK_MARGIN = "In a look, the Look's color margin keeps its colors apart."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
@@ -481,6 +483,14 @@ def _in_colors(chosen: Mapping) -> str | None:
     return None if chosen.get("look", looks.COLORS) == looks.COLORS else IN_A_LOOK
 
 
+def _with_paints(chosen: Mapping) -> str | None:
+    """Enabled while the page's colors can come from the painter's paints: in Colors, or in a look with the subject
+    kept in color, whose colors they are then."""
+    if chosen.get("look", looks.COLORS) == looks.COLORS or chosen.get("subject_in_color"):
+        return None
+    return IN_A_LOOK_PAINTS
+
+
 def _with_colors(chosen: Mapping) -> str | None:
     """Enabled while the look is made with colors the painter picks: One paint, Duotone."""
     return None if looks.ANCHORS.get(chosen.get("look", looks.COLORS), 0) else "Only with the looks One paint and Duotone."
@@ -492,8 +502,8 @@ def _in_a_look(chosen: Mapping) -> str | None:
 
 
 def _mixing(chosen: Mapping) -> str | None:
-    if chosen.get("look", looks.COLORS) != looks.COLORS:
-        return IN_A_LOOK
+    if _with_paints(chosen) is not None:
+        return IN_A_LOOK_PAINTS
     if chosen.get("colors_from") != MY_PAINTS:
         return "Only with Colors from: My paints."
     if not chosen.get("mix_paints"):
@@ -760,19 +770,21 @@ CHOICES: tuple[Choice, ...] = (
     Choice("subject_in_color", "Subject in color", BOOL, False, "handling/subject_in_color", COLORS, "Look", INTENT,
            "Keep the subject in its own colors, the background in the look: the subject cut out as Leave blank cuts "
            "it (the subject model, moved by your Keep and Blank strokes), fading into the look over half a "
-           "millimeter. Without a subject to cut out, the whole page is in the look, and the page says why.",
+           "millimeter. Its colors are the picture's, or with Colors from: My paints, your paints (and their "
+           "mixes, with Mix colors from my paints). Without a subject to cut out, the whole page is in the look, "
+           "and the page says why.",
            field="Handling.subject_in_color", aliases=("color splash", "colour splash", "subject in colour",
                                                        "selective color"), enabled_when=_in_a_look),
     Choice("colors_from", "Colors from", ENUM, PICTURE_COLORS, "difficulty/colors_from", COLORS, "Source of colors",
            INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit"),
-           enabled_when=_in_colors),
+           enabled_when=_with_paints),
     Choice("paints", "Paints", PAINTS, (), "difficulty/paints", COLORS, "Source of colors", PRECISE,
            "List the paints or pencils you have, or load them from a palette file.", field="Handling.paints",
            aliases=("paints", "pencils", "kit", "palette file")),
     Choice("mix_paints", "Mix colors from my paints", BOOL, False, "difficulty/mix_paints", COLORS, "Mixing", PRECISE,
            MIX_TOOLTIP, field="Handling.mix_paints", aliases=("mixing", "mixes"),
-           enabled_when=lambda chosen: _in_colors(chosen) or (None if chosen.get("colors_from") == MY_PAINTS
-                                                              else "Only with Colors from: My paints.")),
+           enabled_when=lambda chosen: _with_paints(chosen) or (None if chosen.get("colors_from") == MY_PAINTS
+                                                                else "Only with Colors from: My paints.")),
     Choice("tone", "Tone", ENUM, DEFAULT_TONE, "style/tone", DOCUMENT, "Tone", INTENT,
            "How dark the lines, numbers and leaders print: each tone sets the three grays at once.",
            options=(*TONES, CUSTOM_TONE), option_tips={**TONE_TOOLTIPS, CUSTOM_TONE: CUSTOM_TONE_TOOLTIP},
