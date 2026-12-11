@@ -3897,7 +3897,7 @@ class MainWindow(QMainWindow):
     def _recipes(self, page: GeneratedPage):
         """What ``page``'s legend recipes are mixed for, and them: (None, None) if the legend shows none; the mixed
         ones kept, as the legend is drawn again and again; or ``_NOT_MIXED`` if they aren't yet."""
-        paints = self.controls.listed_paints()
+        paints = self.controls.snapshot().recipe_paints()  # in One paint, its paint, white and black
         if self.controls.get_legend_detail() != NAME_RECIPE or not paints:
             return None, None
         key = (tuple(page.palette_rgb), paints)

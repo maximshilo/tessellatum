@@ -600,3 +600,16 @@ def test_mixing_is_offered_with_my_paints_kept_between_runs_and_off_after_a_rese
     again.reset()
     assert not again.mix_check.isChecked()
     assert again.get_handling().mix_gain_de00 == settings.setting("mix_gain_de00").default == 3.0
+
+
+def test_the_panel_offers_the_look_s_paint_beside_one_paint_only(panel):
+    from tessellatum.core import looks
+
+    sienna = ("Burnt sienna (PBr7)", (138, 68, 38))
+    assert panel.look_paint_button.isHidden()
+    panel.look_combo.setCurrentText(looks.ONE_PAINT)
+    assert not panel.look_paint_button.isHidden() and panel.look_paint_button.text().startswith("Ultramarine")
+    panel.set_look_colors((sienna,))
+    assert panel.snapshot().look_colors == (sienna,) and panel.look_paint_button.text().startswith("Burnt sienna")
+    panel.look_combo.setCurrentText(looks.GRAYS)
+    assert panel.look_paint_button.isHidden() and panel.snapshot().look_colors == (sienna,)  # kept for next time

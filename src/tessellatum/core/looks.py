@@ -7,16 +7,33 @@ the same whatever the look, so a look changes only the colors the page is made i
 - **Colors**: the picture as it is. The page is today's, pixel for pixel.
 - **Grays**: each pixel the gray as light as it: the gray of its CIE L*, as ``color.value_gray`` gives a single color.
   A gray's L* is its luminance's, so the gray of a pixel's luminance (Y, the sRGB matrix's middle row) has its L*.
+- **One paint**: each pixel the color one paint mixes to, with white or black, as light as it: the paint's tints and
+  shades by Kubelka-Munk theory (``mixing``), the paint's own the color of its own lightness. A ramp of mixes runs
+  from the black to the white, so the picture's lightness, 0 to 100, is spread over the ramp's, the black's L* to the
+  white's: the darkest pixel the black, the lightest the white, every step between kept in order.
+
+A look other than Colors is a **ramp**: a run of colors from dark to light, one for each lightness, and a pixel takes
+the ramp's color as light as it. Its colors (``anchors``) are what the painter picks: One paint's tube.
 
 Qt-free.
 """
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 
-COLORS, GRAYS = "Colors", "Grays"
-LOOKS = (COLORS, GRAYS)
+COLORS, GRAYS, ONE_PAINT = "Colors", "Grays", "One paint"
+LOOKS = (COLORS, GRAYS, ONE_PAINT)
+# How many of the painter's colors each look takes (its ``anchors``): One paint, the paint.
+ANCHORS = {COLORS: 0, GRAYS: 0, ONE_PAINT: 1}
+# The white and the black One paint's tube is mixed with (the sample kits', see ``paint_kits``), named as the legend's
+# recipes call them.
+WHITE = ("Titanium white (PW6)", (246, 246, 241))
+BLACK = ("Mars black (PBk11)", (34, 32, 32))
+# The paint One paint offers before one is picked: the kits' ultramarine, a classic one-tube study.
+DEFAULT_PAINT = ("Ultramarine blue (PB29)", (36, 44, 150))
 
 # sRGB levels to linear light, and the luminance's weights (sRGB, IEC 61966-2-1).
 _LINEAR = np.where(
@@ -32,20 +49,39 @@ _ENCODE = np.clip(
         ) * 255
     ), 0, 255,
 ).astype(np.uint8)
+# A ramp's mixes per side (paint to black, paint to white), and the steps of L* a pixel is looked up at.
+_RAMP_MIXES = 400
+_LSTAR_STEPS = 4096
 
 
-def check(look: str) -> None:
-    """Raises ValueError if ``look`` is not one of ``LOOKS``."""
+def check(look: str, anchors: tuple = ()) -> None:
+    """Raises ValueError if ``look`` is not one of ``LOOKS``, or takes fewer colors than ``anchors`` ((name, RGB)
+    each) gives; fewer are filled out with the defaults (``anchors_for``)."""
     if look not in LOOKS:
         raise ValueError(f"there is no look {look!r}: {', '.join(LOOKS)}")
+    if len(anchors) > ANCHORS[look]:
+        raise ValueError(f"{look} takes {ANCHORS[look]} colors, not {len(anchors)}")
 
 
-def apply(look: str, image_bgr: np.ndarray) -> np.ndarray:
-    """``image_bgr`` (HxWx3 uint8) in ``look``: itself for Colors, else a new array."""
-    check(look)
+def anchors_for(look: str, anchors: tuple = ()) -> tuple:
+    """The colors ``look`` is made with: ``anchors``, cut or filled out with the defaults to as many as it takes."""
+    wanted = ANCHORS[look] if look in ANCHORS else 0
+    defaults = (DEFAULT_PAINT,)
+    return tuple(anchors[:wanted]) + defaults[len(anchors[:wanted]):wanted]
+
+
+def apply(look: str, image_bgr: np.ndarray, anchors: tuple = ()) -> np.ndarray:
+    """``image_bgr`` (HxWx3 uint8) in ``look``, made with ``anchors``: itself for Colors, else a new array."""
+    check(look, anchors)
+    anchors = anchors_for(look, anchors)
     if look == COLORS:
         return image_bgr
-    return grays(image_bgr)
+    if look == GRAYS:
+        return grays(image_bgr)
+    colors, lstar = _ramp(look, _key(anchors))
+    low, high = float(lstar[0]), float(lstar[-1])
+    picture = _lstar(_LINEAR[image_bgr] @ _LUMINANCE_BGR)
+    return colors[_nearest(lstar, low + (high - low) * picture / 100.0)]
 
 
 def grays(image_bgr: np.ndarray) -> np.ndarray:
@@ -55,19 +91,34 @@ def grays(image_bgr: np.ndarray) -> np.ndarray:
     return np.repeat(gray[..., None], 3, axis=2)
 
 
-def on_look(look: str, colors_bgr: np.ndarray) -> np.ndarray:
+def ramp(look: str, anchors: tuple = ()) -> np.ndarray:
+    """Nx3 uint8 BGR: ``look``'s colors from dark to light, each a step of lightness (the grays: all 256)."""
+    check(look, anchors)
+    anchors = anchors_for(look, anchors)
+    if look == COLORS:
+        raise ValueError("Colors has no ramp")
+    if look == GRAYS:
+        return np.repeat(np.arange(256, dtype=np.uint8)[:, None], 3, axis=1)
+    return _ramp(look, _key(anchors))[0]
+
+
+def on_look(look: str, colors_bgr: np.ndarray, anchors: tuple = ()) -> np.ndarray:
     """Nx3 uint8: each of ``colors_bgr`` (Nx3 uint8) put on ``look``: itself in Colors, else the look's color as light
-    as it. The palette is chosen from the picture in its look, in Lab rounded to 8 bits, which leaves a gray a level or
-    two of color; this takes it back onto the look."""
-    check(look)
+    as it. The palette is chosen from the picture in its look, in Lab rounded to 8 bits, which leaves a color a level
+    or two off the look; this takes it back onto the look."""
+    check(look, anchors)
+    anchors = anchors_for(look, anchors)
     if look == COLORS:
         return colors_bgr
     colors = np.asarray(colors_bgr, dtype=np.uint8).reshape(-1, 1, 3)
-    return apply(look, colors).reshape(-1, 3)
+    if look == GRAYS:
+        return grays(colors).reshape(-1, 3)
+    ramp_colors, lstar = _ramp(look, _key(anchors))
+    return ramp_colors[_nearest(lstar, _lstar(_LINEAR[colors] @ _LUMINANCE_BGR))].reshape(-1, 3)
 
 
 def kept_apart(
-    look: str, labels: np.ndarray, palette_bgr: np.ndarray, margin: float
+    look: str, labels: np.ndarray, palette_bgr: np.ndarray, margin: float, anchors: tuple = ()
 ) -> tuple[np.ndarray, np.ndarray]:
     """``labels`` and ``palette_bgr`` (``on_look``'s) with every two colors at least ``margin`` CIEDE2000 apart: put
     on the look, two colors chosen apart can come closer, and those are merged as ``quantize`` merges, the closest
@@ -92,7 +143,7 @@ def kept_apart(
         if not merged:
             labels, merged = labels.copy(), True
         palette = palette.copy()
-        palette[keep] = on_look(look, np.rint(mean).astype(np.uint8)[None])[0]
+        palette[keep] = on_look(look, np.rint(mean).astype(np.uint8)[None], anchors)[0]
         counts[keep] = total
         labels[labels == gone] = keep
         labels[labels > gone] -= 1
@@ -107,3 +158,54 @@ def margin_de00(look: str, margin: float, look_margin: float) -> float:
     (``difficulty.PRESETS``); on a screen too, whose 2.5 grew one-paint pages 32-54% in regions (feature-research
     R4b)."""
     return margin if look == COLORS else look_margin
+
+
+def recipe_paints(look: str, anchors: tuple = ()) -> tuple:
+    """The paints a page in ``look`` is mixed from, (name, RGB) each, for its legend's recipes: One paint's tube, the
+    white and the black; none if the tube is a picked color (no name: no tube to mix from), or for any other look."""
+    if look != ONE_PAINT or not anchors or not anchors[0][0]:
+        return ()
+    return (tuple(anchors[0]), WHITE, BLACK)
+
+
+def _key(anchors: tuple) -> tuple:
+    """``anchors``' colors, hashable: the ramp's cache key (a name changes no color)."""
+    return tuple(tuple(int(v) for v in rgb) for _name, rgb in anchors)
+
+
+@lru_cache(maxsize=32)
+def _ramp(look: str, rgbs: tuple) -> tuple[np.ndarray, np.ndarray]:
+    """(colors, lstar): ``look``'s ramp for the anchor colors ``rgbs``, Nx3 uint8 BGR from dark to light, each color
+    once, and each one's L*, rising."""
+    from tessellatum.core import mixing
+
+    if look != ONE_PAINT:
+        raise ValueError(f"{look} has no ramp of mixes")
+    paint = np.array([rgbs[0], BLACK[1], WHITE[1]], dtype=np.uint8)
+    curves = mixing.reflectance(paint)
+    share = np.linspace(0.0, 1.0, _RAMP_MIXES + 1)
+    # Black into the paint, then white: the paint's own color between them.
+    shades = mixing.seen_rgb(mixing.mix(curves[[0, 1]], np.stack([1 - share, share], axis=1)))[::-1]
+    tints = mixing.seen_rgb(mixing.mix(curves[[0, 2]], np.stack([1 - share, share], axis=1)))[1:]
+    rgb = np.concatenate([shades, tints])
+    bgr = np.ascontiguousarray(rgb[:, ::-1])
+    lstar = _lstar(_LINEAR[bgr] @ _LUMINANCE_BGR)
+    # Each step of lightness once, in order: a mix no lighter than the one before it adds nothing to a ramp by L*.
+    keep = np.concatenate([[True], lstar[1:] > np.maximum.accumulate(lstar)[:-1]])
+    bgr, lstar = bgr[keep], lstar[keep]
+    _code, first = np.unique(bgr.astype(np.int64) @ np.array([65536, 256, 1]), return_index=True)
+    order = np.sort(first)
+    return bgr[order], lstar[order]
+
+
+def _lstar(luminance: np.ndarray) -> np.ndarray:
+    """CIE L* of relative luminance ``luminance`` (0-1)."""
+    y = np.clip(np.asarray(luminance, dtype=np.float64), 0.0, 1.0)
+    return np.where(y > 216 / 24389, 116 * np.cbrt(y) - 16, y * 24389 / 27)
+
+
+def _nearest(lstar: np.ndarray, wanted: np.ndarray) -> np.ndarray:
+    """The index into ``lstar`` (rising) of the value nearest each of ``wanted``."""
+    right = np.clip(np.searchsorted(lstar, wanted), 1, len(lstar) - 1)
+    left = right - 1
+    return np.where(np.abs(wanted - lstar[left]) <= np.abs(lstar[right] - wanted), left, right)

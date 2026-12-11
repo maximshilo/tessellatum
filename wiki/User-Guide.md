@@ -508,6 +508,15 @@ records the resolution that prints it on this paper.
 - **Grays**: every color the gray as light as it (its CIE L*): a study in values, to paint in black, white and the
   grays between. What is in the picture (faces, subject, text, line art's ink) is found on it in its colors, as
   always; then its colors are made in grays, so a look changes the page's colors and nothing it finds.
+- **One paint**: every color one paint mixed with white or with black, as light as it: a study in one tube, three in
+  all. Pick the paint with the button beside the look: one of your paints, a tube of a sample kit, or **Pick a
+  Color…** for any color. The paint is mixed with Titanium white and Mars black as real paint mixes (Kubelka-Munk
+  theory, as the recipes are), so its tints and shades are its own, not its hue made lighter: ultramarine's tints
+  turn sky blue, burnt sienna's a pale peach. The picture's lightness is spread from the black to the white, the
+  darkest pixel the black, the lightest the white. With **Name and recipe** on the legend, each color says how to mix
+  it from the paint, white and black ("3 Titanium white", "1 Burnt sienna"); on three photos in five paints every one
+  mixes within 5 ΔE00, 0.6-1.2 on average. A picked color is no tube, so its legend gives each color's hex and RGB
+  instead.
 
 A look's colors are steps of lightness, and close steps split a gradient or a texture into many small regions, so they
 keep the **Look's color margin** apart in place of the color margin: 6 ΔE00 at Beginner, 5.5 Easy, 5 Medium, 4.5

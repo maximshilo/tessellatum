@@ -107,3 +107,78 @@ def test_the_look_is_a_setting_by_name():
     assert DocumentSettings().look == looks.COLORS and Handling().look == looks.COLORS
     with pytest.raises(api.SettingsError):
         api.settings(look="Sepia tone")
+
+
+# -- One paint (looks T2) ------------------------------------------------------------------------------------------------
+SIENNA = ("Burnt sienna (PBr7)", (138, 68, 38))
+
+
+def _on_ramp(colors_rgb, anchors) -> bool:
+    ramp = {tuple(int(v) for v in c[::-1]) for c in looks.ramp(looks.ONE_PAINT, anchors)}
+    return all(tuple(int(v) for v in c) in ramp for c in np.asarray(colors_rgb).reshape(-1, 3))
+
+
+def test_one_paint_s_ramp_runs_from_its_black_through_the_paint_to_its_white():
+    ramp = looks.ramp(looks.ONE_PAINT, (SIENNA,))
+    lightness = bgr_to_lab(ramp.reshape(-1, 1, 3))[:, 0, 0]
+    assert np.all(np.diff(lightness) > 0)  # each step lighter than the last
+    assert tuple(ramp[0][::-1]) == looks.BLACK[1] and tuple(ramp[-1][::-1]) == looks.WHITE[1]
+    assert SIENNA[1] in {tuple(int(v) for v in c[::-1]) for c in ramp}
+    # A picture's darkest and lightest pixels take the black and the white, its middle the paint's own tints.
+    picture = np.array([[[0, 0, 0], [128, 128, 128], [255, 255, 255]]], dtype=np.uint8)
+    mapped = looks.apply(looks.ONE_PAINT, picture, (SIENNA,))
+    assert tuple(mapped[0, 0][::-1]) == looks.BLACK[1] and tuple(mapped[0, 2][::-1]) == looks.WHITE[1]
+    assert looks.apply(looks.ONE_PAINT, picture)[0, 1].tolist() != mapped[0, 1].tolist()  # the default is another paint
+
+
+@pytest.mark.parametrize("path", [FACE, LINE_ART], ids=["photo", "line art"])
+def test_every_painted_color_of_a_one_paint_page_is_on_its_ramp_at_every_size(path):
+    picture = api.open_picture(path)
+    for preview in (True, False):
+        page = api.make_page(picture, api.settings("Medium", look="One paint", look_colors="burnt sienna"),
+                             preview=preview)
+        legend = page._page.palette_rgb[: page._page.model.legend_size]
+        assert _on_ramp(legend, (SIENNA,))
+
+
+def test_every_one_paint_color_mixes_from_its_paint_white_and_black():
+    from tessellatum.core import mixing
+
+    picture = api.open_picture(FACE)
+    for paint in (SIENNA, looks.DEFAULT_PAINT, ("Lemon yellow", (250, 232, 40))):
+        made = api.settings("Medium", look="One paint").replace(look_colors=(paint,))
+        page = api.make_page(picture, made, preview=True)
+        paints = made.recipe_paints()
+        assert [name for name, _rgb in paints] == [paint[0], looks.WHITE[0], looks.BLACK[0]]
+        found = mixing.recipes(page._page.palette_rgb[: page._page.model.legend_size], [rgb for _n, rgb in paints])
+        assert all(recipe.mixable for recipe in found)  # measured 0.6-1.2 ΔE00 on average
+        assert np.mean([recipe.de00 for recipe in found]) < 1.5
+
+
+def test_a_picked_color_is_no_tube_so_its_page_has_no_recipes():
+    picked = api.settings("Medium", look="One paint", look_colors="#0A785A", legend_detail="Name and recipe")
+    assert picked.look_colors == (("", (10, 120, 90)),) and picked.recipe_paints() == ()
+    page = api.make_page(api.open_picture(FACE), picked, preview=True)
+    assert page._recipes() is None
+    listed = picked.replace(look=looks.COLORS, paints=(SIENNA,))
+    assert listed.recipe_paints() == (SIENNA,)  # in colors, the paints listed, as before
+
+
+def test_the_look_s_paint_is_named_by_a_kit_tube_or_a_hex_code():
+    assert api.settings(look_colors="Burnt Sienna").look_colors == (SIENNA,)
+    assert api.settings(look_colors="burnt sienna (pbr7)").look_colors == (SIENNA,)
+    assert api.settings(look_colors="8a4426").look_colors == (("", (138, 68, 38)),)
+    with pytest.raises(api.SettingsError, match="neither"):
+        api.settings(look_colors="a nice blue")
+    assert DocumentSettings(look=looks.ONE_PAINT).look_anchors() == (looks.DEFAULT_PAINT,)
+    assert DocumentSettings(look=looks.GRAYS, look_colors=(SIENNA,)).look_anchors() == ()
+
+
+def test_a_project_keeps_the_look_s_paint(tmp_path):
+    from tessellatum.app import project as projects
+
+    for colors in ((SIENNA,), (("", (10, 120, 90)),), ()):
+        made = DocumentSettings(look=looks.ONE_PAINT, look_colors=colors)
+        data = projects.settings_to_json(made)
+        assert projects.settings_from_json(data).look_colors == colors
+

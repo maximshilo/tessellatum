@@ -77,6 +77,7 @@ _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
     "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
+    "look_colors": "look_colors",
 }
 
 
@@ -97,6 +98,9 @@ class DocumentSettings:
     text: bool = True
     background: str = AS_IS
     look: str = looks.COLORS  # the colors the page is made in (``core.looks``)
+    # The colors the look is made with, (name, (r, g, b)) each, a picked color's name empty: One paint's paint. Kept
+    # whatever the look, as the paints are; a look takes as many as it needs, the rest from ``looks.anchors_for``.
+    look_colors: tuple = ()
     strokes: tuple = ()  # the painter's detail strokes (``core.strokes.DetailStroke``), in the order painted
     edits: tuple = ()  # the painter's region edits (``core.edits.RegionEdit``), in the order made
     # How the picture is framed before its page is made (``core.framing``). The strokes and edits stay in the
@@ -173,11 +177,23 @@ class DocumentSettings:
         which makes the colors itself."""
         return self.paints if self.colors_from == MY_PAINTS and self.look == looks.COLORS else ()
 
+    def look_anchors(self) -> tuple:
+        """The colors the page's look is made with: as many as it takes (none in Colors and Grays)."""
+        return looks.anchors_for(self.look, self.look_colors)
+
+    def recipe_paints(self) -> tuple:
+        """The paints the legend's recipes are mixed from, (name, RGB) each: in One paint, its paint, white and
+        black (none for a picked color, which is no tube); in any other look, the paints listed."""
+        if self.look == looks.ONE_PAINT:
+            return looks.recipe_paints(self.look, self.look_anchors())
+        return self.paints
+
     def handling(self) -> Handling:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
             **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
+            look_colors=self.look_anchors(),
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
             paints=paints, mix_paints=bool(paints) and self.mix,
         )
