@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.74] - 2026-12-11
+
+### Added
+- User Guide: **Preparing your picture**, what to do (and not) to a picture before making its page, from the feature
+  research's measurements.
+- Quality benchmarks: **Pages in a look**, the looks' targets and their measurements over the 17 photos and
+  paintings.
+
 ## [2.0.73] - 2026-12-11
 
 ### Added

@@ -273,6 +273,47 @@ What good looks like:
 OCR doesn't read every source perfectly either (CER 0.04 to 0.26 at preview size), so the page's target counts from
 the source's.
 
+### Pages in a look
+
+A look (Grays, One paint, Sepia, Duotone; looks plan, 2.0.70-2.0.73) makes the page in the steps of lightness of one
+ramp. The picture is mapped onto the ramp after detection, so the page is judged against the picture as mapped
+(`bench.py run --look`): ΔE00, SSIM and the face, subject and text metrics read the mapped picture. What good looks
+like:
+
+- Every legend color is on the look's ramp, two colors at least the **look's color margin** apart (6 ΔE00 at
+  Beginner to 4 at Realistic: a look's colors differ in lightness only, so they are spaced wider than a color page's).
+- Faces, the subject, text and ink are found as on the color page: detection reads the original.
+- About as many regions as the color page at the same level. Colors of equal lightness become one, so an edge
+  between them goes (the feature research measured 14% of a photo's edges); a picture whose detail is texture in
+  lightness splits into more.
+- With **Subject in color**, the subject keeps its colors and the background is on the ramp, without a band of thin
+  regions along the subject's edge.
+- **Colors** is the page before looks, pixel for pixel.
+
+| metric | what it measures | target |
+|---|---|---|
+| on the ramp | share of the painted page whose color is one of the look's ramp | 100%; the background's with Subject in color ≥ 99% (`tests/test_looks.py`) |
+| palette min ΔE00 | see Palette | ≥ the look's color margin |
+| regions against the color page | median change per level over the 17 photos and paintings | within ±20%; pictures past +20% named in the PR |
+| faces found, text lines found, line art | detection on the look's page against the color page's | unchanged |
+| subject ΔE00 against the color page, with Subject in color | median CIEDE2000 inside the subject cut out (eroded 4 px), by picture | median over the pictures < 4 (a picture's above 4 is named: the subject shares the legend with the look's steps) |
+| regions against the color page, with Subject in color | regions by picture | none above +10%: no band of thin regions along the subject's edge |
+
+Measured over the 17 photos and paintings at preview, regions against the color page (median by level; the
+pictures past +20%):
+
+| look | Beginner | Medium | Realistic | past +20% |
+|---|---|---|---|---|
+| Grays | −24% | −25% | −16% | the still life (+33% to +57%); Girl with a Pearl Earring at Realistic (+22%) |
+| One paint (ultramarine) | −13% | −8% | +3% | the still life (+28% to +89%), Juan de Pareja (+35% to +94%); at Realistic Times Square +66%, Girl with a Pearl Earring +53%, and four more at +25% to +30% |
+| Sepia | −19% | −15% | −12% | the still life (+26% to +62%); Times Square at Realistic (+31%) |
+| Duotone (default) | −6% | −1% | +6% | the still life (+54% to +121%), Girl with a Pearl Earring (+26% to +55%); the sunset at Medium (+42%); four more at Realistic (+23% to +37%) |
+
+Grays misses the band at Beginner and Medium on the low side: fewer regions, an easier page. Subject in color, in
+Grays at Medium on the 13 pictures with a subject to cut out: the background 99.8-100% on the ramp; the subject a
+median 3.0 ΔE00 from the color page's, above 4 on five (the brick facade 5.7, the still life 4.8, the cats 4.5, the
+Swiss castle 4.4, the lock keeper 4.2); regions −37% to +4%.
+
 ## At the levels
 
 The five levels (0.1.52) give pages many times as many regions as the presets before them (median preview at 1100 px:
