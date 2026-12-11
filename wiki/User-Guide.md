@@ -83,6 +83,9 @@ the zoom and the scroll:
 - **Lines**: the page without its numbers and their leaders: its lines and what it prints of the picture itself. To
   trace onto a canvas, or to paint from the picture with the lines as a guide. Exported like the others, with its
   legend.
+- **Values**: the page painted in grays, each region in the gray as light as its legend color (its CIE L*): to check
+  the painting's values, light against dark, as a painter's value sketch does. Two colors of the same lightness show
+  as one gray; that is the check. The legend stays in color. Exported like the others.
 - **Original**: the picture itself, in the page's place, so a point of the page is the same point of the picture. It
   is shown, never exported.
 
@@ -313,7 +316,7 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
 | Generate > Generate Preview | Ctrl+Enter, F5 |
 | Generate > Cancel | Esc |
-| View > Page, Completed, Tinted, Original, Lines | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4, Ctrl+5 |
+| View > Page, Completed, Tinted, Original, Lines, Values | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4, Ctrl+5, Ctrl+6 |
 | View > Zoom In, Zoom Out | Ctrl+plus, Ctrl+minus |
 | View > Fit Page, 100% | Ctrl+0, Ctrl+Alt+0 |
 | View > Rulers, Grid | Ctrl+R, Ctrl+' |
@@ -404,6 +407,31 @@ are (a crop here makes the same page as the picture cropped in another app); str
 
 Your detail strokes and region edits stay where you painted them on the picture whatever its framing. An edit the
 crop leaves out is kept, and listed as not made, "outside the picture's frame"; framed wider, it is made again.
+
+### Preparing your picture
+
+Tessellatum smooths the picture, finds its colors and draws its regions itself, so most editing done beforehand is
+lost or gets in the way. What helps and what doesn't (measured on the sample pictures at Medium):
+
+- **Crop to the subject.** The page's detail goes where the picture is: a tight crop (Edit > Frame Picture) gives the
+  subject more of it.
+- **Don't sharpen.** Sharpening adds 8-69% more regions and many numbers squeezed onto lines, and can make a photo
+  read as line art; little of the sharpening shows on the page.
+- **Don't blur or posterize first.** Smoothing does it better: a blur beforehand moves the lines off the picture's
+  edges, and a posterized picture is reduced to colors twice. Leave cartoons and comics unblurred and without glow:
+  their ink softens and stops reading as line art.
+- **Reduce noise and heavy grain** if you can: noise adds about a fifth more regions, and the grain itself doesn't
+  reach the page.
+- **Descreen a scanned print.** A picture from a magazine or a book is made of halftone dots; scanned as is, the page
+  is drawn from the dots. Use your scanner's descreen setting.
+- **Contrast, vignette, glow and saturation pass through as they are.** Use them if you like what they do; the app
+  doesn't need them. A page is a little less colorful than its photo (4-8%), as a region takes its pixels' average
+  color.
+- **Dark photos need no lightening:** the page already keeps near-blacks apart on paper. Lightening the shadows a lot
+  trades a few dark colors for a page further from the photo.
+- **For a page in a look** (Grays, One paint, Sepia, Duotone), colors of the same lightness become one: a red flower
+  on green leaves as light as it loses its edge. If an edge matters, check the picture in grays first, or keep the
+  subject in color.
 
 ## Projects
 
@@ -497,6 +525,48 @@ records the resolution that prints it on this paper.
 - **Screen**, for coloring in an app such as Procreate, where every color is picked exactly by eyedropper or fill:
   there is no darkest black, and the color margin is at most 2.5 ΔE00, a little over what an eye tells apart side by
   side, so more of the picture's own shades stay on the legend.
+
+## Look
+
+**Look** (under Colors) is the colors the page is made in.
+- **Colors**, the default: the picture's own.
+- **Grays**: every color the gray as light as it (its CIE L*): a study in values, to paint in black, white and the
+  grays between. What is in the picture (faces, subject, text, line art's ink) is found on it in its colors, as
+  always; then its colors are made in grays, so a look changes the page's colors and nothing it finds.
+- **One paint**: every color one paint mixed with white or with black, as light as it: a study in one tube, three in
+  all. Pick the paint with the button beside the look: one of your paints, a tube of a sample kit, or **Pick a
+  Color…** for any color. The paint is mixed with Titanium white and Mars black as real paint mixes (Kubelka-Munk
+  theory, as the recipes are), so its tints and shades are its own, not its hue made lighter: ultramarine's tints
+  turn sky blue, burnt sienna's a pale peach. The picture's lightness is spread from the black to the white, the
+  darkest pixel the black, the lightest the white. With **Name and recipe** on the legend, each color says how to mix
+  it from the paint, white and black ("3 Titanium white", "1 Burnt sienna"); on three photos in five paints every one
+  mixes within 5 ΔE00, 0.6-1.2 on average. A picked color is no tube, so its legend gives each color's hex and RGB
+  instead.
+- **Sepia**: every color the warm brown as light as it, as an old photograph's print: from a near-black brown through
+  sepia and a light tan to cream.
+- **Duotone**: every color as light as it on a run between two colors you pick with the buttons beside the look, the
+  shadows' and the lights' (a deep blue and a warm ochre until you do), from a near-black of the first to a
+  near-white of the second, as a two-ink print is.
+
+**Subject in color** (with any look but Colors) keeps the subject in its own colors and puts the background in the
+look: a red coat on a gray street. The subject is cut out as **Background: Leave blank** cuts it, by the subject model
+(download it once, in the app or with `tessellatum-cli models download`), and the **Keep** and **Blank** brushes
+correct the cut-out here too. It fades into the background over half a millimeter, so the edge makes no band of thin
+regions. A color found on both sides of the edge, a lion's tan fur on a tan ground, is two on the legend: the
+subject's own and the background's in the look. The subject's colors are the picture's, or with **Colors from: My
+paints** your paints, and with **Mix colors from my paints** their mixes too, each with its recipe on the legend; the
+background keeps the look's steps as it has them without your paints. Without a subject to cut out (no model, line
+art, no one subject, or a subject filling the picture), the whole page is in the look, and the page says why.
+
+A look's colors are steps of lightness, and close steps split a gradient or a texture into many small regions, so they
+keep the **Look's color margin** apart in place of the color margin: 6 ΔE00 at Beginner, 5.5 Easy, 5 Medium, 4.5
+Hard and 4 Realistic, also coloring on a screen. A Beginner page in grays has about 8-9 values, a Realistic one 12-14.
+A picture whose detail is texture in lightness (a pineapple's skin, a bunch of grapes) can still have more regions in
+a look than in colors.
+
+A look makes the page's colors itself, so **Colors from** and mixing are turned off while one is on, unless
+**Subject in color** is on, when they choose the subject's; the paints listed are kept for the next page in colors. The **Values** view shows any page, in colors or not, in the grays of its
+colors' lightness.
 
 ## Colors from
 

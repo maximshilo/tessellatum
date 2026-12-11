@@ -25,7 +25,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Mapping
 
-from tessellatum.core import difficulty
+from tessellatum.core import difficulty, looks
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
@@ -188,6 +188,12 @@ SETTINGS: tuple[Setting, ...] = (
         "How different every two palette colors must be (CIEDE2000; about 1 is the smallest difference an eye "
         "sees side by side). Closer colors are merged into one. Lower keeps more, subtler colors; 0 keeps every "
         "color found.",
+    ),
+    _difficulty(
+        "look_margin_de00", "Look's color margin", "ΔE00", 0.5,
+        "How different every two of a look's colors must be (CIEDE2000), in place of the color margin. A look's "
+        "colors are steps of lightness, so close steps split a gradient or a texture into many small regions: the "
+        "levels keep them 6 apart at Beginner down to 4 at Realistic, fewer and clearer values on the coarser pages.",
     ),
     _difficulty(
         "paper_black_lstar", "Darkest black on paper", "L*", 1,
@@ -431,6 +437,10 @@ MY_PAINTS = "My paints"
 COLORS_FROM = (PICTURE_COLORS, MY_PAINTS)
 
 ONLY_WITH_DETAIL = "Only with More detail on faces and subject."
+IN_A_LOOK = "The look makes the page's colors: they come from the picture, in the look."
+IN_A_LOOK_PAINTS = ("The look makes the page's colors: they come from the picture, in the look. With Subject in "
+                    "color on, the subject's can come from your paints.")
+IN_A_LOOK_MARGIN = "In a look, the Look's color margin keeps its colors apart."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 
@@ -468,7 +478,32 @@ def _on_screen(chosen: Mapping) -> str | None:
     return None
 
 
+def _in_colors(chosen: Mapping) -> str | None:
+    """Enabled while the look is Colors: any other makes the page's colors itself."""
+    return None if chosen.get("look", looks.COLORS) == looks.COLORS else IN_A_LOOK
+
+
+def _with_paints(chosen: Mapping) -> str | None:
+    """Enabled while the page's colors can come from the painter's paints: in Colors, or in a look with the subject
+    kept in color, whose colors they are then."""
+    if chosen.get("look", looks.COLORS) == looks.COLORS or chosen.get("subject_in_color"):
+        return None
+    return IN_A_LOOK_PAINTS
+
+
+def _with_colors(chosen: Mapping) -> str | None:
+    """Enabled while the look is made with colors the painter picks: One paint, Duotone."""
+    return None if looks.ANCHORS.get(chosen.get("look", looks.COLORS), 0) else "Only with the looks One paint and Duotone."
+
+
+def _in_a_look(chosen: Mapping) -> str | None:
+    """Enabled while the look is any but Colors."""
+    return "Only with a look other than Colors." if chosen.get("look", looks.COLORS) == looks.COLORS else None
+
+
 def _mixing(chosen: Mapping) -> str | None:
+    if _with_paints(chosen) is not None:
+        return IN_A_LOOK_PAINTS
     if chosen.get("colors_from") != MY_PAINTS:
         return "Only with Colors from: My paints."
     if not chosen.get("mix_paints"):
@@ -481,7 +516,10 @@ def _mixing(chosen: Mapping) -> str | None:
 _SLIDER_META: dict[str, tuple] = {
     "num_colors": (GENERATION, "Detail", INTENT, COUNT, ("palette size", "number of colors", "how many colors"), None),
     "palette_margin_de00": (COLORS, "Palette", PRECISE, COLOR_DIFFERENCE,
-                            ("color margin", "distinct colors", "merge similar colors", "delta E"), None),
+                            ("color margin", "distinct colors", "merge similar colors", "delta E"),
+                            lambda chosen: _in_colors(chosen) and IN_A_LOOK_MARGIN),
+    "look_margin_de00": (COLORS, "Look", PRECISE, COLOR_DIFFERENCE,
+                         ("look margin", "value steps", "how many grays", "values"), lambda chosen: _in_a_look(chosen)),
     "paper_black_lstar": (COLORS, "Palette", PRECISE, LIGHTNESS,
                           ("darkest black", "black point", "printer", "dark colors"), _on_paper),
     "min_region_area_mm2": (GENERATION, "Detail", PRECISE, AREA,
@@ -607,7 +645,7 @@ LEGEND_TOOLTIPS = {
     NUMBER_ONLY: "Each color's swatch with its number in it, and nothing beside it.",
     NAME: "Each color's everyday name beside its swatch (\"dusty rose\", \"olive green\"): the nearest of about 800 names, every color a different one.",
     NAME_HEX_RGB: "Its name, and under it its hex code and RGB values (\"#C0737A  RGB 192 115 122\"), exactly the color the page is painted with: to find it in a painting app, or match a paint or pencil to it.",
-    NAME_RECIPE: "Its name, and how to mix it from the paints you list (Paints…): \"3 Titanium white\", \"1 Ultramarine\", parts of one to three of them, mixed as real paint mixes (blue and yellow make green). A model of paint, not of your own tubes: a place to start. A color no mix comes within 5 ΔE00 of says how far off its closest is. With no paints listed, as Name, hex and RGB.",
+    NAME_RECIPE: "Its name, and how to mix it from the paints you list (Paints…): \"3 Titanium white\", \"1 Ultramarine\", parts of one to three of them, mixed as real paint mixes (blue and yellow make green). A model of paint, not of your own tubes: a place to start. A color no mix comes within 5 ΔE00 of says how far off its closest is. With no paints listed, as Name, hex and RGB. In the look One paint, from its paint, white and black.",
 }
 LEGEND_FACTS_TOOLTIP = (
     "Print the page's facts over its legend, on an export and on the preview: how hard it is to paint, roughly how "
@@ -653,6 +691,20 @@ BACKGROUND_TOOLTIP = (
 MEDIUM_TOOLTIP = "What the page will be colored with. " + " ".join(
     f"{name}: {tip}" for name, tip in MEDIUM_TOOLTIPS.items()
 )
+LOOK_TOOLTIPS = {
+    looks.COLORS: "The picture's own colors.",
+    looks.GRAYS: "Every color the gray as light as it: a study in values, painted in black, white and the grays "
+                 "between.",
+    looks.ONE_PAINT: "Every color one paint mixed with white or black, as light as it: a study in one tube, three in "
+                     "all. Pick the paint beside it; the legend's recipes (Name and recipe) mix each color from it.",
+    looks.SEPIA: "Every color the warm brown as light as it, as an old photograph's print: near-black brown to cream.",
+    looks.DUOTONE: "Every color as light as it on a run from one color you pick in the shadows to another in the "
+                   "lights, as a two-ink print: pick both beside it.",
+}
+LOOK_TOOLTIP = (
+    "The colors the page is made in. What is in the picture (faces, subject, text) is found as it is; then its colors "
+    "are made in the look, kept the Look's color margin apart. "
+) + " ".join(f"{name}: {tip}" for name, tip in LOOK_TOOLTIPS.items())
 
 
 @dataclass(frozen=True)
@@ -706,15 +758,33 @@ CHOICES: tuple[Choice, ...] = (
     Choice("medium", "Coloring on", ENUM, difficulty.DEFAULT_MEDIUM, "difficulty/medium", COLORS, "Medium", INTENT,
            MEDIUM_TOOLTIP, options=tuple(difficulty.MEDIA), option_tips=MEDIUM_TOOLTIPS,
            aliases=("screen", "procreate", "digital", "paper")),
+    Choice("look", "Look", ENUM, looks.COLORS, "handling/look", COLORS, "Look", INTENT, LOOK_TOOLTIP,
+           options=looks.LOOKS, option_tips=LOOK_TOOLTIPS, field="Handling.look",
+           aliases=("grays", "greys", "grayscale", "black and white", "monochrome", "values", "value study")),
+    Choice("look_colors", "Look's colors", PAINTS, (), "handling/look_colors", COLORS, "Look", PRECISE,
+           "The colors the look is made with. One paint: the paint, one of your paints, a tube of a sample kit, or "
+           "any color you pick; a paint mixes with Titanium white and Mars black, and the legend's recipes say how; "
+           "a picked color is no tube, so its page has no recipes. Duotone: the shadows' color and the lights'.",
+           field="Handling.look_colors",
+           aliases=("one paint", "tube", "the look's paint", "the look's colors"), enabled_when=_with_colors),
+    Choice("subject_in_color", "Subject in color", BOOL, False, "handling/subject_in_color", COLORS, "Look", INTENT,
+           "Keep the subject in its own colors, the background in the look: the subject cut out as Leave blank cuts "
+           "it (the subject model, moved by your Keep and Blank strokes), fading into the look over half a "
+           "millimeter. Its colors are the picture's, or with Colors from: My paints, your paints (and their "
+           "mixes, with Mix colors from my paints). Without a subject to cut out, the whole page is in the look, "
+           "and the page says why.",
+           field="Handling.subject_in_color", aliases=("color splash", "colour splash", "subject in colour",
+                                                       "selective color"), enabled_when=_in_a_look),
     Choice("colors_from", "Colors from", ENUM, PICTURE_COLORS, "difficulty/colors_from", COLORS, "Source of colors",
-           INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit")),
+           INTENT, COLORS_FROM_TOOLTIP, options=COLORS_FROM, aliases=("my paints", "pencils", "kit"),
+           enabled_when=_with_paints),
     Choice("paints", "Paints", PAINTS, (), "difficulty/paints", COLORS, "Source of colors", PRECISE,
            "List the paints or pencils you have, or load them from a palette file.", field="Handling.paints",
            aliases=("paints", "pencils", "kit", "palette file")),
     Choice("mix_paints", "Mix colors from my paints", BOOL, False, "difficulty/mix_paints", COLORS, "Mixing", PRECISE,
            MIX_TOOLTIP, field="Handling.mix_paints", aliases=("mixing", "mixes"),
-           enabled_when=lambda chosen: None if chosen.get("colors_from") == MY_PAINTS
-           else "Only with Colors from: My paints."),
+           enabled_when=lambda chosen: _with_paints(chosen) or (None if chosen.get("colors_from") == MY_PAINTS
+                                                                else "Only with Colors from: My paints.")),
     Choice("tone", "Tone", ENUM, DEFAULT_TONE, "style/tone", DOCUMENT, "Tone", INTENT,
            "How dark the lines, numbers and leaders print: each tone sets the three grays at once.",
            options=(*TONES, CUSTOM_TONE), option_tips={**TONE_TOOLTIPS, CUSTOM_TONE: CUSTOM_TONE_TOOLTIP},

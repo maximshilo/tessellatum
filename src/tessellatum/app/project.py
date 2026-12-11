@@ -64,7 +64,7 @@ from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH,
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 5
+FORMAT_VERSION = 6
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -86,7 +86,7 @@ IMAGE_FORMATS = {
     "GIF",
 }  # what Open Image reads (``gui.main_window.image_filter``)
 
-_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background")  # the text choices
+_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background", "look")  # the text choices
 # The most detail strokes a project holds, and points in all of them: far more than a painter paints, and bounded, so
 # a file can't ask for unbounded work.
 MAX_STROKES = 10_000
@@ -94,7 +94,7 @@ MAX_STROKE_POINTS = 1_000_000
 # The most region edits a project holds, and points in all of them, likewise.
 MAX_EDITS = 10_000
 MAX_EDIT_POINTS = 1_000_000
-_SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts")
+_SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts", "subject_in_color")
 
 
 class ProjectError(TessellatumError):
@@ -158,6 +158,8 @@ def settings_to_json(snapshot: DocumentSettings) -> dict:
         "switches": {name: getattr(snapshot, name) for name in _SWITCHES},
         "values": {s.name: snapshot.values[s.name] for s in settings.SETTINGS},
         "paints": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.paints],
+        **({"look_colors": [{"name": name, "rgb": list(rgb)} for name, rgb in snapshot.look_colors]}
+           if snapshot.look_colors else {}),
         "strokes": [
             {"kind": s.kind, "radius": s.radius, "points": [list(point) for point in s.points], "regions": s.regions,
              "smoothing": s.smoothing}
@@ -249,6 +251,17 @@ def settings_from_json(data) -> DocumentSettings:
                 and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgb),
                 f"the paint {name!r} has no color")
         listed.append((name, tuple(rgb)))
+    look_colors = data.get("look_colors", [])
+    _expect(isinstance(look_colors, list) and len(look_colors) <= 8, "its look's colors aren't a list")
+    picked = []
+    for paint in look_colors:
+        _expect(isinstance(paint, dict), "a color of its look isn't a color")
+        name, rgb = paint.get("name"), paint.get("rgb")
+        _expect(isinstance(name, str) and len(name) <= 200, "a color of its look has no name")  # a picked one: ""
+        _expect(isinstance(rgb, list) and len(rgb) == 3
+                and all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= 255 for c in rgb),
+                f"the look's color {name!r} has no color")
+        picked.append((name, tuple(rgb)))
     strokes = _strokes_from_json(data.get("strokes", []))
     edits = _edits_from_json(data.get("edits", []))
     framing = _framing_from_json(data.get("framing"))
@@ -277,7 +290,8 @@ def settings_from_json(data) -> DocumentSettings:
             and tiling.MIN_OVERLAP_MM <= overlap_mm <= tiling.MAX_OVERLAP_MM, "its export's overlap is wrong")
     try:
         return DocumentSettings(
-            **fields, values=values, paints=tuple(listed), strokes=strokes, edits=edits, framing=framing,
+            **fields, values=values, paints=tuple(listed), look_colors=tuple(picked), strokes=strokes, edits=edits,
+            framing=framing,
             export=ExportOptions(version, fmt, palette_format, unit, dpi, pixels, tile, float(overlap_mm)),
         )
     except ValueError as exc:
@@ -386,8 +400,15 @@ def _from_4(data: dict) -> dict:
     return {**data, "format_version": 5}
 
 
+def _from_5(data: dict) -> dict:
+    """Version 5 (2.0.45 to 2.0.69) to 6 (2.0.70, the look): nothing to change, since a version 5 project has no look,
+    which takes its default, Colors. Version 6 says that an older Tessellatum, which would leave the look out and make
+    the page in colors, refuses the project instead."""
+    return {**data, "format_version": 6}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
-_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4}
+_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5}
 
 
 def _migrate(data: dict) -> dict:

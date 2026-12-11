@@ -27,7 +27,7 @@ from tessellatum.core.legend import (
     detail_line,
     render_legend,
 )
-from tessellatum.core.painting import Painting, Version, completed, tint_rgb, tinted
+from tessellatum.core.painting import Painting, Version, completed, tint_rgb, tinted, value_rgb, values
 from tessellatum.core.print_size import A4, print_scale
 from tessellatum.core.regions import extract_regions
 from tessellatum.core.render import (
@@ -508,6 +508,31 @@ def test_a_completed_pdf_fills_every_region_with_its_paint_and_prints_the_pictur
     assert np.abs(back - image).mean() < 1.0
 
 
+def test_a_values_pdf_is_the_completed_one_in_the_grays_of_its_paints(tmp_path):
+    rendered, painting = _painted_full_page()
+    drawing = rendered.drawing
+    path, completed_path = tmp_path / "values.pdf", tmp_path / "completed.pdf"
+    export.save_pdf(drawing, PALETTE, path, version=Version.VALUES, painting=painting)
+    export.save_pdf(drawing, PALETTE, completed_path, version=Version.COMPLETED, painting=painting)
+    first, _ = pdf_reading.sheets(path.read_bytes())
+    content, completed_content = first["content"], pdf_reading.sheets(completed_path.read_bytes())[0]["content"]
+
+    fills = re.findall(r"(\S+ \S+ \S+) rg \1 RG\n[^a-zA-Z]*?[\d.]+ [\d.]+ m", content)
+    assert fills == [" ".join(export._gray(v) for v in value_rgb(rgb)) for rgb in PALETTE]
+    # The same paths, ink and letters as the completed version: only the fills' colors differ.
+    for rgb in PALETTE:
+        painted, gray = (" ".join(export._gray(v) for v in c) for c in (rgb, value_rgb(rgb)))
+        completed_content = completed_content.replace(f"{painted} rg {painted} RG", f"{gray} rg {gray} RG")
+    assert content == completed_content
+
+    back = _read_back_page(path)
+    image = np.asarray(values(painting)).astype(np.float64)
+    letters = pdf_reading.inside_even_odd(drawing.lettering, painting.region_id_map.shape)
+    inside = _away_from_edges(painting.region_id_map, drawing.ink, letters)
+    np.testing.assert_allclose(back[inside], image[inside], atol=1)
+    assert np.abs(back - image).mean() < 1.0
+
+
 def test_a_tinted_pdf_is_the_page_multiplied_into_a_wash_of_its_paint(tmp_path):
     rendered, painting = _painted_full_page()
     drawing = rendered.drawing
@@ -543,7 +568,7 @@ def test_a_tinted_pdf_is_the_page_multiplied_into_a_wash_of_its_paint(tmp_path):
     assert np.abs(back - image).mean() < 1.0
 
 
-@pytest.mark.parametrize("version", [Version.COMPLETED, Version.TINTED])
+@pytest.mark.parametrize("version", [Version.COMPLETED, Version.TINTED, Version.VALUES])
 def test_a_painted_pdf_needs_what_the_page_is_painted_with(tmp_path, version):
     with pytest.raises(ValueError, match=f"{version.value.lower()} version"):
         export.save_pdf(_full_page().drawing, PALETTE, tmp_path / "page.pdf", version=version)
@@ -555,7 +580,7 @@ def test_a_version_there_is_not_is_refused(tmp_path):
         export.save_pdf(_full_page().drawing, PALETTE, tmp_path / "page.pdf", version="Completed", painting=painting)
 
 
-@pytest.mark.parametrize("version", [Version.COMPLETED, Version.TINTED])
+@pytest.mark.parametrize("version", [Version.COMPLETED, Version.TINTED, Version.VALUES])
 def test_a_paint_s_path_runs_along_no_boundary_twice_where_two_regions_of_it_touch(tmp_path, version):
     # On the full page the 2 mm square, region 4, lies in region 0, and both take paint 0: their boundary divides no
     # paint, so the path round paint 0 doesn't run along it, once for each, which a viewer would draw as a seam.
@@ -578,7 +603,7 @@ def test_a_paint_s_path_runs_along_no_boundary_twice_where_two_regions_of_it_tou
         assert steps and max(steps.values()) == 1
 
 
-@pytest.mark.parametrize("version", [Version.COMPLETED, Version.TINTED])
+@pytest.mark.parametrize("version", [Version.COMPLETED, Version.TINTED, Version.VALUES])
 def test_a_paint_s_path_is_smoothed_as_the_page_s_lines_are(tmp_path, monkeypatch, version):
     rendered, painting = _painted_full_page()
     smoothing = []

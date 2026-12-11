@@ -26,7 +26,7 @@ PROG = "tessellatum-cli"
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
 COMMANDS = ("convert", "settings", "models")
 FORMATS = ("pdf", "png", "svg", "palette", "project")
-VARIANTS = ("page", "completed", "tinted", "lines")
+VARIANTS = ("page", "completed", "tinted", "lines", "values")
 PALETTE_FORMATS = ("gpl", "ase", "swatches")
 TILE_SHEETS = ("a4", "letter", "a3", "tabloid")  # ``core.tiling.TILE_SHEETS``, by name, any case
 MAX_OVERLAP = 50.0  # mm (``core.tiling.MAX_OVERLAP_MM``)
@@ -157,8 +157,8 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument("-f", "--format", metavar="LIST", type=_listed(FORMATS), default=["pdf"],
                      help="pdf, png, svg, palette, project, by commas (default: pdf)")
     out.add_argument("--variant", metavar="LIST", type=_listed(VARIANTS), default=["page"],
-                     help="page, completed (painted in), tinted (the painting guide), lines (without numbers), by "
-                          "commas, for PDFs, PNGs and SVGs (default: page)")
+                     help="page, completed (painted in), tinted (the painting guide), lines (without numbers), values "
+                          "(painted in grays), by commas, for PDFs, PNGs and SVGs (default: page)")
     size = out.add_mutually_exclusive_group()
     size.add_argument("--dpi", type=_positive(float), default=600.0, help="a PNG's resolution (default: 600)")
     size.add_argument("--pixels", metavar="N", type=_positive(int), help="instead: a PNG's long edge in pixels")

@@ -55,11 +55,11 @@ from tessellatum.app.jobs import (
 from tessellatum.app.recovery import RecoveryStore, Snapshot
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, measures, mixing, models, page_facts, pipeline, subject, swatches, tiling
+from tessellatum.core import difficulty, export, looks, measures, mixing, models, page_facts, pipeline, subject, swatches, tiling
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import LEAVE_BLANK, MODEL_MISSING, NOTICES, OLD_RUNTIME, GeneratedPage
+from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, OLD_RUNTIME, GeneratedPage
 from tessellatum.core.strokes import (
     CUT_KINDS,
     ERASE,
@@ -2331,8 +2331,8 @@ class MainWindow(QMainWindow):
 
     # -- Background: Leave blank ---------------------------------------------------------------------------------
     def _tell_notice(self, page: GeneratedPage) -> None:
-        """Why ``page``, asked to leave its background blank, kept it, in the banner: once a picture and reason, with
-        the subject model's download offered where it is missing."""
+        """Why ``page``, asked to leave its background blank or keep its subject in color, couldn't, in the banner:
+        once a picture and reason, with the subject model's download offered where it is missing."""
         notice = page.notice
         told = (id(self.current_image_bgr), notice)
         if notice is None or told == self._told_notice:
@@ -2341,7 +2341,7 @@ class MainWindow(QMainWindow):
             return
         self._told_notice = told
         actions = []
-        if notice == MODEL_MISSING:
+        if notice in (MODEL_MISSING, IN_COLOR + MODEL_MISSING):
             size = models.model(subject.CUTOUT_MODEL).size_mb
             actions.append((translate("main_window", "Download ({size} MB)").format(size=size),
                             lambda: self.download_subject_model(start=True)))
@@ -2391,10 +2391,12 @@ class MainWindow(QMainWindow):
         """Why Keep and Blank can't be used on the page shown, though the brush can, or None if they can."""
         page = self.current_page
         model = page.model if page is not None else None
-        if model is None or model.handling.background != LEAVE_BLANK:
-            return translate("main_window", "Keep and Blank correct the subject that Background: Leave blank cuts "
-                                            "out: choose it first.")
-        if page.notice in (MODEL_MISSING, OLD_RUNTIME):
+        cuts = model is not None and (model.handling.background == LEAVE_BLANK or (
+            model.handling.subject_in_color and model.handling.look != looks.COLORS))
+        if not cuts:
+            return translate("main_window", "Keep and Blank correct the subject that Background: Leave blank or "
+                                            "Subject in color cuts out: choose one first.")
+        if page.notice in (MODEL_MISSING, OLD_RUNTIME, IN_COLOR + MODEL_MISSING, IN_COLOR + OLD_RUNTIME):
             return translate("main_window", "Keep and Blank need the subject model, as Leave blank does.")
         return None
 
@@ -3897,7 +3899,7 @@ class MainWindow(QMainWindow):
     def _recipes(self, page: GeneratedPage):
         """What ``page``'s legend recipes are mixed for, and them: (None, None) if the legend shows none; the mixed
         ones kept, as the legend is drawn again and again; or ``_NOT_MIXED`` if they aren't yet."""
-        paints = self.controls.listed_paints()
+        paints = self.controls.snapshot().recipe_paints()  # in One paint, its paint, white and black
         if self.controls.get_legend_detail() != NAME_RECIPE or not paints:
             return None, None
         key = (tuple(page.palette_rgb), paints)
@@ -3975,6 +3977,7 @@ class MainWindow(QMainWindow):
                 Version.COMPLETED: translate("main_window", "completed"),
                 Version.TINTED: translate("main_window", "tinted"),
                 Version.LINES: translate("main_window", "lines"),
+                Version.VALUES: translate("main_window", "values"),
             }[version]
             if fmt == "PNG":
                 dpi = self.controls.get_export_dpi(max(width_mm, height_mm))

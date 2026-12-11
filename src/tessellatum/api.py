@@ -68,7 +68,10 @@ def _models_folder() -> Path | None:
 models.set_user_folder_finder(_models_folder)
 PRESETS: tuple[str, ...] = tuple(difficulty.PRESETS)  # the built-in difficulty presets, easiest first
 PAPERS: tuple[str, ...] = tuple(print_size.PAPERS)  # the papers by name (and a custom size, see ``settings``)
-VARIANTS = {"page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED, "lines": Version.LINES}
+VARIANTS = {
+    "page": Version.PAGE, "completed": Version.COMPLETED, "tinted": Version.TINTED, "lines": Version.LINES,
+    "values": Version.VALUES,
+}
 FORMATS = {"pdf": "PDF", "png": "PNG", "svg": "SVG", "palette": "Palette"}
 SETTINGS_FORMAT = "tessellatum-settings"
 SETTINGS_VERSION = 1
@@ -155,7 +158,8 @@ class SettingInfo:
 # The document's field for each choice of the registry (``snapshot._CHOICE_FIELDS``, the other way round).
 _FIELDS = {"preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend_detail": "legend",
            "colors_from": "colors_from", "mix_paints": "mix", "line_art": "line_art", "detail": "detail",
-           "text": "text", "background": "background", "legend_facts": "legend_facts"}
+           "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
+           "look_colors": "look_colors", "subject_in_color": "subject_in_color"}
 
 
 def setting_names() -> list[SettingInfo]:
@@ -236,6 +240,8 @@ def _paper_named(name: str) -> tuple[str, tuple[float, float] | None]:
 
 
 def _choice_value(choice, value):
+    if choice.kind == registry.PAINTS:
+        return _look_colors(choice, value)
     if choice.kind == registry.BOOL:
         if isinstance(value, bool):
             return value
@@ -249,6 +255,40 @@ def _choice_value(choice, value):
         if option.casefold() == str(value).strip().casefold():
             return option
     raise SettingsError(f"{choice.name} is one of {', '.join(choice.options)}, not {value!r}")
+
+
+def _look_colors(choice, value) -> tuple:
+    """The look's colors ``value`` names: (name, RGB) pairs as they are; or text, colors parted by ";", each a paint
+    of a sample kit by its name (its pigment code may be left out: "burnt sienna") or a hex code ("#8A4426"), a
+    picked color with no name and so no recipes."""
+    from tessellatum.core import paint_kits
+    import re
+
+    if isinstance(value, (tuple, list)) and all(isinstance(p, (tuple, list)) for p in value):
+        colors = tuple((str(name), tuple(int(c) for c in rgb)) for name, rgb in value)
+        reason = choice.check(colors)
+        if reason is not None or not all(0 <= c <= 255 for _n, rgb in colors for c in rgb):
+            raise SettingsError(f"{choice.name}: {reason or 'a color is out of 0-255'}")
+        return colors
+    tubes = {}
+    for kit in paint_kits.KITS:
+        for name, rgb in kit.paints:
+            tubes.setdefault(name.casefold(), (name, rgb))
+            tubes.setdefault(name.split(" (")[0].casefold(), (name, rgb))
+    found = []
+    for part in str(value).split(";"):
+        text = part.strip()
+        if not text:
+            continue
+        code = re.fullmatch(r"#?([0-9a-fA-F]{6})", text)
+        rgb = None if code is None else tuple(int(code.group(1)[i:i + 2], 16) for i in (0, 2, 4))
+        if rgb is not None:
+            found.append(("", rgb))
+        elif text.casefold() in tubes:
+            found.append(tubes[text.casefold()])
+        else:
+            raise SettingsError(f"{choice.name}: {text!r} is neither a sample kit's paint nor a hex code (#8A4426)")
+    return tuple(found)
 
 
 def _number(setting, value) -> float:
@@ -391,7 +431,8 @@ class Page:
 
     def image(self, variant: str = "page"):
         """The page drawn as a picture (a Pillow RGB image, the page's own pixels, without the legend): ``"page"``,
-        ``"completed"`` (painted in), ``"tinted"`` or ``"lines"`` (without its numbers)."""
+        ``"completed"`` (painted in), ``"tinted"``, ``"lines"`` (without its numbers) or ``"values"`` (painted in
+        grays as light as its paints)."""
         return self._page.image(_version(variant))
 
     def warnings(self, format: str, dpi: float | None = None,  # noqa: A002 - the API's word
@@ -424,8 +465,9 @@ class Page:
     def _recipes(self):
         """The legend's recipes, mixed once, if it prints them."""
         if "recipes" not in self._kept:
-            wanted = exporting.wants_recipes(self.settings.legend, self.settings.paints)
-            self._kept["recipes"] = (exporting.mix_recipes(self._page.palette_rgb, self.settings.paints) if wanted
+            paints = self.settings.recipe_paints()
+            wanted = exporting.wants_recipes(self.settings.legend, paints)
+            self._kept["recipes"] = (exporting.mix_recipes(self._page.palette_rgb, paints) if wanted
                                      else None)
         return self._kept["recipes"]
 
@@ -494,7 +536,7 @@ def _writing(path: Path, write):
 def save_pdf(page: Page, path, *, variant: str = "page", tile: str | bool | None = None,
              overlap_mm: float = tiling.OVERLAP_MM) -> Path:
     """``page`` as a PDF at ``path``: the ``variant`` ("page", "completed" painted in, "tinted" painting guide,
-    "lines" without its numbers) as vector art on its paper, then its legend. With ``tile`` ("A4", "Letter", "A3",
+    "lines" without its numbers, "values" painted in grays) as vector art on its paper, then its legend. With ``tile`` ("A4", "Letter", "A3",
     "Tabloid", or True: Letter for a paper sized in inches, else A4), the page is printed over sheets of it that overlap
     by ``overlap_mm``, after a map of how they join, and the legend on that paper. Written whole or not at all. Raises
     ``WriteError``, or ``SettingsError`` for a sheet or an overlap there isn't."""

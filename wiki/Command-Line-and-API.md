@@ -40,7 +40,7 @@ input is made once, in sorted order. A pattern or a name matching nothing is rep
 |---|---|---|
 | `-o PATH` | beside each input | a folder (made if missing; with `-r`, its subfolders repeat the input's), or a file name when the run writes one file |
 | `-f LIST` | `pdf` | `pdf`, `png`, `svg`, `palette`, `project`, by commas |
-| `--variant LIST` | `page` | `page`, `completed` (painted in), `tinted` (the painting guide), `lines` (without numbers), for PDFs, PNGs and SVGs |
+| `--variant LIST` | `page` | `page`, `completed` (painted in), `tinted` (the painting guide), `lines` (without numbers), `values` (painted in grays), for PDFs, PNGs and SVGs |
 | `--dpi N` / `--pixels N` | 600 dpi | a PNG's resolution, or its long edge in pixels |
 | `--tile [SHEET]` | off | a PDF's page over overlapping sheets of `a4`, `letter`, `a3` or `tabloid`, after a map of how they join; alone, `letter` for a paper sized in inches, else `a4` (put it after the inputs, or give the sheet) |
 | `--overlap MM` | 10 | how much of the page neighboring tiled sheets both print, 0 to 50 |
@@ -48,7 +48,7 @@ input is made once, in sorted order. A pattern or a name matching nothing is rep
 | `--overwrite` | off | replace files that exist; otherwise they are skipped and reported, so a run made again makes only what is missing |
 | `-n`, `--dry-run` | off | say what would be written, write nothing |
 
-Files are named `NAME.pdf`; with several levels `NAME-Beginner.pdf`; a variant adds `-completed`, `-tinted` or `-lines`. Two
+Files are named `NAME.pdf`; with several levels `NAME-Beginner.pdf`; a variant adds `-completed`, `-tinted`, `-lines` or `-values`. Two
 inputs that would write the same file (`a/cat.jpg` and `b/cat.png` into one folder) are refused, never overwritten.
 Every file is written to a temporary name beside it and renamed into place: a failure or Ctrl-C never leaves half a
 file.
@@ -158,7 +158,7 @@ for warning in page.warnings("png", dpi=100):
 | `read_settings(path)`, `settings_text(settings)` | settings files, read and written |
 | `framed(settings, framing)` | the picture framed (`Framing`: mirrored, quarter turns, straightened, cropped) |
 | `make_page(picture, settings, progress=, cancel=, preview=)` | a `Page`, made as the Export makes it (or, with `preview=True`, as the app previews it: smaller, quicker); `progress` gets shares 0 to 1, `cancel` returning True raises `Cancelled` |
-| `Page.image(variant)` | the page drawn as a Pillow image: `page`, `completed`, `tinted`, `lines` |
+| `Page.image(variant)` | the page drawn as a Pillow image: `page`, `completed`, `tinted`, `lines`, `values` |
 | `save_pdf`, `save_png`, `save_svg`, `save_palette`, `save_project` | files, written whole or not at all; `save_pdf(page, path, tile="A4", overlap_mm=10)` prints the page over sheets (`tile=True`: Letter for a paper sized in inches, else A4) |
 | `Page.sheets(tile, overlap_mm)`, `Page.warnings(format, dpi=, palette_format=, tile=)` | how many sheets a tiled PDF takes, (columns, rows); what an export is warned of |
 | `setting_names()`, `PRESETS`, `PAPERS`, `VARIANTS` | what can be set |

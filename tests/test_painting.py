@@ -1,11 +1,14 @@
 """The page painted in: the completed version, every region in its paint under the picture's ink, and the tinted one,
-the page under a faint wash of its paint."""
+the page under a faint wash of its paint, and the values one, the painting in the grays of its paints' lightness."""
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from tessellatum.core.painting import TINT_OPACITY, Painting, Version, completed, render_version, tint_rgb, tinted
+from tessellatum.core.color import bgr_to_lab
+from tessellatum.core.painting import (
+    TINT_OPACITY, Painting, Version, completed, render_version, tint_rgb, tinted, value_rgb, values,
+)
 from tessellatum.core.render import LABEL_GRAY, LINE_GRAY, PAPER
 
 PALETTE = [(200, 40, 40), (40, 160, 60), (20, 20, 120)]
@@ -113,5 +116,32 @@ def test_the_lines_version_is_the_page_drawn_without_its_numbers():
     assert drawn.mode == "RGB" and (np.asarray(drawn) == LINE_GRAY).all()
     with pytest.raises(ValueError, match="lines version"):
         render_version(Version.LINES, page, _painting())
-    # Added last, so the versions kept before it keep their places (shortcuts, stored projects).
-    assert [v.value for v in Version] == ["Page", "Completed", "Tinted", "Lines"]
+    # Each added last, so the versions kept before it keep their places (shortcuts, stored projects).
+    assert [v.value for v in Version] == ["Page", "Completed", "Tinted", "Lines", "Values"]
+
+
+def test_a_paint_s_value_is_the_gray_as_light_as_it():
+    for rgb in [*PALETTE, (255, 255, 255), (0, 0, 0), (255, 220, 0), (90, 40, 200)]:
+        gray = value_rgb(rgb)
+        assert gray[0] == gray[1] == gray[2]
+        lightness = bgr_to_lab(np.array([rgb[::-1], gray], dtype=np.uint8))[:, 0]
+        assert abs(lightness[0] - lightness[1]) < 0.25  # an 8-bit gray step is at most about 0.4 L*
+    assert value_rgb((255, 255, 255)) == (255, 255, 255) and value_rgb((0, 0, 0)) == (0, 0, 0)
+    # Yellow is light, violet dark, as a value sketch shows them, though both are strong colors.
+    assert value_rgb((255, 220, 0))[0] > 200 > 100 > value_rgb((90, 40, 200))[0]
+
+
+def test_the_values_version_is_the_completed_painting_in_its_paints_grays():
+    ink = np.zeros((8, 12), dtype=np.uint8)
+    ink[6, 1] = 255
+    painting = _painting(ink, ink_gray=30)
+
+    drawn = np.asarray(render_version(Version.VALUES, Image.new("RGB", (12, 8), "white"), painting))
+    np.testing.assert_array_equal(drawn, np.asarray(values(painting)))
+    ids = painting.region_id_map
+    for region, paint in enumerate(painting.region_color):
+        assert (drawn[(ids == region) & (ink == 0)] == value_rgb(PALETTE[paint])).all()
+    assert (drawn[ids < 0] == PAPER).all() and (drawn[6, 1] == 30).all()  # bare paper, and the ink on top
+    assert painting.palette_rgb == PALETTE  # the painting itself is left in its colors
+    with pytest.raises(ValueError, match="values version"):
+        render_version(Version.VALUES, Image.new("RGB", (12, 8), "white"), None)

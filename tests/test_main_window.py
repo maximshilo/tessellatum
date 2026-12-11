@@ -1333,7 +1333,7 @@ def test_keep_and_blank_wait_for_leave_blank(drive, tmp_path, monkeypatch):
     commands = window.commands
     assert commands["brush_more"].isEnabled()
     assert not commands["brush_keep"].isEnabled() and not commands["brush_blank"].isEnabled()
-    assert "choose it first" in commands["brush_keep"].toolTip()
+    assert "choose one first" in commands["brush_keep"].toolTip()
     window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
     window.generate_preview()
     drive.wait()

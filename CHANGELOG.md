@@ -4,6 +4,75 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.76] - 2026-12-11
+
+### Changed
+- The README's screenshot shows the window as it is now: the sidebar's width today, and the Show row folded into
+  its list, as it is at that size with the Values view.
+
+## [2.0.75] - 2026-12-11
+
+### Changed
+- **Subject in color** takes the subject's colors from **My paints**, and their mixes with **Mix colors from my
+  paints**, each mix with its recipe: in a look, Colors from and mixing are back on while Subject in color is. The
+  background keeps the look's steps it has without the paints. In One paint, the recipes mix from the look's paint,
+  white and black, and your paints.
+
+## [2.0.74] - 2026-12-11
+
+### Added
+- User Guide: **Preparing your picture**, what to do (and not) to a picture before making its page, from the feature
+  research's measurements.
+- Quality benchmarks: **Pages in a look**, the looks' targets and their measurements over the 17 photos and
+  paintings.
+
+## [2.0.73] - 2026-12-11
+
+### Added
+- **Subject in color** (with a look): the subject keeps its own colors, the background takes the look. The subject is
+  cut out as Background: Leave blank cuts it (the subject model; Keep and Blank correct it), feathered over half a
+  millimeter; a color on both sides of its edge becomes two, the subject's and the look's. Without a subject to cut
+  out, the whole page is in the look, and the page says why. `--set subject_in_color=on`.
+
+## [2.0.72] - 2026-12-11
+
+### Added
+- **Sepia** and **Duotone**, looks: Sepia, every color the warm brown as light as it, near-black brown to cream;
+  Duotone, a run between two colors picked beside the look, the shadows' and the lights', as a two-ink print. From
+  the command line and the API: `--set look=Duotone --set "look_colors=#5A143C;#FADCA0"`.
+
+## [2.0.71] - 2026-12-11
+
+### Added
+- **One paint**, a look: every color one paint mixed with white or black, as light as it, by the same Kubelka-Munk
+  model as the recipes. The paint is picked beside the look: one of your paints, a sample kit's tube, or any color.
+  With Name and recipe, the legend says how to mix each color from the paint, Titanium white and Mars black (a picked
+  color is no tube: hex and RGB instead). From the command line and the API: `--set look="One paint"
+  --set look_colors="burnt sienna"` (a kit's tube by name, or a hex code).
+
+## [2.0.70] - 2026-12-11
+
+### Added
+- **Look** (Colors page): the colors the page is made in. **Colors**, the picture's own, as before; **Grays**, every
+  color the gray as light as it (its CIE L*), a study in values. Faces, subject, text and line art's ink are found on
+  the picture in its colors, then the colors, regions and edits are made of it in the look. While a look is on,
+  Colors from and mixing are off (the paints listed are kept). From the command line and the API:
+  `--set look=Grays`, `settings(look="Grays")`.
+- **Look's color margin** (Colors page, set by the level): how far apart a look's colors keep, in place of the color
+  margin: 6 ΔE00 at Beginner down to 4 at Realistic, so a coarse page in grays has fewer, clearer values.
+- Projects keep the look: format 6, which an older Tessellatum refuses rather than make the page in colors.
+
+### Benchmarks
+- `bench.py run --look Grays`: every page made in a look, scored against the picture in that look.
+
+## [2.0.69] - 2026-12-10
+
+### Added
+- A fifth version of the page, **Values**: the page painted in grays, each region in the gray as light as its legend
+  color (its CIE L*), to check the painting's values, light against dark. Two colors of the same lightness show as one
+  gray. On the canvas (View > Values, Ctrl+6), in every export (PNG, PDF, SVG, tiled PDF), and from the command line
+  and the API as the variant `values`. The legend stays in color.
+
 ## [2.0.68] - 2026-12-09
 
 ### Added

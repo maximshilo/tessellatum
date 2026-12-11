@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Mapping
 
-from tessellatum.core import difficulty, settings, swatches, tiling
+from tessellatum.core import difficulty, looks, settings, swatches, tiling
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.painting import Version
@@ -76,7 +76,8 @@ def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_
 _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
-    "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts",
+    "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
+    "look_colors": "look_colors", "subject_in_color": "subject_in_color",
 }
 
 
@@ -96,6 +97,11 @@ class DocumentSettings:
     detail: bool = True
     text: bool = True
     background: str = AS_IS
+    look: str = looks.COLORS  # the colors the page is made in (``core.looks``)
+    # The colors the look is made with, (name, (r, g, b)) each, a picked color's name empty: One paint's paint. Kept
+    # whatever the look, as the paints are; a look takes as many as it needs, the rest from ``looks.anchors_for``.
+    look_colors: tuple = ()
+    subject_in_color: bool = False  # in a look, the subject kept in its own colors
     strokes: tuple = ()  # the painter's detail strokes (``core.strokes.DetailStroke``), in the order painted
     edits: tuple = ()  # the painter's region edits (``core.edits.RegionEdit``), in the order made
     # How the picture is framed before its page is made (``core.framing``). The strokes and edits stay in the
@@ -168,14 +174,34 @@ class DocumentSettings:
         return FactsSettings(**self._owned(settings.FACTS), on_legend=self.legend_facts)
 
     def paints_used(self) -> tuple:
-        """The paints the page takes its colors from: none unless Colors from is My paints."""
-        return self.paints if self.colors_from == MY_PAINTS else ()
+        """The paints the page takes its colors from: none unless Colors from is My paints, and none in a look,
+        which makes the colors itself, unless it keeps the subject in color, whose colors they are then."""
+        if self.colors_from != MY_PAINTS:
+            return ()
+        return self.paints if self.look == looks.COLORS or self.subject_in_color else ()
+
+    def look_anchors(self) -> tuple:
+        """The colors the page's look is made with: as many as it takes (none in Colors and Grays)."""
+        return looks.anchors_for(self.look, self.look_colors)
+
+    def recipe_paints(self) -> tuple:
+        """The paints the legend's recipes are mixed from, (name, RGB) each: in One paint, its paint, white and
+        black (none for a picked color, which is no tube), and the paints a subject kept in color takes its colors
+        from; in any other look, the paints listed."""
+        if self.look == looks.ONE_PAINT:
+            own = looks.recipe_paints(self.look, self.look_anchors())
+            if not own:
+                return ()
+            names = {name for name, _rgb in own}
+            return own + tuple(paint for paint in self.paints_used() if paint[0] not in names)
+        return self.paints
 
     def handling(self) -> Handling:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
-            **switches, **self._owned(settings.HANDLING), background=self.background,
+            **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
+            look_colors=self.look_anchors(), subject_in_color=self.subject_in_color,
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
             paints=paints, mix_paints=bool(paints) and self.mix,
         )

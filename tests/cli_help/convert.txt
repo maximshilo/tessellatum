@@ -24,7 +24,8 @@ output:
                               is written; by default beside each input
   -f LIST, --format LIST      pdf, png, svg, palette, project, by commas (default: pdf)
   --variant LIST              page, completed (painted in), tinted (the painting guide), lines
-                              (without numbers), by commas, for PDFs, PNGs and SVGs (default: page)
+                              (without numbers), values (painted in grays), by commas, for PDFs,
+                              PNGs and SVGs (default: page)
   --dpi DPI                   a PNG's resolution (default: 600)
   --pixels N                  instead: a PNG's long edge in pixels
   --tile [SHEET]              print a PDF's page over sheets of a4, letter, a3 or tabloid that

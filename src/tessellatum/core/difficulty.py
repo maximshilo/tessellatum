@@ -32,6 +32,10 @@ DETAIL_WEIGHT = 2
 PAPER_BLACK_LSTAR = 25.0
 
 
+# How far apart a look's colors keep, by default (see ``look_margin_de00``).
+LOOK_MARGIN_DE00 = 4.0
+
+
 @dataclass(frozen=True)
 class DifficultyParams:
     """Parameters that control how granular the generated coloring page is.
@@ -92,10 +96,14 @@ class DifficultyParams:
     sharpest_corner_deg: float = SHARPEST_CORNER_DEG
     corner_contrast_de00: float = CORNER_CONTRAST_DE00
     paper_black_lstar: float = 0.0
+    look_margin_de00: float = LOOK_MARGIN_DE00
 
 
-def _level(num_colors: int, min_region_area_mm2: float, min_width_mm: float, blur_sigma: float) -> DifficultyParams:
-    """A preset. The levels, which the user chose from their own pages, differ only in these four settings."""
+def _level(
+    num_colors: int, min_region_area_mm2: float, min_width_mm: float, blur_sigma: float, look_margin_de00: float
+) -> DifficultyParams:
+    """A preset. The levels, which the user chose from their own pages, differ only in these four settings, and in
+    how far apart a look's colors keep (``look_margin_de00``: see ``core.looks``)."""
     return DifficultyParams(
         num_colors=num_colors,
         min_region_area_mm2=min_region_area_mm2,
@@ -108,6 +116,7 @@ def _level(num_colors: int, min_region_area_mm2: float, min_width_mm: float, blu
         sharpest_corner_deg=180.0,
         corner_contrast_de00=0.0,
         paper_black_lstar=PAPER_BLACK_LSTAR,
+        look_margin_de00=look_margin_de00,
     )
 
 
@@ -115,12 +124,16 @@ def _level(num_colors: int, min_region_area_mm2: float, min_width_mm: float, blu
 # colors 4 ΔE00 apart, as the screen shows them and as paper with a black of L* 25 does, settles the edges a long way while holding them to the picture's, gives faces and the subject
 # a quarter of the smallest region, and rounds corners to the brush.
 PRESETS: dict[str, DifficultyParams] = {
-    "Beginner": _level(16, 10.0, 1.0, 1.2),
-    "Easy": _level(20, 8.0, 0.8, 1.0),
-    "Medium": _level(24, 6.0, 0.7, 0.9),
-    "Hard": _level(28, 4.0, 0.6, 0.8),
-    "Realistic": _level(32, 2.0, 0.5, 0.7),
+    "Beginner": _level(16, 10.0, 1.0, 1.2, 6.0),
+    "Easy": _level(20, 8.0, 0.8, 1.0, 5.5),
+    "Medium": _level(24, 6.0, 0.7, 0.9, 5.0),
+    "Hard": _level(28, 4.0, 0.6, 0.8, 4.5),
+    "Realistic": _level(32, 2.0, 0.5, 0.7, 4.0),
 }
+# A look's colors are steps of lightness alone (or nearly), so a picture whose detail is texture in lightness splits
+# into more regions than its color page; spacing them further apart at the coarse levels gives fewer, clearer values.
+# Measured on the 17 photos and paintings, One paint at Beginner against the color page: at 4 ΔE00 the median page
+# had 18% more regions, 7 more than 20% more; at 6, 13% fewer, 2 more than 20% more (looks D-003).
 
 # Bounds of the Custom settings, by field. The app's sliders and ``custom_params`` keep to them.
 #
@@ -149,6 +162,7 @@ CUSTOM_RANGES: dict[str, tuple[float, float]] = {
     "sharpest_corner_deg": (5.0, 180.0),
     "corner_contrast_de00": (0.0, 60.0),
     "paper_black_lstar": (0.0, 40.0),
+    "look_margin_de00": (2.0, 20.0),
 }
 # The fields that take whole numbers.
 _INTEGER_FIELDS = frozenset({"num_colors", "detail_weight"})
