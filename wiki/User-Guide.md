@@ -539,7 +539,7 @@ records the resolution that prints it on this paper.
   theory, as the recipes are), so its tints and shades are its own, not its hue made lighter: ultramarine's tints
   turn sky blue, burnt sienna's a pale peach. The picture's lightness is spread from the black to the white, the
   darkest pixel the black, the lightest the white. With **Name and recipe** on the legend, each color says how to mix
-  it from the paint, white and black ("3 Titanium white", "1 Burnt sienna"); on the 17 photos and paintings every one
+  it from the paint, white and black ("3 Titanium white", "1 Burnt sienna"); on three photos in five paints every one
   mixes within 5 ΔE00, 0.6-1.2 on average. A picked color is no tube, so its legend gives each color's hex and RGB
   instead.
 - **Sepia**: every color the warm brown as light as it, as an old photograph's print: from a near-black brown through
