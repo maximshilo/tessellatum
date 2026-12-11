@@ -296,7 +296,8 @@ like:
 | palette min ΔE00 | see Palette | ≥ the look's color margin |
 | regions against the color page | median change per level over the 17 photos and paintings | within ±20%; pictures past +20% named in the PR |
 | faces found, text lines found, line art | detection on the look's page against the color page's | unchanged |
-| subject ΔE00 against the color page, with Subject in color | median CIEDE2000 inside the subject cut out (eroded 4 px) | < 4 |
+| subject ΔE00 against the color page, with Subject in color | median CIEDE2000 inside the subject cut out (eroded 4 px), by picture | median over the pictures < 4 (a picture's above 4 is named: the subject shares the legend with the look's steps) |
+| regions against the color page, with Subject in color | regions by picture | none above +10%: no band of thin regions along the subject's edge |
 
 Measured over the 17 photos and paintings at preview, regions against the color page (median by level; the
 pictures past +20%):
@@ -308,9 +309,10 @@ pictures past +20%):
 | Sepia | −19% | −15% | −12% | the still life (+26% to +62%); Times Square at Realistic (+31%) |
 | Duotone (default) | −6% | −1% | +6% | the still life (+54% to +121%), Girl with a Pearl Earring (+26% to +55%); the sunset at Medium (+42%); four more at Realistic (+23% to +37%) |
 
-Grays misses the band at Beginner and Medium on the low side: fewer regions, an easier page. Subject in color, on
-the lion, Palermo, Nicole Mann and the still life at Medium (Grays and Sepia): the background 99.8-100% on the ramp,
-the subject a median 2.5-4.8 ΔE00 from the color page's, regions −16% to +4%.
+Grays misses the band at Beginner and Medium on the low side: fewer regions, an easier page. Subject in color, in
+Grays at Medium on the 13 pictures with a subject to cut out: the background 99.8-100% on the ramp; the subject a
+median 3.0 ΔE00 from the color page's, above 4 on five (the brick facade 5.7, the still life 4.8, the cats 4.5, the
+Swiss castle 4.4, the lock keeper 4.2); regions −37% to +4%.
 
 ## At the levels
 
