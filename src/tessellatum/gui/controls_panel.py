@@ -1529,6 +1529,22 @@ class ControlsPanel(QWidget):
         """One more region edit, made after the others, called ``label`` to undo."""
         self.set_edits((*self._edits, edit), label)
 
+    def colors_from_reason(self) -> str | None:
+        """Why the page's colors can't come from the painter's paints with the choices as they are (a look makes
+        them), or None if they can."""
+        return settings.choice("colors_from").disabled_reason(self._chosen())
+
+    def use_as_paints(self, paints: tuple) -> None:
+        """The paints listed become ``paints`` (name, RGB each) and the page takes its colors from them, mixing off, so
+        the next page is made in those colors only: one edit to undo (a series of pages in one palette)."""
+        self.edit_label = translate("controls_panel", "Use These Colors as My Paints")
+        self._paints = distinct(paints)
+        self.colors_from_combo.setCurrentText(MY_PAINTS)
+        self.mix_check.setChecked(False)
+        self._show_paints()
+        self._save()
+        self.paints_changed.emit()
+
     def listed_paints(self) -> tuple:
         """The paints listed, (name, RGB) each, whether or not the page takes its colors from them: what the legend's
         recipes are mixed from."""

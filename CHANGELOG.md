@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.78] - 2026-12-12
+
+### Added
+- **Edit > Colors > Use These Colors as My Paints** (also on a color's right-click menu in the palette): your paints
+  become the page's colors, named as the legend names them, and Colors from becomes My paints with mixing off, in one
+  step to undo. The pages you make next take their colors from those only: a series of pictures in one palette.
+
 ## [2.0.77] - 2026-12-12
 
 ### Added
