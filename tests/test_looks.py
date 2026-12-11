@@ -240,18 +240,24 @@ def test_a_subject_in_color_keeps_its_colors_and_its_background_takes_the_look(l
     picture = api.open_picture(FACE)
     colors = api.make_page(picture, api.settings("Medium"), preview=True)
     page = api.make_page(picture, api.settings("Medium", look=look, subject_in_color=True), preview=True)
+    in_look = api.make_page(picture, api.settings("Medium", look=look), preview=True)
     assert page._page.model.in_color and page._page.notice is None
     shown, painted = _painted(page)
     before, painted_before = _painted(colors)
+    looked, painted_looked = _painted(in_look)
     cut = _cut_out(FACE, shown.shape[:2])
     ring = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
     outside = ~cv2.dilate(cut, ring).astype(bool) & painted
-    inside = cv2.erode(cut, ring).astype(bool) & painted & painted_before
+    inside = cv2.erode(cut, ring).astype(bool) & painted & painted_before & painted_looked
     ramp = looks.ramp(look).astype(np.int64) @ np.array([65536, 256, 1])
     assert np.isin(shown[outside].astype(np.int64) @ np.array([65536, 256, 1]), ramp).mean() > 0.99
-    distance = ciede2000(bgr_to_lab(before[inside].reshape(-1, 1, 3)).reshape(-1, 3),
-                         bgr_to_lab(shown[inside].reshape(-1, 1, 3)).reshape(-1, 3))
-    assert np.median(distance) < 4.0  # measured 2.5: about the color margin, as the colors are found again
+    def distance(made):  # the median ΔE00 inside the subject from the color page
+        return np.median(ciede2000(bgr_to_lab(before[inside].reshape(-1, 1, 3)).reshape(-1, 3),
+                                   bgr_to_lab(made[inside].reshape(-1, 1, 3)).reshape(-1, 3)))
+
+    # Measured 2.6 here, against 11 (Grays) and 18 (Sepia) for the subject in the look; the colors found differ by
+    # platform (4.5 on macOS), so the subject is held to much nearer the color page than the look's own page is.
+    assert distance(shown) < min(6.0, distance(looked) / 2)
     assert page.regions <= colors.regions * 1.1  # no band of slivers along the subject's edge (measured -16% to +4%)
 
 
