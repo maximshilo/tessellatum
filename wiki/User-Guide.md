@@ -408,6 +408,31 @@ are (a crop here makes the same page as the picture cropped in another app); str
 Your detail strokes and region edits stay where you painted them on the picture whatever its framing. An edit the
 crop leaves out is kept, and listed as not made, "outside the picture's frame"; framed wider, it is made again.
 
+### Preparing your picture
+
+Tessellatum smooths the picture, finds its colors and draws its regions itself, so most editing done beforehand is
+lost or gets in the way. What helps and what doesn't (measured on the sample pictures at Medium):
+
+- **Crop to the subject.** The page's detail goes where the picture is: a tight crop (Edit > Frame Picture) gives the
+  subject more of it.
+- **Don't sharpen.** Sharpening adds 8-69% more regions and many numbers squeezed onto lines, and can make a photo
+  read as line art; little of the sharpening shows on the page.
+- **Don't blur or posterize first.** Smoothing does it better: a blur beforehand moves the lines off the picture's
+  edges, and a posterized picture is reduced to colors twice. Leave cartoons and comics unblurred and without glow:
+  their ink softens and stops reading as line art.
+- **Reduce noise and heavy grain** if you can: noise adds about a fifth more regions, and the grain itself doesn't
+  reach the page.
+- **Descreen a scanned print.** A picture from a magazine or a book is made of halftone dots; scanned as is, the page
+  is drawn from the dots. Use your scanner's descreen setting.
+- **Contrast, vignette, glow and saturation pass through as they are.** Use them if you like what they do; the app
+  doesn't need them. A page is a little less colorful than its photo (4-8%), as a region takes its pixels' average
+  color.
+- **Dark photos need no lightening:** the page already keeps near-blacks apart on paper. Lightening the shadows a lot
+  trades a few dark colors for a page further from the photo.
+- **For a page in a look** (Grays, One paint, Sepia, Duotone), colors of the same lightness become one: a red flower
+  on green leaves as light as it loses its edge. If an edge matters, check the picture in grays first, or keep the
+  subject in color.
+
 ## Projects
 
 **File > Save Project** keeps the work as a `.tessellatum` file, to open again later, on this computer or another:
