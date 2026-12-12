@@ -134,6 +134,11 @@ COMMANDS = (
     Command("clear_edits", "&Clear Region Edits", EDIT, "Take away every edit of the regions", submenu=REGIONS_MENU),
     # The legend's colors (palette-tools).
     Command("use_colors_as_paints", "&Use These Colors as My Paints", EDIT, "Make the page's colors your paints, and take the colors of the pages you make next from them: one palette for a series", submenu=COLORS_MENU),
+    Command("change_color", "&Change Color…", EDIT, "Paint every region of the color picked in the palette in another "
+            "color, its legend number kept: one of your paints or a color of your own; one within the color margin of "
+            "another legend color merges into it", submenu=COLORS_MENU),
+    Command("merge_color", "&Merge Color Into…", EDIT, "Make every region of the color picked in the palette another "
+            "legend color: the legend is a color shorter, and no line divides the color they join", submenu=COLORS_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
     Command("cancel", "&Cancel", GENERATE, "Stop making the page", "cancel", ("Esc",)),

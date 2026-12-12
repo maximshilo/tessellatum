@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QCursor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -111,7 +111,7 @@ from tessellatum.gui.paints_dialog import pick_color
 from tessellatum.gui.palette_inspector import swatch
 from tessellatum.core import edits as region_edits
 from tessellatum.core.color_names import hex_code
-from tessellatum.core.edits import MERGE, RECOLOR, SPLIT, RegionEdit
+from tessellatum.core.edits import CHANGE_COLOR, MERGE, MERGE_COLORS, RECOLOR, SPLIT, RegionEdit
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
 from tessellatum.gui.i18n import term, translate
 from tessellatum.gui.model_download import ModelDownloadDialog
@@ -719,9 +719,20 @@ class MainWindow(QMainWindow):
         commands["recolor_region"].triggered.connect(lambda: self._popup_region_menu(self.recolor_menu))
         commands["merge_region"].triggered.connect(lambda: self._popup_region_menu(self.merge_menu))
         commands["clear_edits"].triggered.connect(self.clear_edits)
+        # The color picked in the palette, changed or merged on every region that has it (Edit > Colors).
+        self.change_color_menu = QMenu(translate("main_window", "Change Color"), self)
+        self.merge_color_menu = QMenu(translate("main_window", "Merge Color Into"), self)
+        self.change_color_menu.aboutToShow.connect(self._fill_change_color_menu)
+        self.merge_color_menu.aboutToShow.connect(self._fill_merge_color_menu)
+        self.inspector.color_selected.connect(lambda _index: self._sync_palette_commands())
         commands["use_colors_as_paints"].triggered.connect(self.use_colors_as_paints)
         self._colors_as_paints_tip = commands["use_colors_as_paints"].toolTip()
-        self.inspector.menu_actions = (commands["use_colors_as_paints"],)
+        self._color_edit_tips = {command_id: commands[command_id].toolTip()
+                                 for command_id in ("change_color", "merge_color")}
+        commands["change_color"].triggered.connect(lambda: self._popup_palette_menu(self.change_color_menu))
+        commands["merge_color"].triggered.connect(lambda: self._popup_palette_menu(self.merge_color_menu))
+        self.inspector.menu_actions = (commands["use_colors_as_paints"], self.change_color_menu,
+                                       self.merge_color_menu)
         commands["recolor_tool"].setIconText(translate("main_window", "Recolor"))  # its button's, on the island
         commands["merge_tool"].setIconText(translate("main_window", "Merge"))
         commands["erase_edits"].setIconText(translate("main_window", "Eraser"))
@@ -2685,10 +2696,106 @@ class MainWindow(QMainWindow):
         return None if reason is None else term(reason)
 
     def _sync_palette_commands(self) -> None:
+        if not isValid(self.inspector.list):
+            return  # the window torn down: its palette is deleted before it
         command = self.commands["use_colors_as_paints"]
         reason = self._palette_reason()
         command.setEnabled(reason is None)
         command.setToolTip(self._colors_as_paints_tip if reason is None else f"{reason} {self._colors_as_paints_tip}")
+        reason = self._color_edit_reason()
+        for command_id, tip in self._color_edit_tips.items():
+            self.commands[command_id].setEnabled(reason is None)
+            self.commands[command_id].setToolTip(tip if reason is None else f"{reason} {tip}")
+        for menu in (self.change_color_menu, self.merge_color_menu):
+            menu.setEnabled(reason is None)
+
+    def _color_edit_reason(self) -> str | None:
+        """Why the color picked in the palette can't be changed or merged, or None if it can."""
+        page = self.current_page
+        if page is None or page.model is None:
+            return translate("main_window", "Make a page first: the edits change its colors.")
+        index = self.inspector.selected()
+        if index is None or not 0 <= index < len(page.palette_rgb):
+            return translate("main_window", "Pick a color in the palette first.")
+        return None
+
+    def _color_regions(self, index: int) -> list[int]:
+        """The page's regions in legend color ``index``, the largest first."""
+        model = self.current_page.model
+        ids = model.region_id_map
+        colors = np.asarray(model.region_color)
+        sizes = np.bincount(ids[ids >= 0].ravel(), minlength=len(colors))[: len(colors)]
+        regions = np.flatnonzero((colors == index) & (sizes > 0))
+        return sorted(regions.tolist(), key=lambda region: (-int(sizes[region]), region))
+
+    def _color_anchor(self, index: int) -> tuple[float, float] | None:
+        """The point an edit names legend color ``index`` by: its largest region's (see ``edits.anchor``), most likely
+        the same color on a page made again."""
+        regions = self._color_regions(index)
+        return region_edits.anchor(self.current_page.model.region_id_map, regions[0]) if regions else None
+
+    def _popup_palette_menu(self, menu: QMenu) -> None:
+        """Open ``menu``, of the color picked in the palette, beside it in the palette (or under the pointer)."""
+        if self._color_edit_reason() is not None:
+            return
+        item = self.inspector._item(self.inspector.selected())
+        if item is not None and self.inspector.list.isVisible():
+            rect = self.inspector.list.visualItemRect(item)
+            menu.popup(self.inspector.list.viewport().mapToGlobal(rect.bottomLeft()))
+        else:
+            menu.popup(QCursor.pos())
+
+    def _fill_change_color_menu(self) -> None:
+        """Change Color's menu, as it opens: as Recolor's, for the color picked in the palette."""
+        index = self.inspector.selected()
+        if self._color_edit_reason() is not None:
+            self.change_color_menu.clear()
+            return
+        own = tuple(self.current_page.palette_rgb[index])
+        self._fill_color_menu(self.change_color_menu, own, self.change_color, True,
+                              translate("main_window", "Change Color"))
+
+    def _fill_merge_color_menu(self) -> None:
+        """Merge Color Into's menu, as it opens: the legend's other colors."""
+        menu = self.merge_color_menu
+        menu.clear()
+        index = self.inspector.selected()
+        if self._color_edit_reason() is not None:
+            return
+        page = self.current_page
+        names = list(page.color_names)
+        for other, rgb in enumerate(page.palette_rgb):
+            if other == index:
+                continue
+            name = names[other] if other < len(names) else ""
+            text = translate("main_window", "Color {0}").format(other + 1) + (f", {name}" if name else "")
+            action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), text)
+            action.triggered.connect(lambda _checked=False, c=other: self.merge_color(c))
+
+    def change_color(self, rgb: tuple[int, int, int]) -> None:
+        """Paint every region of the color picked in the palette in ``rgb``: an edit to undo, and the page made
+        again."""
+        index = self.inspector.selected()
+        if self._color_edit_reason() is not None:
+            return
+        point = self._color_anchor(index)
+        if point is None:
+            return
+        rgb = tuple(int(v) for v in rgb)
+        self._add_edit(RegionEdit(CHANGE_COLOR, (point,), rgb), point, translate("main_window", "Change Color"),
+                       (self._color_regions(index), rgb))
+
+    def merge_color(self, into: int) -> None:
+        """Make every region of the color picked in the palette legend color ``into``: an edit to undo, and the page
+        made again."""
+        index = self.inspector.selected()
+        if self._color_edit_reason() is not None or into == index:
+            return
+        point, target = self._color_anchor(index), self._color_anchor(into)
+        if point is None or target is None:
+            return
+        self._add_edit(RegionEdit(MERGE_COLORS, (point, target)), target, translate("main_window", "Merge Colors"),
+                       (self._color_regions(index), tuple(self.current_page.palette_rgb[into])))
 
     def page_colors_as_paints(self) -> tuple:
         """The page's legend colors as paints, (name, RGB) each: named as the legend names them (a name the legend

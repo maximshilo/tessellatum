@@ -56,15 +56,16 @@ from tessellatum.app.snapshot import (
 )
 from tessellatum.core import settings, swatches, tiling
 from tessellatum.core.painting import Version
+from tessellatum.core.edits import COLORED
 from tessellatum.core.edits import KINDS as EDIT_KINDS
-from tessellatum.core.edits import RECOLOR, RegionEdit
+from tessellatum.core.edits import RegionEdit
 from tessellatum.core.framing import IDENTITY, MAX_ANGLE, Framing
 from tessellatum.core.strokes import KINDS as STROKE_KINDS
 from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH, DetailStroke
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 6
+FORMAT_VERSION = 7
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -337,9 +338,9 @@ def _edits_from_json(edits) -> tuple:
         _expect(points_in_all <= MAX_EDIT_POINTS, "its region edits have too many points")
         _expect(all(isinstance(p, list) and len(p) == 2 and all(_number(v) and 0 <= v <= 1 for v in p) for p in points),
                 "a region edit in it has a point off the picture")
-        if kind == RECOLOR:
+        if kind in COLORED:
             _expect(isinstance(rgb, list) and len(rgb) == 3
-                    and all(type(c) is int and 0 <= c <= 255 for c in rgb), "a recolor in it has no color")
+                    and all(type(c) is int and 0 <= c <= 255 for c in rgb), f"a {kind} in it has no color")
             rgb = tuple(rgb)
         try:
             kept.append(RegionEdit(kind, tuple((p[0], p[1]) for p in points), rgb))
@@ -407,8 +408,15 @@ def _from_5(data: dict) -> dict:
     return {**data, "format_version": 6}
 
 
+def _from_6(data: dict) -> dict:
+    """Version 6 (2.0.70 to 2.0.79) to 7 (2.0.80, a legend color changed or merged on every region that has it):
+    nothing to change, since a version 6 project has no such edit. Version 7 says that an older Tessellatum, which
+    doesn't know those edits, refuses the project as a newer one's instead of as a broken one."""
+    return {**data, "format_version": 7}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
-_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5}
+_MIGRATIONS: dict[int, object] = {1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6}
 
 
 def _migrate(data: dict) -> dict:

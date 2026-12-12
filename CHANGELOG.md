@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.80] - 2026-12-12
+
+### Added
+- **Edit > Colors > Change Color…** and **Merge Color Into…** (also on a color's right-click menu in the palette):
+  every region of the color picked becomes another color, its legend number kept (a paint, a color of your own, or
+  with mixing what your paints mix to nearest it), or joins another legend color, the legend a color shorter and no
+  line dividing the color. A change within the color margin of another legend color merges into it. Both are region
+  edits: listed, undone, kept in projects and made again on a page made again.
+
+### Changed
+- Projects are format 7: an older Tessellatum refuses one as a newer version's rather than as broken.
+
 ## [2.0.79] - 2026-12-12
 
 ### Added
