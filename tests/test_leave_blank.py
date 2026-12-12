@@ -71,8 +71,7 @@ def test_leave_blank_is_the_fourth_background_choice():
     assert api.settings(background="Leave blank").handling().background == pipeline.LEAVE_BLANK
 
 
-@pytest.mark.parametrize("state, code", [(subject.MISSING, pipeline.MODEL_MISSING),
-                                         (subject.OLD_RUNTIME, pipeline.OLD_RUNTIME)])
+@pytest.mark.parametrize("state, code", [(subject.MISSING, pipeline.MODEL_MISSING)])
 def test_without_the_cut_out_the_page_is_as_is_and_says_why(tmp_path, monkeypatch, state, code):
     monkeypatch.setattr(subject, "cutout_state", lambda: state)
     picture = _picture(tmp_path)

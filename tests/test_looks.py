@@ -271,11 +271,11 @@ def test_a_subject_in_color_keeps_its_colors_and_its_background_takes_the_look(l
 
 
 def test_without_its_cut_out_a_subject_in_color_is_in_the_look_throughout_and_says_why(monkeypatch):
-    monkeypatch.setattr(subject, "cutout_state", lambda: subject.OLD_RUNTIME)
+    monkeypatch.setattr(subject, "cutout_state", lambda: subject.MISSING)
     pipeline.clear_cache()
     page = api.make_page(api.open_picture(FACE), api.settings("Medium", look="Grays", subject_in_color=True),
                          preview=True)
-    assert page._page.notice == pipeline.IN_COLOR + pipeline.OLD_RUNTIME
+    assert page._page.notice == pipeline.IN_COLOR + pipeline.MODEL_MISSING
     assert "whole page is in the look" in pipeline.NOTICES[page._page.notice]
     assert not page._page.model.in_color and _gray(page._page.palette_rgb)
     line_art = api.make_page(api.open_picture(LINE_ART),

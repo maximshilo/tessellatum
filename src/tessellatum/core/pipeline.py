@@ -58,8 +58,8 @@ AS_IS, SIMPLER, SIMPLEST, LEAVE_BLANK = "As is", "Simpler", "Simplest", "Leave b
 BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_UNIT // 4, LEAVE_BLANK: WEIGHT_UNIT // 4}
 # Why a page asked to leave its background blank was made as is instead (``GeneratedPage.notice``), by code, as the
 # window, the API and the command line tell it.
-MODEL_MISSING, OLD_RUNTIME, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
-    "subject-model-missing", "subject-runtime-old", "no-subject", "subject-fills-frame", "line-art"
+MODEL_MISSING, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
+    "subject-model-missing", "no-subject", "subject-fills-frame", "line-art"
 )
 # A color the painter always uses that isn't on the page (``Handling.always_use``): nothing in the picture is nearest
 # it, or it is within the margin of another of them.
@@ -69,8 +69,6 @@ IN_COLOR = "in-color-"
 NOTICES = {
     MODEL_MISSING: "Leaving the background blank needs the subject model, which isn't here, so the background is kept "
                    "as is. Download it once: in the app, or with tessellatum-cli models download.",
-    OLD_RUNTIME: "Leaving the background blank needs ONNX Runtime 1.25 or later (on Python 3.11 or later), so the "
-                 "background is kept as is.",
     NO_SUBJECT: "No one subject stands out from this picture's background, so the background is kept as is. If the "
                 "subject is small, crop to it (Frame) and leave the background blank again.",
     FILLS_FRAME: "The subject fills the picture: there is no background to leave blank, so it is kept as is.",
@@ -79,8 +77,6 @@ NOTICES = {
     IN_COLOR + MODEL_MISSING: "Keeping the subject in color needs the subject model, which isn't here, so the whole "
                               "page is in the look. Download it once: in the app, or with tessellatum-cli models "
                               "download.",
-    IN_COLOR + OLD_RUNTIME: "Keeping the subject in color needs ONNX Runtime 1.25 or later (on Python 3.11 or later), "
-                            "so the whole page is in the look.",
     IN_COLOR + NO_SUBJECT: "No one subject stands out from this picture's background, so the whole page is in the "
                            "look. If the subject is small, crop to it (Frame) and try again.",
     IN_COLOR + FILLS_FRAME: "The subject fills the picture, so the whole page is in its colors' look: there is no "
@@ -1379,9 +1375,8 @@ def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
     filling it."""
     if line_art:
         return None, LINE_ART
-    state = subject.cutout_state()
-    if state != subject.READY:
-        return None, OLD_RUNTIME if state == subject.OLD_RUNTIME else MODEL_MISSING
+    if subject.cutout_state() != subject.READY:
+        return None, MODEL_MISSING
     try:
         kept = detect_cutout(image_bgr, resized)
         doubt = cutout_doubt(image_bgr)

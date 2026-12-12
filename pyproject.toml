@@ -1,9 +1,9 @@
 [project]
 name = "tessellatum"
-version = "2.0.83"
+version = "2.0.84"
 description = "Turn any picture into a paint-by-numbers (color-by-number) page for paints, pencils, markers or digital art, with computer vision and on-device neural networks."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "Maxim Shilo" }]
 keywords = [
     "paint-by-numbers", "color-by-number", "computer-vision", "image-processing", "image-segmentation",
@@ -29,10 +29,8 @@ dependencies = [
     "Pillow>=10.2",
     "numba>=0.61",
     # Runs the bundled text detection network (core/text.py) and the subject cut-out (core/subject.py), whose deformable
-    # convolution (DeformConv) it runs from 1.25, which needs Python 3.11. On 3.10, 1.20 runs the rest; Leave blank says
-    # its runtime is too old.
-    "onnxruntime>=1.25; python_version >= '3.11'",
-    "onnxruntime>=1.20; python_version < '3.11'",
+    # convolution (DeformConv) it runs from 1.25.
+    "onnxruntime>=1.25",
     # Mozilla's certificates, trusted beside the system's when the app downloads a model (core/models.py): a system
     # store missing an intermediate certificate would otherwise fail the download.
     "certifi>=2024.2.2",

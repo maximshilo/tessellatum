@@ -211,10 +211,14 @@ needs_cutout = pytest.mark.skipif(
 )
 
 
+def test_the_runtime_installed_runs_the_cut_out_s_deformable_convolution():
+    # The package requires ONNX Runtime 1.25, the first with DeformConv, so no fallback is kept for an older one.
+    import onnxruntime
+
+    assert tuple(int(part) for part in onnxruntime.__version__.split(".")[:2]) >= (1, 25)
+
+
 def test_the_cut_out_says_why_it_can_t_run(monkeypatch):
-    monkeypatch.setattr(subject, "runtime_version", lambda: (1, 24, 9))
-    assert subject.cutout_state() == subject.OLD_RUNTIME and not subject.cutout_available()
-    monkeypatch.setattr(subject, "runtime_version", lambda: (1, 25, 0))
     monkeypatch.setattr(subject.models, "locate", lambda key: None)
     assert subject.cutout_state() == subject.MISSING and not subject.cutout_available()
 
