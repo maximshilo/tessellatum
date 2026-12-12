@@ -160,7 +160,7 @@ _FIELDS = {"preset": "preset", "tone": "tone", "paper": "paper", "medium": "medi
            "colors_from": "colors_from", "mix_paints": "mix", "line_art": "line_art", "detail": "detail",
            "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
            "look_colors": "look_colors", "subject_in_color": "subject_in_color",
-           "fewest_paints": "fewest_paints"}
+           "fewest_paints": "fewest_paints", "always_use": "always_use"}
 
 
 def setting_names() -> list[SettingInfo]:

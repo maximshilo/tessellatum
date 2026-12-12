@@ -64,8 +64,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
   Runtime cuts the subject out to its edge, to paint it alone on a blank, sketched background.
 - **Scene text detection:** PP-OCR's Differentiable Binarization network on ONNX Runtime; lettering is traced at
   sub-pixel accuracy and printed as vector outlines.
-- **Unsupervised learning:** k-means++ clustering in CIELAB for the palette; histogram-based color selection for line
-  art.
+- **Unsupervised learning:** k-means++ clustering in CIELAB for the palette, or Lloyd's algorithm around colors the
+  painter holds fixed; histogram-based color selection for line art.
 
 **Image analysis**
 - Edge-preserving bilateral filtering and perceptual color science (CIELAB, CIEDE2000, black point compensation for

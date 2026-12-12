@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.81] - 2026-12-12
+
+### Added
+- **Always use** (Regions, under Colors from, with The picture): colors the page always has, exactly, picked from
+  your paints, the sample kits or any color, up to 12. K-means holds them fixed while it finds the rest of the colors
+  around them (Lloyd's algorithm, seeded as k-means++), the merge merges the picture's colors near one into it, and
+  one of your paints keeps its name on the legend. A color the picture has nothing near isn't on the page, and the
+  page says so. Kept in projects and settings files (`always_use`).
+- Measured on the 15 photographs at Medium: with three of the Basic acrylics fixed, the page's mean ΔE00 from the
+  picture is +0.16 on average; with three colors picked from the picture, −0.11. With none, pages are as they were.
+
 ## [2.0.80] - 2026-12-12
 
 ### Added

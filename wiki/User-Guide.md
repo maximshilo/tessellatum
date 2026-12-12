@@ -628,6 +628,16 @@ colors' lightness.
 Up to 256 paints; the list is kept for next time, and switching back to The picture keeps it. Choosing My paints with
 none listed opens the list.
 
+**Always use** (under Colors from, with The picture) holds colors the page always has, exactly: a tube you love, the
+color of a wall you're painting the picture for, or the palette of a series. Its button opens a menu of your paints,
+the sample kits' tubes and **Pick a Color…**; a color chosen is ticked, and choosing it again takes it off (**Use
+None** takes them all off). Up to 12. The page finds the rest of its colors around them: k-means holds them where they
+are while it moves the others, so each is painted where the picture is nearest it, and a color of the picture within
+the color margin of one is merged into it (a near-white background into your Titanium white, say). One of your paints
+keeps its name on the legend. A color nothing in the picture is near, or one within the margin of another you chose,
+isn't on the page, and the page says so. With My paints every color is yours already, and a look makes its colors
+itself, so Always use is off with either.
+
 **Mix colors from my paints** (under Colors from, with My paints) lets the page also take colors mixed from two of
 your paints, in 1 + 1, 2 + 1 or 3 + 1 parts, where the picture has colors none of your paints comes close to. Your
 paints come first, chosen as without mixing; a mix is added only if it earns its place:

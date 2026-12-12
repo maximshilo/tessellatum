@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QLocale, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -446,6 +446,11 @@ class ControlsPanel(QWidget):
         colors_from_row.addWidget(self.paints_button)
         self.mix_check = QCheckBox(term(settings.choice("mix_paints").label))
         self.mix_check.setToolTip(term(MIX_TOOLTIP))
+        # The colors the page always has with Colors from: The picture, picked from a menu.
+        self._always_use: tuple = ()
+        self.always_use_button = QPushButton()
+        self.always_use_button.setAccessibleName(translate("controls_panel", "The colors the page always has"))
+        self.always_use_button.setToolTip(term(settings.ALWAYS_USE_TOOLTIP))
 
         self._switches: dict[str, QCheckBox] = {}
         for name in settings.SWITCHES:
@@ -607,7 +612,7 @@ class ControlsPanel(QWidget):
             "fewest_paints": self.fewest_check,
             **self._switches,
             "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
-            "subject_in_color": self.subject_color_check,
+            "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
         }
         self._lay_out(preset_row, colors_from_row)
 
@@ -633,6 +638,7 @@ class ControlsPanel(QWidget):
         self.paints_button.clicked.connect(self.edit_paints)
         self.look_paint_button.clicked.connect(lambda: self._pick_look_paint(0))
         self.look_second_button.clicked.connect(lambda: self._pick_look_paint(1))
+        self.always_use_button.clicked.connect(self._pick_always_use)
         self.resolution_unit.currentIndexChanged.connect(lambda _index: self._on_unit_changed())
         self.resolution_spin.valueChanged.connect(lambda _value: self._on_resolution_edited())
         for radio in (self.png_radio, self.pdf_radio, self.svg_radio, self.palette_radio):
@@ -798,6 +804,8 @@ class ControlsPanel(QWidget):
         if entry.name == "look_colors":
             return ", ".join(_paint_text(paint) for paint in looks.anchors_for(self.look_combo.currentText(),
                                                                                 self._look_colors)) or "—"
+        if entry.name == "always_use":
+            return ", ".join(_paint_text(paint) for paint in self._always_use) or translate("controls_panel", "none")
         if entry.name == "paints":
             count = len(self._paints)
             if not count:
@@ -1125,6 +1133,8 @@ class ControlsPanel(QWidget):
     def _choice_widget_value(self, name: str):
         if name == "look_colors":
             return self._look_colors
+        if name == "always_use":
+            return self._always_use
         widget = self.choice_widgets[name]
         return widget.isChecked() if isinstance(widget, QCheckBox) else widget.currentText()
 
@@ -1132,6 +1142,10 @@ class ControlsPanel(QWidget):
         if name == "look_colors":
             self._look_colors = tuple(value)
             self._show_look_paint()
+            return
+        if name == "always_use":
+            self._always_use = tuple(value)
+            self._show_always_use()
             return
         widget = self.choice_widgets[name]
         if isinstance(widget, QCheckBox):
@@ -1205,6 +1219,7 @@ class ControlsPanel(QWidget):
             self.background_combo.setCurrentText(AS_IS)
             self.look_combo.setCurrentText(looks.COLORS)
             self._look_colors = ()
+            self._always_use = ()
             self._show_paints()
             self._dpi, self._pixels = DEFAULT_DPI, None
             self.resolution_unit.setCurrentIndex(self.resolution_unit.findData(DPI))
@@ -1255,6 +1270,8 @@ class ControlsPanel(QWidget):
         self._store.setValue(settings.choice("look").key, self.look_combo.currentText())
         self._store.setValue(settings.choice("look_colors").key,
                              json.dumps([[name, list(rgb)] for name, rgb in self._look_colors]))
+        self._store.setValue(settings.choice("always_use").key,
+                             json.dumps([[name, list(rgb)] for name, rgb in self._always_use]))
         self._store.setValue(_UNIT_KEY, self._unit())
         self._store.setValue(_DPI_KEY, self._dpi)
         if self._pixels is not None:
@@ -1335,6 +1352,8 @@ class ControlsPanel(QWidget):
             if look in looks.LOOKS:
                 self.look_combo.setCurrentText(look)
             self._look_colors = _kept_look_colors(self._store.value(settings.choice("look_colors").key))
+            self._always_use = _kept_look_colors(
+                self._store.value(settings.choice("always_use").key))[: settings.ALWAYS_USE_MOST]
             self._show_paints()
             for key, attr in ((_DPI_KEY, "_dpi"), (_PIXELS_KEY, "_pixels")):
                 try:
@@ -1381,6 +1400,7 @@ class ControlsPanel(QWidget):
             background=self.background_combo.currentText(),
             look=self.look_combo.currentText(),
             look_colors=self._look_colors,
+            always_use=self._always_use,
             strokes=self._strokes,
             edits=self._edits,
             framing=self._framing,
@@ -1433,6 +1453,7 @@ class ControlsPanel(QWidget):
             self.background_combo.setCurrentText(snapshot.background)
             self.look_combo.setCurrentText(snapshot.look)
             self._look_colors = tuple(snapshot.look_colors)
+            self._always_use = tuple(snapshot.always_use)
             self._show_paints()
             self._strokes = snapshot.strokes
             self._edits = snapshot.edits
@@ -1593,6 +1614,91 @@ class ControlsPanel(QWidget):
         self._show_look_paint()
         self._save()
 
+    def _show_always_use(self) -> None:
+        """Always use's button: the colors chosen, by swatch and name, or None."""
+        colors = self._always_use
+        button = self.always_use_button
+        if not colors:
+            button.setIcon(QIcon())
+            button.setText(translate("controls_panel", "None…"))
+            return
+        button.setIcon(swatch_icon(tuple(colors[0][1])))
+        names = [_paint_text(paint) for paint in colors]
+        text = ", ".join(names[:2]) + (translate("controls_panel", " and {0} more").format(len(names) - 2)
+                                       if len(names) > 2 else "")
+        button.setText(text + "…")
+
+    def always_use(self) -> tuple:
+        """The colors the page always has with Colors from: The picture, (name, RGB) each, a picked one's name
+        empty."""
+        return self._always_use
+
+    def set_always_use(self, colors: tuple) -> None:
+        """The page always has ``colors`` ((name, RGB) each, at most ``ALWAYS_USE_MOST``): one edit to undo."""
+        colors = tuple((name, tuple(int(c) for c in rgb)) for name, rgb in colors)[: settings.ALWAYS_USE_MOST]
+        if colors == self._always_use:
+            return
+        self.edit_label = translate("controls_panel", "Always Use")
+        self._always_use = colors
+        self._show_always_use()
+        self._save()
+
+    def _pick_always_use(self) -> None:
+        """A menu of the colors the page always has, each to take off, and of those to add: the paints listed, each
+        sample kit's, or a color picked."""
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QColorDialog, QMenu
+
+        from tessellatum.core import paint_kits
+
+        menu = QMenu(self)
+        current = list(self._always_use)
+        held = {tuple(rgb) for _name, rgb in current}
+        full = len(current) >= settings.ALWAYS_USE_MOST
+
+        def toggle(paint) -> None:
+            rgb = tuple(paint[1])
+            if rgb in held:
+                self.set_always_use(tuple(p for p in current if tuple(p[1]) != rgb))
+            else:
+                self.set_always_use(tuple(current) + (paint,))
+
+        def add(target: QMenu, paint) -> None:
+            action = target.addAction(swatch_icon(tuple(paint[1])), _paint_text(paint))
+            action.setCheckable(True)
+            action.setChecked(tuple(paint[1]) in held)
+            action.setEnabled(tuple(paint[1]) in held or not full)
+            action.triggered.connect(lambda _checked=False, p=paint: toggle(p))
+
+        if current:
+            menu.addSection(translate("controls_panel", "Always used (click to take off)"))
+            for paint in current:
+                add(menu, paint)
+        if self._paints:
+            menu.addSection(translate("controls_panel", "My paints"))
+            for paint in self._paints:
+                add(menu, paint)
+        menu.addSection(translate("controls_panel", "Sample kits"))
+        for kit in paint_kits.KITS:
+            sub = menu.addMenu(kit.name)
+            for paint in kit.paints:
+                add(sub, paint)
+        menu.addSeparator()
+        other = menu.addAction(translate("controls_panel", "Pick a Color…"))
+        other.setEnabled(not full)
+
+        def pick() -> None:
+            color = QColorDialog.getColor(QColor(128, 128, 128), self, translate("controls_panel", "Always Use"))
+            if color.isValid():
+                toggle(("", (color.red(), color.green(), color.blue())))
+
+        other.triggered.connect(pick)
+        none = menu.addAction(translate("controls_panel", "Use None"))
+        none.setEnabled(bool(current))
+        none.triggered.connect(lambda: self.set_always_use(()))
+        button = self.always_use_button
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
+
     def _pick_look_paint(self, index: int = 0) -> None:
         """A menu of the colors the look's ``index``th can be: the paints listed, each sample kit's, or a color
         picked."""
@@ -1709,6 +1815,11 @@ class ControlsPanel(QWidget):
         reason = fewest.disabled_reason(chosen)
         self.fewest_check.setEnabled(reason is None)
         self.fewest_check.setToolTip(term(fewest.tooltip) if reason is None else f"{term(reason)} {term(fewest.tooltip)}")
+        always = settings.choice("always_use")
+        reason = always.disabled_reason(chosen)
+        self.always_use_button.setEnabled(reason is None)
+        self.always_use_button.setToolTip(
+            term(always.tooltip) if reason is None else f"{term(reason)} {term(always.tooltip)}")
         in_color = settings.choice("subject_in_color")
         reason = in_color.disabled_reason(chosen)
         self.subject_color_check.setEnabled(reason is None)
@@ -1725,6 +1836,7 @@ class ControlsPanel(QWidget):
         # Mixing, and its two thresholds, only mean something when the colors come from the paints.
         self._show_enablement()
         self._show_look_paint()
+        self._show_always_use()
         count = len(self._paints)
         self.paints_button.setText(
             translate("controls_panel", "Paints ({count})…").format(count=count)
