@@ -15,15 +15,17 @@ concurrency:
 
 jobs:
   pytest:
-    name: pytest (${{ matrix.name }}, Python 3.12)
+    name: pytest (${{ matrix.name }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false  # one platform's failure shouldn't hide the others' results
       matrix:
         include:
-          - { name: Windows, os: windows-latest }
-          - { name: Linux, os: ubuntu-latest }
-          - { name: macOS, os: macos-latest }
+          - { name: Windows, os: windows-latest, python: "3.12" }
+          - { name: Linux, os: ubuntu-latest, python: "3.12" }
+          - { name: macOS, os: macos-latest, python: "3.12" }
+          # The oldest Python the package allows (pyproject.toml's requires-python), so the floor is tested too.
+          - { name: Linux, os: ubuntu-latest, python: "3.11" }
     timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen  # the GUI tests drive real widgets without a display
@@ -33,7 +35,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
 

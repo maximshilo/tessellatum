@@ -23,7 +23,7 @@ recovery snapshots of unsaved work in its data folder (see [Recovery](User-Guide
 
 ## Run from source
 
-Python 3.10 or newer.
+Python 3.11 or newer.
 
 ```
 git clone https://github.com/maximshilo/tessellatum.git

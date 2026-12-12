@@ -441,7 +441,7 @@ class Page:
         """What writing the page as ``format`` ("pdf", "png", "svg", "palette") gets warned of (at ``dpi``, a PNG's; as
         ``palette_format``, a palette's; tiled onto ``tile``, a PDF's, as ``save_pdf`` takes it), as the Export dialog
         warns; first, on a page asked to leave its background blank but made as is, why (codes
-        ``subject-model-missing``, ``subject-runtime-old``, ``no-subject``, ``subject-fills-frame``, ``line-art``)."""
+        ``subject-model-missing``, ``no-subject``, ``subject-fills-frame``, ``line-art``)."""
         fmt = FORMATS.get(format)
         if fmt is None:
             raise SettingsError(f"there is no format {format!r}: {', '.join(FORMATS)}")

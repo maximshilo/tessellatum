@@ -56,11 +56,9 @@ _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 # its own code does (RGB in [0, 1]); its last output is the map's logits.
 CUTOUT_MODEL = "subject-cutout"
 CUTOUT_INPUT = 768
-# The first ONNX Runtime with a deformable convolution (``DeformConv``), which the cut-out has; it needs Python 3.11.
-CUTOUT_RUNTIME = (1, 25)
-# Whether the cut-out can run here (``cutout_state``): ready, its model not here (missing or damaged), or an ONNX
-# Runtime too old to run it.
-READY, MISSING, OLD_RUNTIME = "ready", "missing", "old runtime"
+# Whether the cut-out can run here (``cutout_state``): ready, or its model not here (missing or damaged). Its deformable
+# convolution (``DeformConv``) needs ONNX Runtime 1.25, the least the package installs.
+READY, MISSING = "ready", "missing"
 
 _lock = threading.Lock()
 _net = None
@@ -110,10 +108,8 @@ def mask(probability: np.ndarray, size: tuple[int, int]) -> np.ndarray:
 
 
 def cutout_state() -> str:
-    """Whether the cut-out can run here: ``READY``, ``MISSING`` (its model isn't in the app's resources or downloaded,
-    or isn't the published file: see ``models``), or ``OLD_RUNTIME`` (ONNX Runtime older than ``CUTOUT_RUNTIME``)."""
-    if runtime_version() < CUTOUT_RUNTIME:
-        return OLD_RUNTIME
+    """Whether the cut-out can run here: ``READY``, or ``MISSING`` (its model isn't in the app's resources or
+    downloaded, or isn't the published file: see ``models``)."""
     return READY if models.available(CUTOUT_MODEL) else MISSING
 
 
@@ -122,28 +118,13 @@ def cutout_available() -> bool:
     return cutout_state() == READY
 
 
-def runtime_version() -> tuple[int, ...]:
-    """ONNX Runtime's version, as numbers: (1, 25, 0)."""
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        text = version("onnxruntime")
-    except PackageNotFoundError:
-        return (0,)
-    numbers = []
-    for part in text.split(".")[:3]:
-        digits = "".join(ch for ch in part if ch.isdigit())
-        numbers.append(int(digits) if digits else 0)
-    return tuple(numbers)
-
-
 def find_cutout(picture_bgr: np.ndarray) -> np.ndarray:
     """How likely each pixel of BiRefNet-lite's view of ``picture_bgr`` is to be its subject, to the pixel.
 
     ``picture_bgr`` is an HxWx3 uint8 picture. Returns a ``CUTOUT_INPUT`` x ``CUTOUT_INPUT`` float32 map in [0, 1] over
     the whole picture, squeezed to a square as the network saw it, like ``find_subject``'s: ``mask`` stretches it onto a
     page. Raises ``models.ModelMissing`` if the model isn't here (see ``cutout_available``), or won't load: a file
-    damaged after it was checked, or a runtime too old for it.
+    damaged after it was checked.
     """
     global _cutout
     picture = np.asarray(picture_bgr)

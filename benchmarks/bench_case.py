@@ -491,6 +491,7 @@ def main() -> int:
         page_options["handling"] = dataclasses.replace(
             page_options.get("handling", Handling()), background=args.background
         )
+        use_models_folder()  # before the page is made, so its cut-out finds a downloaded model
     if args.look != "Colors":
         from tessellatum.core.pipeline import Handling
 
@@ -885,6 +886,20 @@ def leave_blank_scores(result, background: str, image_info) -> dict:
     return scores
 
 
+def use_models_folder() -> None:
+    """Look for downloaded models in the app's models folder too, as the app and its command line do at start: a page
+    made with ``pipeline.generate`` alone looks only in the resources until a folder is set. Nothing in a version
+    without downloadable models."""
+    try:
+        from tessellatum.core import models
+    except ImportError:
+        return
+    if models.user_folder() is None:
+        from tessellatum.app.datadir import models_folder
+
+        models.set_user_folder(models_folder())
+
+
 def cutout_scores(pipeline, image_bgr, page_shape: tuple[int, int], image: Path) -> dict:
     """The subject cut out for Leave blank (``pipeline.detect_cutout``) against ``image``'s exact mask, on a page of
     ``page_shape`` (height, width), as ``found_subject_scores`` scores the subject found; None throughout without a
@@ -898,12 +913,9 @@ def cutout_scores(pipeline, image_bgr, page_shape: tuple[int, int], image: Path)
     path = subject_mask_path(image)
     if not path.exists() or not hasattr(pipeline, "detect_cutout"):
         return none
-    from tessellatum.core import models, subject
+    from tessellatum.core import subject
 
-    if models.user_folder() is None:
-        from tessellatum.app.datadir import models_folder
-
-        models.set_user_folder(models_folder())
+    use_models_folder()
     if not subject.cutout_available():
         return none
     h, w = page_shape

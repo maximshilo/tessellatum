@@ -59,7 +59,7 @@ from tessellatum.core import difficulty, export, looks, measures, mixing, models
 from tessellatum.core.difficulty import SCREEN_MEDIUM
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, OLD_RUNTIME, GeneratedPage
+from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, GeneratedPage
 from tessellatum.core.strokes import (
     CUT_KINDS,
     ERASE,
@@ -2414,7 +2414,7 @@ class MainWindow(QMainWindow):
         if not cuts:
             return translate("main_window", "Keep and Blank correct the subject that Background: Leave blank or "
                                             "Subject in color cuts out: choose one first.")
-        if page.notice in (MODEL_MISSING, OLD_RUNTIME, IN_COLOR + MODEL_MISSING, IN_COLOR + OLD_RUNTIME):
+        if page.notice in (MODEL_MISSING, IN_COLOR + MODEL_MISSING):
             return translate("main_window", "Keep and Blank need the subject model, as Leave blank does.")
         return None
 

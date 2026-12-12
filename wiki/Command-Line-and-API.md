@@ -99,7 +99,7 @@ console's code page.
 | `format`, `variant`, `level` | as asked; `level` is the preset named with `-p`, or null |
 | `preset`, `paper`, `size_mm` | the page's difficulty (Custom when changed), its paper, its printed size |
 | `regions`, `colors`, `difficulty`, `hours` | the page's facts, as the Analysis page tells them: the score 1 to 10 and what makes it so; the painting time, quick to slow |
-| `warnings` | each `code` (`low-dpi`, `small-numbers`, `procreate-split`, `one-sheet`), `message` and `values`; first, on a page asked to leave its background blank but made as is, why: `subject-model-missing`, `subject-runtime-old`, `line-art`, `no-subject`, `subject-fills-frame` |
+| `warnings` | each `code` (`low-dpi`, `small-numbers`, `procreate-split`, `one-sheet`), `message` and `values`; first, on a page asked to leave its background blank but made as is, why: `subject-model-missing`, `line-art`, `no-subject`, `subject-fills-frame` |
 | `error` | null, or `code` and `message`: `not-found`, `unreadable`, `too-large`, `bad-project`, `bad-settings`, `bad-resolution`, `exists`, `same-output`, `cannot-write`, `no-qt`, `internal` (a bug: please report it) |
 
 ## Exit codes

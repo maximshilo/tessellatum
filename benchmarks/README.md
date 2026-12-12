@@ -131,7 +131,10 @@ there by the columns scored on the exact masks (from 2.0.67): `subject ΔE00, ex
 `Leave blank misjudged`, each page left blank or kept as the manifest's `leave_blank`
 expects (`case.json` also has `left_blank` and the notice's code, `blank_notice`).
 Against another Leave blank run, every column compares as usual. It needs the subject
-model (`tessellatum-cli models download`); without it each page is made as is.
+model (`tessellatum-cli models download`); without it each page is made as is. A git
+ref's run is given the checkout's downloaded models (they're git-ignored, so its
+archive has none; from 2.0.84), so both sides of a comparison make their pages with
+the same model.
 `--look Grays` (from 2.0.70) makes every page in that Look and scores it against the
 picture in the same look: a gray page against the picture in colors would be all
 error. Compare such a run with a Colors run of the same version for what the look

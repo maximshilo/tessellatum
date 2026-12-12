@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/maximshilo/tessellatum/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/maximshilo/tessellatum?style=flat-square&color=1f4e79"></a>
   <a href="https://github.com/maximshilo/tessellatum/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/maximshilo/tessellatum/tests.yml?branch=main&style=flat-square&label=tests"></a>
-  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6?style=flat-square">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/github/license/maximshilo/tessellatum?style=flat-square"></a>
   <br>
@@ -131,7 +131,7 @@ unpack it anywhere and run it. No installer, no Python needed.
 picture in a folder, and `tessellatum.api` does the same from Python
 ([command line and API](https://github.com/maximshilo/tessellatum/wiki/Command-Line-and-API)).
 
-**From source** (Python 3.10+), on Windows:
+**From source** (Python 3.11+), on Windows:
 
 ```
 git clone https://github.com/maximshilo/tessellatum.git

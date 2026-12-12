@@ -312,9 +312,29 @@ def _materialize(ref: str):
                 tar.extractall(tmp, filter="data")
             else:  # pragma: no cover - Python without extraction filters
                 tar.extractall(tmp)
+        _add_downloaded_models(tmp / "src")
         yield tmp / "src", {"ref": ref, "commit": commit, "dirty": False}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _add_downloaded_models(src_dir: Path) -> None:
+    """Give a ref's extracted ``src_dir`` the downloadable models (``resources/models.json``) this checkout has in its
+    resources. They're git-ignored, so ``git archive`` leaves them out, and without them the ref's pages would differ
+    from the checkout's for that alone (Leave blank's cut-out would be missing). The ref's own manifest names the files,
+    and its ``core/models`` checks each against the size and SHA-256 it expects; a version before it has none."""
+    resources = src_dir / "tessellatum" / "resources"
+    manifest = resources / "models.json"
+    if not manifest.is_file():
+        return
+    for entry in json.loads(manifest.read_text(encoding="utf-8")).values():
+        here = REPO_ROOT / "src" / "tessellatum" / "resources" / entry["file"]
+        there = resources / entry["file"]
+        if here.is_file() and not there.exists():
+            try:
+                os.link(here, there)  # the same file, without copying ~90 MB per run
+            except OSError:
+                shutil.copyfile(here, there)
 
 
 def _default_label(target: dict) -> str:

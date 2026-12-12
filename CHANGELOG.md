@@ -4,6 +4,23 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.84] - 2026-12-12
+
+### Changed
+- Python 3.11 or newer is required (3.10 reached its end of life in October 2026, and CI never tested it). The
+  package now asks for ONNX Runtime 1.25 or later everywhere, the first that runs the subject cut-out's deformable
+  convolution. CI tests the oldest Python allowed, 3.11 on Linux, beside 3.12 on Windows, Linux and macOS.
+
+### Removed
+- The "ONNX Runtime too old" notice of Leave blank and Subject in color (code `subject-runtime-old` in the API's and
+  the command line's warnings): with ONNX Runtime 1.25 required, it can no longer happen.
+
+### Fixed
+- Benchmarks: a git ref's Leave blank run makes its pages with the subject cut-out's model, as the checkout's run
+  does. The model is git-ignored, so the ref's extracted source had none, and the case runner looked in the app's
+  models folder only after making the page: the ref's pages left nothing blank, and a comparison with the checkout
+  measured the model's absence.
+
 ## [2.0.83] - 2026-12-12
 
 ### Changed
