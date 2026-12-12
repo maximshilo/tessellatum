@@ -96,6 +96,10 @@ _KMEANS_LIGHTNESS_WEIGHT = 255 / 100
 # K-means asked again for the colors paper merges runs on every this many-th pixel, and every pixel then takes the
 # nearest of its colors: a full run each time would make a page a third slower.
 _REFILL_STRIDE = 4
+# K-means with the painter's colors fixed (``_fixed_kmeans``) moves its free centers over at most this many samples,
+# spread evenly through the picture; every sample then takes the nearest center. Over all of them, a page took twice
+# as long.
+_FIXED_SAMPLES = 150_000
 _OPENCV_LIGHTNESS_SCALE = 255 / 100
 # How many pixels are given their color at a time: the pixels-by-colors scores
 # of one block stay a few MB instead of the whole page's.
@@ -122,6 +126,7 @@ def quantize(
     mix: MixRule | None = None,
     faces: np.ndarray | None = None,
     within: np.ndarray | None = None,
+    fixed_bgr: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray] | tuple[np.ndarray, np.ndarray, tuple]:
     """Reduce ``image_bgr`` to at most ``num_colors`` flat, clearly different colors.
 
@@ -180,6 +185,11 @@ def quantize(
             for all: a page that leaves its background blank spends its
             colors on its subject. The others take the nearest color found.
             Not with ``ink``.
+        fixed_bgr: Fx3 uint8, colors the palette always has, exactly (the painter's Always use), or None. K-means
+            keeps them where they are while it moves the rest (``_fixed_kmeans``), the merge merges other colors
+            into them but never moves them, and on line art they take the place of the fills' colors near them. A
+            color within ``min_de00`` of one before it is dropped, as are those past ``num_colors``. Not with
+            ``paints_bgr``, whose colors are all the painter's.
 
     Returns:
         (label_map, palette_bgr):
@@ -193,6 +203,7 @@ def quantize(
                 paint (see ``mixed_palette``).
     """
     smoothed = _smooth(image_bgr, blur_sigma)
+    fixed = _fixed_colors(fixed_bgr, num_colors, min_de00)
 
     lab = cv2.cvtColor(smoothed, cv2.COLOR_BGR2LAB)
     fitted = None  # the pixels the colors are found from: all of them, unless there is ink and something besides it
@@ -205,7 +216,7 @@ def quantize(
         within = np.asarray(within, dtype=bool)
         if within.any() and not within.all():
             return _quantize_within(samples, lab.shape[:2], within, num_colors, seed, min_de00, paper_black_lstar,
-                                    keep, paints_bgr, mix, faces)
+                                    keep, paints_bgr, mix, faces, fixed)
     if paints_bgr is not None and len(paints_bgr) > 0:
         paints_bgr = np.asarray(paints_bgr, dtype=np.uint8).reshape(-1, 3)
         chosen_from = slice(None) if fitted is None else fitted.reshape(-1)
@@ -230,12 +241,15 @@ def quantize(
         kept = None if keep is None else np.asarray(keep, dtype=bool).reshape(-1)
         in_faces = None if faces is None else np.asarray(faces, dtype=bool).reshape(-1)
         weighed, weighed_kept = _toward_faces(samples, kept, in_faces, num_colors)
-        labels, palette_bgr = _kmeans_colors(weighed, num_colors, seed, min_de00, paper_black_lstar, weighed_kept)
+        labels, palette_bgr = _kmeans_colors(weighed, num_colors, seed, min_de00, paper_black_lstar, weighed_kept,
+                                             fixed)
         return labels[: len(samples)].reshape(lab.shape[:2]), palette_bgr
 
     samples = np.ascontiguousarray(samples[fitted.reshape(-1)])
     centers_lab = flat_color_palette(samples, num_colors, min_de00)
     palette_bgr = _lab_centers_to_bgr(centers_lab)
+    if fixed is not None:
+        centers_lab, palette_bgr = _with_fixed(centers_lab, palette_bgr, fixed, num_colors, min_de00)
     label_map = np.full(lab.shape[:2], len(palette_bgr), dtype=np.int32)
     label_map[fitted] = _nearest_color(samples, centers_lab)
     label_map[~fitted & ~ink] = _nearest_fitted(label_map, fitted)[~fitted & ~ink]
@@ -243,7 +257,7 @@ def quantize(
 
 
 def _quantize_within(samples, shape, within, num_colors, seed, min_de00, paper_black_lstar, keep, paints_bgr, mix,
-                     faces) -> tuple:
+                     faces, fixed=None) -> tuple:
     """``quantize``'s colors found from the ``within`` pixels of ``samples`` (the picture's, in OpenCV's 8-bit Lab, of
     ``shape``) alone, each of those labeled as ``quantize`` labels it, and every other pixel with the nearest color found
     (``_nearest_color``)."""
@@ -264,7 +278,8 @@ def _quantize_within(samples, shape, within, num_colors, seed, min_de00, paper_b
     else:
         in_faces = None if faces is None else np.asarray(faces, dtype=bool).reshape(-1)[inside]
         weighed, weighed_kept = _toward_faces(chosen, kept, in_faces, num_colors)
-        labels, palette_bgr = _kmeans_colors(weighed, num_colors, seed, min_de00, paper_black_lstar, weighed_kept)
+        labels, palette_bgr = _kmeans_colors(weighed, num_colors, seed, min_de00, paper_black_lstar, weighed_kept,
+                                             fixed)
         labels = labels[: len(chosen)]
     centers = cv2.cvtColor(np.asarray(palette_bgr, dtype=np.uint8).reshape(-1, 1, 3), cv2.COLOR_BGR2LAB)
     label_map = np.empty(len(samples), dtype=np.int32)
@@ -307,8 +322,12 @@ def _kmeans_colors(
     min_de00: float,
     paper_black_lstar: float = 0.0,
     kept: np.ndarray | None = None,
+    fixed: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """K-means over ``samples`` (Nx3 float32 Lab), then the merge: each sample's color, and the palette.
+
+    With ``fixed`` (Fx3 uint8 BGR, see ``_fixed_colors``), its colors are the first clusters, never moved nor merged
+    away, and in the palette exactly as given.
 
     With ``paper_black_lstar``, the merge goes on as the colors print (see
     ``_merge_close_colors``), and when that merges colors the screen's margin
@@ -318,7 +337,8 @@ def _kmeans_colors(
     than the screen's margin keeps, and where printing merges nothing it is the
     same page as without it.
     """
-    labels, centers_lab, group, on_screen = _fit_colors(samples, num_colors, seed, min_de00, paper_black_lstar, kept)
+    labels, centers_lab, group, on_screen = _fit_colors(samples, num_colors, seed, min_de00, paper_black_lstar, kept,
+                                                        fixed=fixed)
     colors = len(np.unique(group))
     asked = num_colors
     most = min(_MOST_CLUSTERS * num_colors, len(samples))
@@ -327,7 +347,8 @@ def _kmeans_colors(
             break
         asked = min(asked + on_screen - colors, most)
         refit = _fit_colors(
-            samples, asked, seed, min_de00, paper_black_lstar, kept, down_to=on_screen, stride=_REFILL_STRIDE
+            samples, asked, seed, min_de00, paper_black_lstar, kept, down_to=on_screen, stride=_REFILL_STRIDE,
+            fixed=fixed,
         )
         if len(np.unique(refit[2])) <= colors:  # asking for more freed nothing
             break
@@ -342,7 +363,10 @@ def _kmeans_colors(
 
     final_index = np.zeros(len(centers_lab), dtype=np.int32)  # cluster -> its color's place on the legend
     final_index[survivors] = rank
-    return final_index[group][labels].astype(np.int32), _lab_centers_to_bgr(kept_centers)[order]
+    palette_bgr = _lab_centers_to_bgr(kept_centers)
+    if fixed is not None:  # exactly the painter's, not as Lab's 8 bits bring them back
+        palette_bgr[: len(fixed)] = fixed  # the fixed clusters come first and all survive
+    return final_index[group][labels].astype(np.int32), palette_bgr[order]
 
 
 def _fit_colors(
@@ -354,12 +378,13 @@ def _fit_colors(
     kept: np.ndarray | None,
     down_to: int | None = None,
     stride: int = 1,
+    fixed: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
     """One k-means run and its merge: (each sample's cluster, the centers, each cluster's color, the screen's count).
 
     The last is how many colors the merge kept at the screen's margin, before
     it went on as the colors print. With ``stride``, k-means runs on every
-    ``stride``-th sample, and every sample then takes the nearest center.
+    ``stride``-th sample, and every sample then takes the nearest center. With ``fixed``, see ``_fixed_kmeans``.
     """
     criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, _KMEANS_MAX_ITERATIONS, _KMEANS_EPSILON)
     stretch = _KMEANS_LIGHTNESS_WEIGHT / _OPENCV_LIGHTNESS_SCALE
@@ -367,11 +392,17 @@ def _fit_colors(
         samples = samples.copy()
         samples[:, 0] *= stretch
     fitted = samples if stride <= 1 else np.ascontiguousarray(samples[::stride])
-    cv2.setRNGSeed(seed)
-    _compactness, labels, centers_lab = cv2.kmeans(
-        fitted, min(num_colors, len(fitted)), None, criteria, attempts=_KMEANS_ATTEMPTS, flags=cv2.KMEANS_PP_CENTERS
-    )
-    if fitted is not samples:
+    if fixed is not None:
+        fixed_lab = _bgr_to_cv_lab(fixed)
+        fixed_lab[:, 0] *= stretch
+        labels, centers_lab = _fixed_kmeans(samples, fitted, fixed_lab, num_colors, seed)
+    else:
+        cv2.setRNGSeed(seed)
+        _compactness, labels, centers_lab = cv2.kmeans(
+            fitted, min(num_colors, len(fitted)), None, criteria, attempts=_KMEANS_ATTEMPTS,
+            flags=cv2.KMEANS_PP_CENTERS,
+        )
+    if fitted is not samples and fixed is None:
         labels = _nearest_center(samples, centers_lab)
         used = np.bincount(labels, minlength=len(centers_lab)) > 0
         if not used.all():  # a center no sample is nearest: not a color of the picture, so not one of the page's
@@ -386,9 +417,93 @@ def _fit_colors(
     if paper_black_lstar > 0 and kept is not None:
         kept_pixels = np.bincount(labels, weights=kept.astype(np.float64), minlength=len(centers_lab))
     centers_lab, group, on_screen = _merge_close_colors(
-        centers_lab, pixels_per_color, min_de00, paper_black_lstar, kept_pixels, down_to
+        centers_lab, pixels_per_color, min_de00, paper_black_lstar, kept_pixels, down_to,
+        fixed_bgr=fixed,
     )
     return labels, centers_lab, group, on_screen
+
+
+def _fixed_colors(fixed_bgr: np.ndarray | None, num_colors: int, min_de00: float) -> np.ndarray | None:
+    """The colors ``quantize`` keeps as given (Fx3 uint8 BGR): ``fixed_bgr``, in order, but for each within
+    ``min_de00`` of one kept before it, and at most ``num_colors``; None for none."""
+    if fixed_bgr is None or len(fixed_bgr) == 0 or num_colors < 1:
+        return None
+    colors = np.asarray(fixed_bgr, dtype=np.uint8).reshape(-1, 3)
+    distance = pairwise_de00(colors)
+    taken: list[int] = []
+    for index in range(len(colors)):
+        if len(taken) < num_colors and all(distance[index, other] >= min_de00 for other in taken):
+            taken.append(index)
+    return np.ascontiguousarray(colors[taken])
+
+
+def _bgr_to_cv_lab(colors_bgr: np.ndarray) -> np.ndarray:
+    """Kx3 uint8 BGR colors in OpenCV's 8-bit Lab, as float32: the space k-means runs in."""
+    lab = cv2.cvtColor(np.asarray(colors_bgr, dtype=np.uint8).reshape(-1, 1, 3), cv2.COLOR_BGR2LAB)
+    return lab.reshape(-1, 3).astype(np.float32)
+
+
+def _fixed_kmeans(
+    samples: np.ndarray, fitted: np.ndarray, fixed_lab: np.ndarray, num_colors: int, seed: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """K-means over ``fitted`` (Nx3 float32; at most ``_FIXED_SAMPLES`` of them, evenly) with the ``fixed_lab``
+    centers held where they are: each of ``samples``' nearest center, and the centers, the fixed first, then the free
+    ones some sample is nearest.
+
+    OpenCV's ``kmeans`` moves every center, so this is Lloyd's algorithm, seeded as k-means++ is (each free center
+    drawn with chance by its squared distance from the centers there are, the fixed ones among them), and run to
+    OpenCV's limits (``_KMEANS_MAX_ITERATIONS``, ``_KMEANS_EPSILON``): each sample takes its nearest center, then each
+    free center moves to the mean of its samples.
+    """
+    fixed_count = len(fixed_lab)
+    free = max(0, min(num_colors, len(fitted)) - fixed_count)
+    centers = np.asarray(fixed_lab, dtype=np.float32)
+    if len(fitted) > _FIXED_SAMPLES:
+        fitted = np.ascontiguousarray(fitted[:: -(-len(fitted) // _FIXED_SAMPLES)])
+    if free:
+        rng = np.random.default_rng(seed)
+        points = fitted.astype(np.float64)
+        nearest = ((points[:, None, :] - centers[None].astype(np.float64)) ** 2).sum(axis=2).min(axis=1)
+        chosen = []
+        for _ in range(free):
+            total = nearest.sum()
+            index = int(rng.integers(len(points))) if total <= 0 else int(rng.choice(len(points), p=nearest / total))
+            chosen.append(points[index])
+            nearest = np.minimum(nearest, ((points - points[index]) ** 2).sum(axis=1))
+        centers = np.concatenate([centers, np.asarray(chosen, dtype=np.float32)])
+        for _ in range(_KMEANS_MAX_ITERATIONS):
+            labels = _nearest_center(fitted, centers)
+            counts = np.bincount(labels, minlength=len(centers))
+            sums = np.stack([np.bincount(labels, weights=fitted[:, c], minlength=len(centers)) for c in range(3)],
+                            axis=1)
+            moved = centers.copy()
+            free_had = np.flatnonzero(counts[fixed_count:] > 0) + fixed_count
+            moved[free_had] = (sums[free_had] / counts[free_had, None]).astype(np.float32)
+            shift = float(np.abs(moved - centers).max())
+            centers = moved
+            if shift < _KMEANS_EPSILON:
+                break
+    labels = _nearest_center(samples, centers)
+    used = np.bincount(labels, minlength=len(centers)) > 0
+    used[:fixed_count] = True  # a fixed color stays, whether or not the picture has it
+    if not used.all():
+        labels = (np.cumsum(used) - 1).astype(np.int32)[labels]
+        centers = centers[used]
+    return labels.astype(np.int32), np.ascontiguousarray(centers)
+
+
+def _with_fixed(centers_lab: np.ndarray, palette_bgr: np.ndarray, fixed: np.ndarray, num_colors: int,
+                min_de00: float) -> tuple[np.ndarray, np.ndarray]:
+    """Line art's fill colors (``flat_color_palette``'s, OpenCV Lab and BGR) with the ``fixed`` colors (BGR) in the
+    place of those within ``min_de00`` of one, at most ``num_colors`` (the fixed ones kept), darkest first."""
+    lab = bgr_to_lab(np.concatenate([fixed, palette_bgr]))
+    near = ciede2000(lab[len(fixed):, None, :], lab[None, : len(fixed), :]).min(axis=1) < min_de00
+    room = max(0, num_colors - len(fixed))
+    others = np.flatnonzero(~near)[:room]
+    colors = np.concatenate([fixed, palette_bgr[others]])
+    centers = np.concatenate([_bgr_to_cv_lab(fixed), np.asarray(centers_lab, dtype=np.float32)[others]])
+    order = np.argsort(centers[:, 0], kind="stable")
+    return centers[order], np.ascontiguousarray(colors[order])
 
 
 def _nearest_center(samples: np.ndarray, centers: np.ndarray) -> np.ndarray:
@@ -575,6 +690,7 @@ def _merge_close_colors(
     paper_black_lstar: float = 0.0,
     kept_pixels: np.ndarray | None = None,
     down_to: int | None = None,
+    fixed_bgr: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Merge the two closest colors over and over, until every two differ by ``min_de00``.
 
@@ -606,6 +722,10 @@ def _merge_close_colors(
         kept_pixels: how many of each cluster's pixels lie where colors keep the
             screen's distances, or None for none.
         down_to: the most colors to keep, or None.
+        fixed_bgr: the first colors are these, the painter's (Fx3 uint8 BGR), fixed: a color merged with one is
+            merged into it, which stays where it is, and two of them never merge. As paper shows the colors, a pair with one keeps
+            the screen's distance, as a kept color's does: merged into a fixed near-black, a picture's dark blues
+            would all be painted in it, where merged with each other they keep their average.
 
     Returns:
         (centers_lab, group, on_screen): the centers, with every survivor moved
@@ -619,13 +739,25 @@ def _merge_close_colors(
     group = np.arange(len(centers), dtype=np.int32)
     if min_de00 <= 0:
         return centers, group, len(centers)
+    fixed_count = 0 if fixed_bgr is None else len(fixed_bgr)
+
+    def as_painted(alive_centers: np.ndarray) -> np.ndarray:
+        """The colors of ``centers[alive]`` as the page paints them: the painter's exactly, not as Lab's 8 bits
+        bring them back, so that the margin holds between the colors printed."""
+        colors = _lab_centers_to_bgr(alive_centers)
+        if fixed_count:
+            held = np.flatnonzero(np.asarray(alive) < fixed_count)
+            colors[held] = fixed_bgr[np.asarray(alive)[held]]
+        return colors
 
     alive = list(range(len(centers)))
 
     def merge(first: int, second: int) -> None:
         survivor, absorbed = alive[first], alive[second]
+        if absorbed < fixed_count:
+            survivor, absorbed = absorbed, survivor
         total = weights[survivor] + weights[absorbed]
-        if total > 0:
+        if total > 0 and survivor >= fixed_count:
             centers[survivor] = (
                 centers[survivor] * weights[survivor] + centers[absorbed] * weights[absorbed]
             ) / total
@@ -635,8 +767,14 @@ def _merge_close_colors(
         group[group == absorbed] = survivor
         alive.remove(absorbed)
 
+    def apart_fixed(distance: np.ndarray) -> np.ndarray:
+        if fixed_count:
+            both = np.asarray(alive) < fixed_count
+            distance[both[:, None] & both[None, :]] = np.inf
+        return distance
+
     while len(alive) > 1:
-        distance = pairwise_de00(_lab_centers_to_bgr(centers[alive]))
+        distance = apart_fixed(pairwise_de00(as_painted(centers[alive])))
         first, second = divmod(int(np.argmin(distance)), len(alive))
         if distance[first, second] >= min_de00:
             break
@@ -645,8 +783,16 @@ def _merge_close_colors(
 
     if paper_black_lstar > 0 or down_to is not None:
         while len(alive) > 1:
-            apart = _printed_distances(centers[alive], weights[alive], paper_black_lstar, None if kept is None else kept[alive])
+            apart = _printed_distances(centers[alive], weights[alive], paper_black_lstar,
+                                       None if kept is None else kept[alive])
+            if fixed_count:  # a pair with a painter's color keeps the screen's margin, as a kept color's does
+                held = np.asarray(alive) < fixed_count
+                either = held[:, None] | held[None, :]
+                apart = np.where(either, pairwise_de00(as_painted(centers[alive])), apart)
+            apart = apart_fixed(apart)
             first, second = divmod(int(np.argmin(apart)), len(alive))
+            if not np.isfinite(apart[first, second]):
+                break  # none but the painter's colors, which stay
             if apart[first, second] >= min_de00 and (down_to is None or len(alive) <= down_to):
                 break
             merge(first, second)

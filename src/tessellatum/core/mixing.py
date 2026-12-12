@@ -10,6 +10,10 @@ of the same color mix differently, so a recipe is a place to start, its parts as
 A recipe is one, two or three paints in parts that add up to at most ``MOST_PARTS``: the one whose mix is nearest the
 color by CIEDE2000, a second or third paint only when it brings the mix ``SIMPLER_BY_DE00`` nearer. A color no recipe
 comes within ``MIXABLE_DE00`` of is not mixable from the paints; its nearest recipe is given all the same.
+
+``fewest_paints`` picks the fewest of the paints that still mix every color the whole set mixes, for "which tubes do I
+need": measured on the benchmark's 17 photos and paintings at Medium with the 12 basic acrylics, the recipes name a
+median of 6 tubes (4-8) instead of 10-12, each color as mixable as before, the mean recipe 0.0-0.7 ΔE00 further off.
 """
 
 from __future__ import annotations
@@ -39,6 +43,8 @@ TRIPLE_PAINTS = 8
 # The parts a palette's mixed color is made in (see ``pair_mixes``): two paints, 4 parts in all at most, as a painter
 # mixes a color to paint with rather than to match.
 MIX_PARTS = ((1, 1), (2, 1), (1, 2), (3, 1), (1, 3))
+# Fewest paints: how much further off a color no recipe mixes may come, in CIEDE2000, for a paint to go.
+FEWEST_WORSE_DE00 = 1.0
 
 _BASE = np.array([BASE_SPECTRA[key] for key in "WCMYRGB"])  # 7 x 38
 _CMF = np.array(CIE_CMF)  # 3 x 38
@@ -158,6 +164,43 @@ def recipes(
             best = triple
         found.append(best)
     return found
+
+
+def fewest_paints(
+    palette_rgb: Sequence[tuple[int, int, int]], paints_rgb: Sequence[tuple[int, int, int]], keep: int = 0,
+) -> list[int]:
+    """The fewest of ``paints_rgb`` that still mix ``palette_rgb`` (their indices, in order), the first ``keep``
+    always among them: greedy backward elimination over ``recipes``. Each round the paint whose loss costs the recipes
+    least (their ΔE00 summed) goes, as long as every color mixable from all the paints stays mixable
+    (``MIXABLE_DE00``) and one that isn't comes no more than ``FEWEST_WORSE_DE00`` further off; it stops when no paint
+    can go. Only the colors whose recipe uses a paint are mixed again without it, the rest keeping theirs."""
+    paints_rgb = [tuple(int(v) for v in rgb) for rgb in paints_rgb]
+    palette_rgb = [tuple(int(v) for v in rgb) for rgb in palette_rgb]
+    kept = list(range(len(paints_rgb)))
+    if len(kept) <= max(keep, 1) or not palette_rgb:
+        return kept
+
+    def mixed(colors: list[int], subset: list[int]) -> dict[int, tuple[float, frozenset]]:
+        found = recipes([palette_rgb[c] for c in colors], [paints_rgb[i] for i in subset])
+        return {c: (r.de00, frozenset(subset[p] for p, _parts in r.parts)) for c, r in zip(colors, found)}
+
+    colors = list(range(len(palette_rgb)))
+    now = mixed(colors, kept)
+    limit = {c: MIXABLE_DE00 if de00 <= MIXABLE_DE00 else de00 + FEWEST_WORSE_DE00 for c, (de00, _used) in now.items()}
+    while True:
+        best = None
+        for paint in kept[keep:]:
+            hit = [c for c in colors if paint in now[c][1]]
+            without = mixed(hit, [i for i in kept if i != paint]) if hit else {}
+            if any(without[c][0] > limit[c] for c in hit):
+                continue
+            cost = sum(without[c][0] - now[c][0] for c in hit)
+            if best is None or cost < best[0]:
+                best = (cost, paint, without)
+        if best is None:
+            return kept
+        kept.remove(best[1])
+        now.update(best[2])
 
 
 def pair_mixes(paints_rgb: np.ndarray, weighed: Sequence[int] | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

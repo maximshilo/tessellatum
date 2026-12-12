@@ -52,6 +52,7 @@ COMPARE_MENU = "Co&mpare"
 BRUSH_MENU = QT_TRANSLATE_NOOP("actions", "Detail &Brush")
 VISION_MENU = QT_TRANSLATE_NOOP("actions", "Color &Vision")
 REGIONS_MENU = QT_TRANSLATE_NOOP("actions", "Re&gions")
+COLORS_MENU = QT_TRANSLATE_NOOP("actions", "Co&lors")
 # The views a comparison can be with, by the key of their command.
 COMPARE_WITH = {**{v.name.lower(): v for v in Version}, "original": ORIGINAL, "previous": PREVIOUS}
 
@@ -110,11 +111,13 @@ COMMANDS = (
     # The region edits (see ``core.edits``): the region tools, on the canvas (their island: ``gui.regions_island``),
     # then the region picked, changed from the keyboard.
     Command("recolor_tool", "Recolor &Tool", EDIT, "Click a region, or drag across several, to paint them in the "
-            "color chosen on the region tools; Alt+click a region to take its color; Space or the middle button still "
-            "pans", "recolor", checkable=True, submenu=REGIONS_MENU),
+            "color chosen on the region tools; Shift+click a region to paint every region of its color; Alt+click a "
+            "region to take its color; Space or the middle button still pans", "recolor", checkable=True,
+            submenu=REGIONS_MENU),
     Command("merge_tool", "Merge T&ool", EDIT, "Drag from a region into a region beside it to join the first to "
-            "the second, in its color: the region it would join is outlined as you drag; Space or the middle button "
-            "still pans", "merge", checkable=True, submenu=REGIONS_MENU),
+            "the second, in its color: the region it would join is outlined as you drag; Shift+drag from a region to "
+            "any region of another color to merge its whole color into that one; Space or the middle button still "
+            "pans", "merge", checkable=True, submenu=REGIONS_MENU),
     Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
             "it needs a mouse, pen or touch); Space or the middle button still pans", "split", checkable=True,
             submenu=REGIONS_MENU),
@@ -131,6 +134,13 @@ COMMANDS = (
     Command("merge_into_neighbor", "Merge into &Neighbor", EDIT, "Join the region picked to the region beside it "
             "that it shares the most edge with, in that region's color", submenu=REGIONS_MENU),
     Command("clear_edits", "&Clear Region Edits", EDIT, "Take away every edit of the regions", submenu=REGIONS_MENU),
+    # The legend's colors (palette-tools).
+    Command("use_colors_as_paints", "&Use These Colors as My Paints", EDIT, "Make the page's colors your paints, and take the colors of the pages you make next from them: one palette for a series", submenu=COLORS_MENU),
+    Command("change_color", "&Change Color…", EDIT, "Paint every region of the color picked in the palette in another "
+            "color, its legend number kept: one of your paints or a color of your own; one within the color margin of "
+            "another legend color merges into it", submenu=COLORS_MENU),
+    Command("merge_color", "&Merge Color Into…", EDIT, "Make every region of the color picked in the palette another "
+            "legend color: the legend is a color shorter, and no line divides the color they join", submenu=COLORS_MENU),
     Command("generate", "&Generate Preview", GENERATE, "Make the page with the settings as they are", "generate",
             ("Ctrl+Return", "F5")),
     Command("cancel", "&Cancel", GENERATE, "Stop making the page", "cancel", ("Esc",)),

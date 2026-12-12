@@ -173,6 +173,19 @@ def find_cutout(picture_bgr: np.ndarray) -> np.ndarray:
     return (1.0 / (1.0 + np.exp(-logits))).astype(np.float32)
 
 
+def subject_pixels(picture_bgr: np.ndarray) -> tuple[np.ndarray, bool]:
+    """The subject's pixels on ``picture_bgr`` (HxW bools), for Crop to subject, and whether the cut-out found them:
+    the cut-out when it can run here (it keeps the whole subject in its box on every annotated benchmark picture),
+    else the found subject (which cuts some: a close-up, a building)."""
+    size = picture_bgr.shape[1::-1]
+    if cutout_available():
+        try:
+            return mask(find_cutout(picture_bgr), size), True
+        except models.ModelMissing:
+            pass
+    return mask(find_subject(picture_bgr), size), False
+
+
 def release_cutout() -> None:
     """Let go of the cut-out model's session and the memory it holds, until ``find_cutout`` next needs it."""
     global _cutout

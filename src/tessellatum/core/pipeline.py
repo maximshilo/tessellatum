@@ -61,6 +61,9 @@ BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_U
 MODEL_MISSING, OLD_RUNTIME, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
     "subject-model-missing", "subject-runtime-old", "no-subject", "subject-fills-frame", "line-art"
 )
+# A color the painter always uses that isn't on the page (``Handling.always_use``): nothing in the picture is nearest
+# it, or it is within the margin of another of them.
+ALWAYS_UNUSED = "always-use-unused"
 # Why a page asked to keep its subject in color is in its look throughout: ``IN_COLOR`` and one of the codes above.
 IN_COLOR = "in-color-"
 NOTICES = {
@@ -83,6 +86,8 @@ NOTICES = {
     IN_COLOR + FILLS_FRAME: "The subject fills the picture, so the whole page is in its colors' look: there is no "
                             "background to set apart.",
     IN_COLOR + LINE_ART: "Line art has no subject to cut out, so the whole page is in the look.",
+    ALWAYS_UNUSED: "Some of the colors you always use aren't on this page: no part of the picture is near enough to "
+                   "them, or two of them are too close to tell apart.",
 }
 # How far a subject kept in color fades into its background in the look: about a brush's edge, so the boundary
 # makes no band of slivers between the two.
@@ -336,6 +341,18 @@ class Handling:
     look_colors: tuple[tuple[str, tuple[int, int, int]], ...] = ()
     # In a look, the subject cut out (as Leave blank cuts it) keeps its own colors, the background in the look.
     subject_in_color: bool = False
+    # Colors the palette always has, exactly, (name, RGB) each, a picked color's name empty: the painter's Always use,
+    # with the colors the picture's (no paints) and in Colors. K-means finds the rest around them (see ``quantize``).
+    always_use: tuple[tuple[str, tuple[int, int, int]], ...] = ()
+
+    def fixed_colors(self) -> tuple[tuple[str, tuple[int, int, int]], ...]:
+        """The colors the palette is held to (``always_use``): none with paints, which are all the painter's, nor in a
+        look, which makes its colors itself."""
+        return self.always_use if not self.paints and self.look == looks.COLORS else ()
+
+    def named_colors(self) -> tuple[tuple[str, tuple[int, int, int]], ...]:
+        """The colors the legend calls by the painter's names for them: the paints, and the colors always used."""
+        return self.paints + self.fixed_colors()
 
     def mix_rule(self) -> MixRule | None:
         """The rule mixed colors are chosen by, or None if none are to be."""
@@ -911,7 +928,7 @@ def draw_page(
         )
     if rendered.printed_ink is not None:
         printed_ink = rendered.printed_ink  # less the hatching cleared behind numbers
-    names = legend_names(model.palette_rgb[: model.legend_size], handling.paints)
+    names = legend_names(model.palette_rgb[: model.legend_size], handling.named_colors())
     mixes = model.mixes[: model.legend_size]
     legend = render_legend(
         model.palette_bgr[: model.legend_size], width=w, px_per_mm=print_scale((w, h), paper).px_per_mm,
@@ -1407,9 +1424,9 @@ def _sketch(background: np.ndarray, smoothing_px: float) -> list[np.ndarray]:
 
 def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_color, palette_bgr, printed_ink,
             resized: np.ndarray, min_area_px: int, min_width_px: float):
-    """The regions after ``handling.edits`` (see ``edits.apply_edits``), and each color they added's recipe as the
-    legend writes it (None for a paint), with mixing on. A color added is what the paints mix to nearest it, with mixing
-    on: a color the painter can make."""
+    """The regions after ``handling.edits`` (see ``edits.apply_edits``), each color they added's recipe as the legend
+    writes it (None for a paint), with mixing on, and each color a change of color made another's, by palette index. A
+    color added or changed to is what the paints mix to nearest it, with mixing on: a color the painter can make."""
     recipes: list = []
     new_color = None
     if handling.mix_rule() is not None:
@@ -1424,14 +1441,18 @@ def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_
         handling.edits, region_id_map, region_color, palette_bgr, printed_ink, params.palette_margin_de00, new_color,
         resized, min_area_px, min_width_px,
     )
-    added_mixes = []
+    added_mixes, changed_mixes = [], {}
     if recipes:
         made = {recipe.rgb: recipe for recipe in recipes}
-        for index in edited.added:
+
+        def lines(index: int):
             b, g, r = (int(v) for v in edited.palette_bgr[index])
             recipe = made[(r, g, b)]
-            added_mixes.append(None if len(recipe.parts) == 1 else mixing.recipe_lines(recipe, handling.paints))
-    return edited, added_mixes
+            return None if len(recipe.parts) == 1 else mixing.recipe_lines(recipe, handling.paints)
+
+        added_mixes = [lines(index) for index in edited.added]
+        changed_mixes = {index: lines(index) for index in edited.changed}
+    return edited, added_mixes, changed_mixes
 
 
 def _make_page(
@@ -1528,6 +1549,7 @@ def _make_page(
     check_cancelled()
     stages.start("quantize")
     mix_rule = handling.mix_rule()
+    fixed = handling.fixed_colors()
 
     def quantized_with(paints: tuple, mix: MixRule | None) -> tuple:
         return _cache.get_or_compute(
@@ -1537,12 +1559,13 @@ def _make_page(
              handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
              tuple(rgb for _name, rgb in paints), mix, handling.strokes if ink_mask is None else (),
              kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors), in_color is not None,
-             _cut_strokes(handling) if in_color is not None else ()),
+             _cut_strokes(handling) if in_color is not None else (),
+             *((tuple(rgb for _name, rgb in fixed),) if fixed else ())),
             # Left blank, the background takes none of the colors: the subject has them all.
             lambda: quantize(
                 picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
                 halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
-                paints_bgr=_paints_bgr(paints), mix=mix, faces=in_faces, within=kept,
+                paints_bgr=_paints_bgr(paints), mix=mix, faces=in_faces, within=kept, fixed_bgr=_paints_bgr(fixed),
             ),
         )
 
@@ -1603,12 +1626,16 @@ def _make_page(
     if handling.edits:
         check_cancelled()
         stages.start("edits")
-        edited, added_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr, printed_ink,
-                                      picture, min_area_px, min_width_px)
+        edited, added_mixes, changed_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr,
+                                                     printed_ink, picture, min_area_px, min_width_px)
         region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
         edit_outcomes, edit_footprints = edited.outcomes, edited.footprints
         if palette_mixes:
-            palette_mixes = palette_mixes + added_mixes
+            palette_mixes = list(palette_mixes) + added_mixes
+            for index, lines in changed_mixes.items():
+                palette_mixes[index] = lines
+            # A color the edits made a paint, or a mix, where the legend has the other: in the legend's order again.
+            region_color, palette_bgr, palette_mixes = _mixes_last(region_color, palette_bgr, palette_mixes)
     clearable = None
     if ink_mask is not None:
         # A number may clear hatching, but no line: not half of one between two areas, nor the ink left where two
@@ -1671,7 +1698,7 @@ def _make_page(
     if rendered.printed_ink is not None:
         printed_ink = rendered.printed_ink  # less the hatching cleared behind numbers
     used_palette_bgr = palette_bgr[used_color_indices]
-    names = legend_names([(int(b[2]), int(b[1]), int(b[0])) for b in used_palette_bgr], handling.paints)
+    names = legend_names([(int(b[2]), int(b[1]), int(b[0])) for b in used_palette_bgr], handling.named_colors())
     used_mixes = [palette_mixes[i] for i in used_color_indices] if palette_mixes else []
     legend = render_legend(
         used_palette_bgr, width=w, px_per_mm=print_scale((w, h), paper).px_per_mm, detail=style.legend_detail,
@@ -1729,6 +1756,8 @@ def _make_page(
         in_color=in_color is not None,
     )
     stages.end()
+    if notice is None and fixed and not {tuple(rgb) for _name, rgb in fixed} <= {tuple(c) for c in palette_rgb}:
+        notice = ALWAYS_UNUSED
     return GeneratedPage(
         page=rendered.image,
         legend=legend,

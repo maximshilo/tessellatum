@@ -180,6 +180,24 @@ paints. That share is measured in the background once the page is made, and fill
 - **Copy** the hex (Ctrl+C, or the Copy button), or the RGB or name from the button's menu or a color's right-click
   menu.
 
+**Edit > Colors** (also on a color's right-click menu) shapes the legend:
+- **Use These Colors as My Paints**: your paints become this page's colors, named as the legend names them, and
+  **Colors from** becomes **My paints** with mixing off, in one step to undo. Every page you make next takes its
+  colors from those only, so a series of pictures shares one palette, and the paints you mix for the first serve the
+  rest. In a look, it is there when Colors from is: with **Subject in color** on.
+- **Change Color…** (on the color picked): every region of that color becomes another, its legend number kept: one of
+  the legend's colors, one of your paints, or a color of your own (with Mix colors from my paints, what your paints mix
+  to nearest it, with its recipe). For a tube you don't have, or a color you'd rather paint. A color within the color
+  margin of another legend color merges into it instead, as two colors that close can't both be on a legend. No region
+  changes shape.
+- **Merge Color Into…**: every region of the color picked becomes another legend color, and those that touch it join
+  it, so no line divides one color: for two colors you can't tell apart. The legend is a color shorter.
+
+Both are edits like the region edits (see [Editing regions](#editing-regions)): listed with them, one step to undo,
+kept in the project, and made again on a page made again with other settings, found by a point on the color's
+largest region. Both are on the canvas too, with the region tools: Shift+click a region with **Recolor** to change its
+color, or Shift+drag with **Merge** from a region onto any region of another color to merge its color into that one. They work in any look; a color changed off a look's steps is kept as you chose it.
+
 ### A region
 
 Click a region on the canvas, in any view, to pick it: its color is picked in the palette, the region is outlined, and
@@ -202,11 +220,14 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   the legend's, or **Other Color…**, a color of your own, added to the legend. Picking a color in the palette, or
   Alt+clicking a region on the page, chooses that color too. With *Mix colors from my paints* on, a color of your own
   becomes the mix of your paints nearest it, with its recipe on the legend; with your paints alone, unmixed, the menu
-  offers the paints the legend doesn't have instead.
+  offers the paints the legend doesn't have instead. **Shift+click** a region to paint every region of its color
+  (Change Color, above): they are tinted in the new color while the button is down.
 - **Merge** joins a region to one beside it, in that region's color: press in the region and drag into its
   neighbor. The neighbor it would join is outlined while the drag is over it; over a region it can't join (one it
   doesn't touch, or, on line art, one its ink parts it from) the cursor says so, and letting go there, or off the
-  page, merges nothing. Esc drops the drag.
+  page, merges nothing. Esc drops the drag. **Shift+drag** merges a whole color instead (Merge Color Into, above):
+  every region of the color you start on is tinted, and over a region of another color, wherever it is on the page,
+  every region of that color is outlined; let go there and the first color joins it, the legend a color shorter.
 - **Split** draws a line: drag it across a region to cut the region in two along it (Esc drops the line being
   drawn; Space or the middle button still pans). Each part takes the legend color nearest its own part of the
   picture, so a region that took in two things is told apart; recolor a part if it should be otherwise. A split that
@@ -311,6 +332,8 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Find Setting | Ctrl+F |
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Recolor: take a region's color | Alt+click it on the canvas |
+| Recolor: paint every region of a color (Change Color) | Shift+click one on the canvas |
+| Merge: merge a whole color into another (Merge Color Into) | Shift+drag from one of its regions onto the other's |
 | Edit > Regions > Eraser: its size | [ and ] on the canvas |
 | View > Page Without Edits, while held | \\ on the canvas |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
@@ -400,6 +423,12 @@ The dialog shows the whole picture as it is framed so far, the crop over it, the
 - **Straighten** up to 45 degrees either way, on the slider or in tenths of a degree in the box; or **Draw Level Line**
   and draw along something that should be level (or upright), and the picture is turned to make it so. The corners
   are cut so none is left blank, the picture keeping its shape;
+- **Crop to Subject**: the crop set about the picture's subject, with a little room around it (a twentieth of the
+  subject's width and height a side), in the crop's shape if it has one; adjust it after. It is found on the picture
+  as framed so far, so turn and straighten first. With the subject cut-out model (the one **Background: Leave
+  blank** downloads) it keeps the whole subject on every annotated sample picture; without it, the smaller model
+  can cut a close-up or a building short. Where no subject stands out (a landscape, a street) it says so and
+  leaves the crop;
 - **Reset**: the whole picture, as its camera held it.
 
 Below, how many of the picture's pixels the page is made of. Cropping, turning and mirroring move the pixels as they
@@ -605,6 +634,16 @@ colors' lightness.
 Up to 256 paints; the list is kept for next time, and switching back to The picture keeps it. Choosing My paints with
 none listed opens the list.
 
+**Always use** (under Colors from, with The picture) holds colors the page always has, exactly: a tube you love, the
+color of a wall you're painting the picture for, or the palette of a series. Its button opens a menu of your paints,
+the sample kits' tubes and **Pick a Color…**; a color chosen is ticked, and choosing it again takes it off (**Use
+None** takes them all off). Up to 12. The page finds the rest of its colors around them: k-means holds them where they
+are while it moves the others, so each is painted where the picture is nearest it, and a color of the picture within
+the color margin of one is merged into it (a near-white background into your Titanium white, say). One of your paints
+keeps its name on the legend. A color nothing in the picture is near, or one within the margin of another you chose,
+isn't on the page, and the page says so. With My paints every color is yours already, and a look makes its colors
+itself, so Always use is off with either.
+
 **Mix colors from my paints** (under Colors from, with My paints) lets the page also take colors mixed from two of
 your paints, in 1 + 1, 2 + 1 or 3 + 1 parts, where the picture has colors none of your paints comes close to. Your
 paints come first, chosen as without mixing; a mix is added only if it earns its place:
@@ -775,6 +814,14 @@ preset again. A setting that does nothing with the other choices as they are is 
   picture's own colors are headed "Recipes from your paints list: mix each in the parts given", so they don't read as
   the paints the page was made of.
   Changing it redraws the preview's legend at once and applies to the next export, without making the page again.
+- **Fewest paints** (off by default; with Name and recipe): the recipes are mixed from as few of your paints as still
+  mix every color the whole list mixes, and the legend starts with the paints they need: "Paints needed: Titanium
+  white, Mars black, Sap green, Burnt sienna (4 of 12)." Each round, the paint whose loss costs the recipes least goes,
+  as long as no color mixable from all of them stops being mixable and one that isn't comes no more than 1 ΔE00
+  further off. On the sample photos and paintings at Medium, the 12 basic acrylics' recipes name 8-12 tubes; with
+  Fewest paints, a median of 6 (4-8), each recipe 0-0.7 ΔE00 further off on average. It answers "which tubes do I
+  need" before you buy. Finding them takes a few seconds, in the background. In One paint, its paint, white and black
+  always stay.
 - **Page facts on the legend** (off by default): prints the page's facts (see [Page facts](#page-facts)) over the
   legend, on the preview and on an export: a short paragraph ("Difficulty 6 of 10: small regions (half under 10 sq
   mm), numbers beside their regions (51%). Painting time about 20-45 hours (an estimate). Paint about 13 ml in all;

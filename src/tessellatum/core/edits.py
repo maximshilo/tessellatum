@@ -16,6 +16,13 @@ and a page made again with other settings.
   most of the line lies in. Each part has to be one a brush can paint: as large as the page's smallest region, and
   mostly as wide as its brush, or the split isn't made. A part then joins the regions of its color it touches, but
   never the other parts of its own split, which the painter asked to have apart.
+- ``CHANGE_COLOR`` (one point, a color): the legend color of the region there becomes the color, on every region that
+  has it, its legend number kept -- unless the color is within the page's palette margin of another legend color, when
+  the two merge instead (``EditOutcome.merged``), as two colors that close can't both be on a legend. A color the
+  paints mix (``new_color``) is what they mix to nearest it. Nothing else moves: no region changes shape.
+- ``MERGE_COLORS`` (two points): the legend color of the region at the first point joins the color of the region at
+  the second, on every region that has it, and those regions join the regions of the color they touch, so that no line
+  divides one color. The legend is a color shorter.
 
 The edits are made in the order they were made by the painter, each on the page the ones before it left, and each one
 comes back with an outcome (``EditOutcome``): made, or not, and why not -- no region at its point (it falls on a line
@@ -43,9 +50,11 @@ import numpy as np
 from tessellatum.core.color import bgr_to_lab, ciede2000
 
 RECOLOR, MERGE, SPLIT = "recolor", "merge", "split"
-KINDS = (RECOLOR, MERGE, SPLIT)
+CHANGE_COLOR, MERGE_COLORS = "change color", "merge colors"  # a legend color, on every region that has it
+KINDS = (RECOLOR, MERGE, SPLIT, CHANGE_COLOR, MERGE_COLORS)
+COLORED = (RECOLOR, CHANGE_COLOR)  # the kinds that carry a color
 # How many points each kind holds, at least and at most.
-_POINTS = {RECOLOR: (1, 1), MERGE: (2, 2), SPLIT: (2, 4096)}
+_POINTS = {RECOLOR: (1, 1), MERGE: (2, 2), SPLIT: (2, 4096), CHANGE_COLOR: (1, 1), MERGE_COLORS: (2, 2)}
 # A split's part is paintable if a brush, kept inside it, can reach at least this share of it.
 PAINTABLE_SHARE = 0.5
 
@@ -57,6 +66,7 @@ NOT_DIVIDED = "not divided"  # a split's line cuts no region in two
 TOO_SMALL = "too small"  # a split would leave a part smaller than the page's smallest region
 TOO_THIN = "too thin"  # a split would leave a part a brush can't paint
 OUTSIDE_FRAME = "outside the frame"  # a point of it lies outside the picture's framing (see ``framing``)
+SAME_COLOR = "same color"  # a merge of colors' two points are in regions of one color
 # How far off the picture a point may lie and still count as on it: a point on the frame's edge, carried there and back.
 _ON_PICTURE = 1e-9
 
@@ -64,10 +74,10 @@ _ON_PICTURE = 1e-9
 @dataclass(frozen=True)
 class RegionEdit:
     """One edit: its ``kind`` (one of ``KINDS``), its ``points``, (x, y) each as shares of the picture's width and
-    height, and for a recolor the color, ``rgb``.
+    height, and for a recolor or a change of color the color, ``rgb``.
 
-    Raises ValueError for a kind there isn't, the wrong number of points, a point off the picture, or a recolor without
-    an 8-bit RGB color (or another kind with one).
+    Raises ValueError for a kind there isn't, the wrong number of points, a point off the picture, or a recolor or
+    change of color without an 8-bit RGB color (or another kind with one).
     """
 
     kind: str
@@ -85,11 +95,11 @@ class RegionEdit:
         if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for point in points for v in point):
             raise ValueError("an edit's points lie on the picture, each a share of it from 0 to 1")
         object.__setattr__(self, "points", points)
-        if self.kind == RECOLOR:
+        if self.kind in COLORED:
             rgb = self.rgb
             if not (isinstance(rgb, (tuple, list)) and len(rgb) == 3
                     and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255 for v in rgb)):
-                raise ValueError("a recolor's color is three whole numbers from 0 to 255")
+                raise ValueError(f"a {self.kind}'s color is three whole numbers from 0 to 255")
             object.__setattr__(self, "rgb", tuple(int(v) for v in rgb))
         elif self.rgb is not None:
             raise ValueError(f"a {self.kind} edit has no color")
@@ -98,11 +108,14 @@ class RegionEdit:
 @dataclass(frozen=True)
 class EditOutcome:
     """What became of an edit on a page: ``applied``, or not and ``reason`` why (``NO_REGION``, ``SAME_REGION``,
-    ``NOT_TOUCHING``, ``NOT_DIVIDED``, ``TOO_SMALL``, ``TOO_THIN``, ``OUTSIDE_FRAME``); for an applied recolor, ``new_color`` if its color was added to the palette."""
+    ``NOT_TOUCHING``, ``NOT_DIVIDED``, ``TOO_SMALL``, ``TOO_THIN``, ``OUTSIDE_FRAME``, ``SAME_COLOR``); for an applied
+    recolor, ``new_color`` if its color was added to the palette; for an applied change of color, ``merged`` if it was
+    within the margin of another legend color and merged into it."""
 
     applied: bool
     reason: str | None = None
     new_color: bool = False
+    merged: bool = False
 
 
 @dataclass(frozen=True)
@@ -137,6 +150,7 @@ class EditedRegions:
     outcomes: tuple[EditOutcome, ...]
     added: list[int] = field(default_factory=list)  # the palette indices the recolors added
     footprints: tuple[Footprint | None, ...] = ()
+    changed: list[int] = field(default_factory=list)  # the palette indices a change of color gave another color
 
 
 def pixel_at(point: tuple[float, float], size: tuple[int, int]) -> tuple[int, int]:
@@ -175,6 +189,7 @@ def apply_edits(
     colors = region_color
     palette = palette_bgr
     added: list[int] = []
+    changed: list[int] = []
     outcomes = []
     footprints: list[Footprint | None] = []
     if not edits:
@@ -207,6 +222,30 @@ def apply_edits(
         if any(r < 0 for r in at):
             outcomes.append(EditOutcome(False, NO_REGION))
             continue
+        if edit.kind in (CHANGE_COLOR, MERGE_COLORS):
+            color = int(colors[at[0]])
+            if edit.kind == MERGE_COLORS:
+                into = int(colors[at[1]])
+                if into == color:
+                    outcomes.append(EditOutcome(False, SAME_COLOR))
+                    continue
+            else:
+                made = tuple(int(v) for v in (new_color(edit.rgb) if new_color is not None else edit.rgb))
+                into = _color_within(palette, _colors_used(boxes, colors) - {color}, made, margin_de00)
+                if into is None:
+                    footprints.append(_footprint(ids, boxes, _regions_of(boxes, colors, color)))
+                    palette[color] = made[::-1]
+                    if color not in changed:
+                        changed.append(color)
+                    outcomes.append(EditOutcome(True))
+                    continue
+            regions = _regions_of(boxes, colors, color)
+            footprints.append(_footprint(ids, boxes, regions))
+            colors[regions] = into
+            for region in regions:
+                _join_same_color(ids, boxes, colors, region, free)
+            outcomes.append(EditOutcome(True, merged=edit.kind == CHANGE_COLOR))
+            continue
         if edit.kind == RECOLOR:
             (region,) = at
             index, adding = _palette_index(palette, edit.rgb, margin_de00, new_color)
@@ -232,7 +271,7 @@ def apply_edits(
             outcomes.append(EditOutcome(True))
     if len(footprints) < len(outcomes):
         footprints.append(None)
-    return EditedRegions(ids, colors, palette, tuple(outcomes), added, tuple(footprints))
+    return EditedRegions(ids, colors, palette, tuple(outcomes), added, tuple(footprints), changed)
 
 
 def _footprint(ids: np.ndarray, boxes: "_Boxes", regions: list[int]) -> Footprint:
@@ -246,6 +285,28 @@ def _footprint(ids: np.ndarray, boxes: "_Boxes", regions: list[int]) -> Footprin
         right = cols.stop if right is None else max(right, cols.stop)
     crop = ids[top:bottom, left:right]
     return Footprint(top, left, np.isin(crop, regions))
+
+
+def _regions_of(boxes: "_Boxes", colors: np.ndarray, color: int) -> list[int]:
+    """The regions there are now in ``color`` (a palette index)."""
+    return [region for region in boxes.regions() if colors[region] == color]
+
+
+def _colors_used(boxes: "_Boxes", colors: np.ndarray) -> set[int]:
+    """The palette indices some region there is now has."""
+    return {int(colors[region]) for region in boxes.regions()}
+
+
+def _color_within(palette: np.ndarray, among: set[int], rgb: tuple[int, int, int], margin_de00: float) -> int | None:
+    """The palette color of ``among`` (indices) nearest ``rgb`` if it is within ``margin_de00`` of it (CIEDE2000),
+    else None."""
+    if not among:
+        return None
+    among = sorted(among)
+    target = bgr_to_lab(np.array(rgb[::-1], dtype=np.uint8)[None])
+    de00 = ciede2000(target, bgr_to_lab(palette[among]))
+    nearest = int(np.argmin(de00))
+    return among[nearest] if float(de00[nearest]) <= margin_de00 else None
 
 
 def _palette_index(
@@ -305,6 +366,10 @@ class _Boxes:
 
     def __contains__(self, region: int) -> bool:
         return region in self._boxes
+
+    def regions(self) -> list[int]:
+        """The regions there are now, by id."""
+        return list(self._boxes)
 
     def copy(self) -> "_Boxes":
         """Boxes of their own, to change without changing these."""

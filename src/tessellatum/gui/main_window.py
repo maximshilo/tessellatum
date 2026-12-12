@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QPointF, QRectF, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QCursor, QImage, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -111,7 +111,7 @@ from tessellatum.gui.paints_dialog import pick_color
 from tessellatum.gui.palette_inspector import swatch
 from tessellatum.core import edits as region_edits
 from tessellatum.core.color_names import hex_code
-from tessellatum.core.edits import MERGE, RECOLOR, SPLIT, RegionEdit
+from tessellatum.core.edits import CHANGE_COLOR, MERGE, MERGE_COLORS, RECOLOR, SPLIT, RegionEdit
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
 from tessellatum.gui.i18n import term, translate
 from tessellatum.gui.model_download import ModelDownloadDialog
@@ -719,6 +719,20 @@ class MainWindow(QMainWindow):
         commands["recolor_region"].triggered.connect(lambda: self._popup_region_menu(self.recolor_menu))
         commands["merge_region"].triggered.connect(lambda: self._popup_region_menu(self.merge_menu))
         commands["clear_edits"].triggered.connect(self.clear_edits)
+        # The color picked in the palette, changed or merged on every region that has it (Edit > Colors).
+        self.change_color_menu = QMenu(translate("main_window", "Change Color"), self)
+        self.merge_color_menu = QMenu(translate("main_window", "Merge Color Into"), self)
+        self.change_color_menu.aboutToShow.connect(self._fill_change_color_menu)
+        self.merge_color_menu.aboutToShow.connect(self._fill_merge_color_menu)
+        self.inspector.color_selected.connect(lambda _index: self._sync_palette_commands())
+        commands["use_colors_as_paints"].triggered.connect(self.use_colors_as_paints)
+        self._colors_as_paints_tip = commands["use_colors_as_paints"].toolTip()
+        self._color_edit_tips = {command_id: commands[command_id].toolTip()
+                                 for command_id in ("change_color", "merge_color")}
+        commands["change_color"].triggered.connect(lambda: self._popup_palette_menu(self.change_color_menu))
+        commands["merge_color"].triggered.connect(lambda: self._popup_palette_menu(self.merge_color_menu))
+        self.inspector.menu_actions = (commands["use_colors_as_paints"], self.change_color_menu,
+                                       self.merge_color_menu)
         commands["recolor_tool"].setIconText(translate("main_window", "Recolor"))  # its button's, on the island
         commands["merge_tool"].setIconText(translate("main_window", "Merge"))
         commands["erase_edits"].setIconText(translate("main_window", "Eraser"))
@@ -733,9 +747,11 @@ class MainWindow(QMainWindow):
         self._painting: list[int] | None = None  # the regions a Recolor drag has crossed, while it lasts
         self._painted_at: tuple[float, float] | None = None  # where the drag was last
         # A Merge drag, while it lasts: the region it started in, the regions beside it it may join (free of printed
-        # ink), and the one it would join now, under the pointer.
-        self._merging: tuple[int, set[int]] | None = None
+        # ink; None for a Shift-drag, which joins its whole color to the color of any region), and the one it would
+        # join now, under the pointer.
+        self._merging: tuple[int, set[int] | None] | None = None
         self._merge_into: int | None = None
+        self._changing: int | None = None  # the legend color a Shift+click with Recolor changes, until it's let go
         # The edits made that the page shown doesn't have yet, shown at once over it (``_show_pending``): what they
         # change, its pixels, the split lines, and the edits they were shown for.
         self._pending_pixels: np.ndarray | None = None
@@ -1344,6 +1360,7 @@ class MainWindow(QMainWindow):
             self._restoring = False
         self.controls.edit_label = None
         self._recorded = self.controls.snapshot()
+        self._sync_palette_commands()
         self._on_settings_changed_for_preview()
         self._regenerate_if_made()
         self._sync_brush_commands()
@@ -1357,6 +1374,7 @@ class MainWindow(QMainWindow):
         self._restore_cached()
         self._schedule_redraw()
         self._show_freshness()
+        self._sync_palette_commands()  # a look can take the paints away
 
     def _on_source_changed_for_preview(self) -> None:
         # Another picture, however it came: no redraw of the last one's page, no label of its outcome, and no time
@@ -2656,6 +2674,7 @@ class MainWindow(QMainWindow):
         return None
 
     def _sync_edit_commands(self) -> None:
+        self._sync_palette_commands()
         reason = self._edit_reason()
         for command_id in ("recolor_region", "merge_region", "merge_into_neighbor"):
             self.commands[command_id].setEnabled(reason is None)
@@ -2669,6 +2688,149 @@ class MainWindow(QMainWindow):
         tip = self._regions_button_tip
         self.regions_button.setToolTip(tip if page else translate("main_window", "Make a page first: the edits "
                                                                                  "change its regions.") + " " + tip)
+
+    # -- The legend's colors (palette-tools) -------------------------------------------------------------------
+    def _palette_reason(self) -> str | None:
+        """Why the page's colors can't be made the painter's paints, or None if they can."""
+        if self.current_page is None or not len(self.current_page.palette_rgb):
+            return translate("main_window", "Make a page first: its colors become your paints.")
+        reason = self.controls.colors_from_reason()
+        return None if reason is None else term(reason)
+
+    def _sync_palette_commands(self) -> None:
+        if not isValid(self.inspector.list):
+            return  # the window torn down: its palette is deleted before it
+        command = self.commands["use_colors_as_paints"]
+        reason = self._palette_reason()
+        command.setEnabled(reason is None)
+        command.setToolTip(self._colors_as_paints_tip if reason is None else f"{reason} {self._colors_as_paints_tip}")
+        reason = self._color_edit_reason()
+        for command_id, tip in self._color_edit_tips.items():
+            self.commands[command_id].setEnabled(reason is None)
+            self.commands[command_id].setToolTip(tip if reason is None else f"{reason} {tip}")
+        for menu in (self.change_color_menu, self.merge_color_menu):
+            menu.setEnabled(reason is None)
+
+    def _color_edit_reason(self) -> str | None:
+        """Why the color picked in the palette can't be changed or merged, or None if it can."""
+        page = self.current_page
+        if page is None or page.model is None:
+            return translate("main_window", "Make a page first: the edits change its colors.")
+        index = self.inspector.selected()
+        if index is None or not 0 <= index < len(page.palette_rgb):
+            return translate("main_window", "Pick a color in the palette first.")
+        return None
+
+    def _color_regions(self, index: int) -> list[int]:
+        """The page's regions in legend color ``index``, the largest first."""
+        model = self.current_page.model
+        ids = model.region_id_map
+        colors = np.asarray(model.region_color)
+        sizes = np.bincount(ids[ids >= 0].ravel(), minlength=len(colors))[: len(colors)]
+        regions = np.flatnonzero((colors == index) & (sizes > 0))
+        return sorted(regions.tolist(), key=lambda region: (-int(sizes[region]), region))
+
+    def _color_anchor(self, index: int) -> tuple[float, float] | None:
+        """The point an edit names legend color ``index`` by: its largest region's (see ``edits.anchor``), most likely
+        the same color on a page made again."""
+        regions = self._color_regions(index)
+        return region_edits.anchor(self.current_page.model.region_id_map, regions[0]) if regions else None
+
+    def _popup_palette_menu(self, menu: QMenu) -> None:
+        """Open ``menu``, of the color picked in the palette, beside it in the palette (or under the pointer)."""
+        if self._color_edit_reason() is not None:
+            return
+        item = self.inspector._item(self.inspector.selected())
+        if item is not None and self.inspector.list.isVisible():
+            rect = self.inspector.list.visualItemRect(item)
+            menu.popup(self.inspector.list.viewport().mapToGlobal(rect.bottomLeft()))
+        else:
+            menu.popup(QCursor.pos())
+
+    def _fill_change_color_menu(self) -> None:
+        """Change Color's menu, as it opens: as Recolor's, for the color picked in the palette."""
+        index = self.inspector.selected()
+        if self._color_edit_reason() is not None:
+            self.change_color_menu.clear()
+            return
+        own = tuple(self.current_page.palette_rgb[index])
+        self._fill_color_menu(self.change_color_menu, own, self.change_color, True,
+                              translate("main_window", "Change Color"))
+
+    def _fill_merge_color_menu(self) -> None:
+        """Merge Color Into's menu, as it opens: the legend's other colors."""
+        menu = self.merge_color_menu
+        menu.clear()
+        index = self.inspector.selected()
+        if self._color_edit_reason() is not None:
+            return
+        page = self.current_page
+        names = list(page.color_names)
+        for other, rgb in enumerate(page.palette_rgb):
+            if other == index:
+                continue
+            name = names[other] if other < len(names) else ""
+            text = translate("main_window", "Color {0}").format(other + 1) + (f", {name}" if name else "")
+            action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), text)
+            action.triggered.connect(lambda _checked=False, c=other: self.merge_color(c))
+
+    def change_color(self, rgb: tuple[int, int, int]) -> None:
+        """Paint every region of the color picked in the palette in ``rgb``: an edit to undo, and the page made
+        again."""
+        if self._color_edit_reason() is None:
+            self._change_color(self.inspector.selected(), rgb, repick=True)
+
+    def _change_color(self, index: int, rgb, repick: bool = False) -> None:
+        """Paint every region of legend color ``index`` in ``rgb`` (with ``repick``, its largest region picked on the
+        page made again)."""
+        point = self._color_anchor(index)
+        if point is None:
+            return
+        rgb = tuple(int(v) for v in rgb)
+        self._add_edit(RegionEdit(CHANGE_COLOR, (point,), rgb), point if repick else None,
+                       translate("main_window", "Change Color"), (self._color_regions(index), rgb))
+
+    def merge_color(self, into: int) -> None:
+        """Make every region of the color picked in the palette legend color ``into``: an edit to undo, and the page
+        made again."""
+        if self._color_edit_reason() is None:
+            self._merge_color(self.inspector.selected(), into, repick=True)
+
+    def _merge_color(self, index: int, into: int, repick: bool = False) -> None:
+        """Make every region of legend color ``index`` legend color ``into`` (with ``repick``, the largest region of
+        ``into`` picked on the page made again)."""
+        if into == index:
+            return
+        point, target = self._color_anchor(index), self._color_anchor(into)
+        if point is None or target is None:
+            return
+        self._add_edit(RegionEdit(MERGE_COLORS, (point, target)), target if repick else None,
+                       translate("main_window", "Merge Colors"),
+                       (self._color_regions(index), tuple(self.current_page.palette_rgb[into])))
+
+    def page_colors_as_paints(self) -> tuple:
+        """The page's legend colors as paints, (name, RGB) each: named as the legend names them (a name the legend
+        gives twice, with its hex)."""
+        page = self.current_page
+        names = list(page.color_names or [])
+        rgbs = [tuple(int(v) for v in rgb) for rgb in page.palette_rgb]
+        hexes = ["#{:02X}{:02X}{:02X}".format(*rgb) for rgb in rgbs]
+        given = [names[i] if i < len(names) and names[i] else hexes[i] for i in range(len(rgbs))]
+        twice = {name for name in given if given.count(name) > 1}
+        return tuple((f"{name} {hexes[i]}" if name in twice and name != hexes[i] else name, rgbs[i])
+                     for i, name in enumerate(given))
+
+    def use_colors_as_paints(self) -> None:
+        """The page's colors become the painter's paints and the colors of the next pages come from them: one
+        palette for a series of pictures, one step to undo."""
+        reason = self._palette_reason()
+        if reason is not None:
+            self._say(reason)
+            return
+        paints = self.page_colors_as_paints()
+        self.controls.use_as_paints(paints)
+        self._say(translate("main_window", "Your paints are this page's {count} colors: the next page takes its "
+                                           "colors from them.").format(count=len(paints)))
 
     def _neighbor_to_merge(self, region: int) -> int | None:
         """The region beside ``region`` it shares the most edge with, free of printed lines (the lowest id of those
@@ -2734,10 +2896,11 @@ class MainWindow(QMainWindow):
             if command_id == "recolor_tool":
                 if self._paint is None:
                     self._choose_paint()
-                self._say(translate("main_window", "Click a region, or drag across several, to paint them; Alt+click "
-                                                   "takes a region's color."))
+                self._say(translate("main_window", "Click a region, or drag across several, to paint them; Shift+click "
+                                                   "paints its whole color; Alt+click takes a region's color."))
             elif command_id == "merge_tool":
-                self._say(translate("main_window", "Drag from a region into a region beside it to merge them."))
+                self._say(translate("main_window", "Drag from a region into a region beside it to merge them; "
+                                                   "Shift+drag merges its whole color into another."))
             elif command_id == "split_region":
                 self._say(translate("main_window", "Draw a line across a region to split it; Space or the middle "
                                                    "button pans."))
@@ -2754,7 +2917,8 @@ class MainWindow(QMainWindow):
             view.set_region_tool(tool in ("recolor_tool", "merge_tool"))
         self._show_brush()  # the eraser is a brush on the canvas
         self._show_edit_marks()
-        if (tool != "recolor_tool" and self._painting is not None) or (tool != "merge_tool" and self._merging):
+        if (tool != "recolor_tool" and (self._painting is not None or self._changing is not None)) \
+                or (tool != "merge_tool" and self._merging):
             self._on_tool_dropped()
 
     def _choose_paint(self) -> None:
@@ -2789,12 +2953,13 @@ class MainWindow(QMainWindow):
 
     def _on_tool_pressed(self, point, modifiers) -> None:
         """The left button pressed on the page with Recolor on: a drag starts painting the regions it crosses; with
-        Alt, the region's color is taken to paint with instead. With Merge on, a drag starts from the region."""
+        Alt, the region's color is taken to paint with instead; with Shift, its whole color is painted, once let go.
+        With Merge on, a drag starts from the region (with Shift, from its whole color)."""
         page = self.current_page
         if page is None or page.model is None:
             return
         if self.region_tool() == "merge_tool":
-            self._start_merge(point)
+            self._start_merge(point, whole=bool(modifiers & Qt.ShiftModifier))
             return
         if self.region_tool() != "recolor_tool":
             return
@@ -2805,6 +2970,13 @@ class MainWindow(QMainWindow):
             return
         if self._paint is None:
             self._choose_paint()
+        if modifiers & Qt.ShiftModifier:
+            if region is not None and self._paint is not None:
+                color = int(page.model.region_color[region])
+                if tuple(int(v) for v in page.model.palette_rgb[color]) != self._paint:
+                    self._changing = color
+                    self._show_painting()
+            return
         self._painting, self._painted_at = [], point
         self._paint_over(point)
 
@@ -2816,9 +2988,16 @@ class MainWindow(QMainWindow):
 
     def _on_tool_released(self, point) -> None:
         """A Recolor drag ends: every region it crossed is recolored, one step to undo, and the page made again. A
-        Merge drag ends: over a region beside the one it started in, that one joins it."""
+        Merge drag ends: over a region beside the one it started in, that one joins it. A Shift+click with Recolor ends:
+        its color is changed to the one painted with."""
         if self._merging is not None:
             self._end_merge(point)
+            return
+        if self._changing is not None:
+            color, self._changing = self._changing, None
+            self._show_painting()
+            if self._paint is not None:
+                self._change_color(color, self._paint)
             return
         if self._painting is None:
             return
@@ -2841,7 +3020,7 @@ class MainWindow(QMainWindow):
 
     def _on_tool_dropped(self) -> None:
         """A drag dropped (Esc): nothing is painted or merged."""
-        self._painting = None
+        self._painting = self._changing = None
         self._show_painting()
         self._merging = self._merge_into = None
         self._show_merging()
@@ -2964,39 +3143,54 @@ class MainWindow(QMainWindow):
         self._sync_edit_commands()
         self._generate_after_stroke()
 
-    def _start_merge(self, point) -> None:
+    def _start_merge(self, point, whole: bool = False) -> None:
         """A Merge drag starts in the region at ``point``: the regions it may join are those it touches along an edge
-        free of printed ink."""
+        free of printed ink. With ``whole`` (Shift), its whole color joins the color of any region of another."""
         region = self._region_at_point(point)
         if region is None:
             return
         model = self.current_page.model
-        self._merging = (region, set(region_edits.touching(model.region_id_map, region, model.printed_ink)))
+        beside = None if whole else set(region_edits.touching(model.region_id_map, region, model.printed_ink))
+        self._merging = (region, beside)
         self._merge_into = None
         self._show_merging()
 
     def _merge_over(self, point) -> None:
-        """The Merge drag over ``point`` (None off the page): the region there outlined if the drag may join it."""
+        """The Merge drag over ``point`` (None off the page): the region there outlined if the drag may join it (for
+        a Shift-drag, every region of its color)."""
         region, beside = self._merging
         under = None if point is None else self._region_at_point(point)
-        into = under if under in beside else None
-        refused = under is not None and under != region and into is None
+        if beside is None:
+            colors = self.current_page.model.region_color
+            into = under if under is not None and colors[under] != colors[region] else None
+            refused = False  # over its own color: nothing to join yet, not a refusal
+        else:
+            into = under if under in beside else None
+            refused = under is not None and under != region and into is None
         cursor = Qt.ForbiddenCursor if refused else Qt.PointingHandCursor if into is not None else None
         for view in (self.preview, self.compare_view):
             view.set_tool_cursor(cursor)
         if into != self._merge_into:
             self._merge_into = into
-            self.show_hint(into)
+            if beside is None:
+                self._show_merge_target(into)
+            else:
+                self.show_hint(into)
 
     def _end_merge(self, point) -> None:
-        """The Merge drag let go at ``point``: over a region it may join, the region it started in joins it, one step
-        to undo, and the page made again; anywhere else, nothing."""
+        """The Merge drag let go at ``point``: over a region it may join, the region it started in joins it (for a
+        Shift-drag, its color joins that region's), one step to undo, and the page made again; anywhere else,
+        nothing."""
         if point is not None:
             self._merge_over(point)
-        (region, _beside), into = self._merging, self._merge_into
+        (region, beside), into = self._merging, self._merge_into
         self._merging = self._merge_into = None
         self._show_merging()
         if into is None:
+            return
+        if beside is None:
+            colors = self.current_page.model.region_color
+            self._merge_color(int(colors[region]), int(colors[into]))
             return
         ids = self.current_page.model.region_id_map
         target = region_edits.anchor(ids, into)
@@ -3004,16 +3198,39 @@ class MainWindow(QMainWindow):
                        translate("main_window", "Merge Regions"), ([region], self._region_rgb(into)))
 
     def _show_merging(self) -> None:
-        """The region a Merge drag started in, tinted as the region picked is; nothing once the drag ends."""
+        """The region a Merge drag started in, tinted as the region picked is (for a Shift-drag, every region of its
+        color); nothing once the drag ends."""
         image = rect = None
         if self._merging is not None and self.current_page is not None:
-            image, rect = self._region_overlay(self._merging[0], REGION_ALPHA)
+            region, beside = self._merging
+            if beside is None:
+                model = self.current_page.model
+                image = self._color_overlay(int(model.region_color[region]), REGION_ALPHA)
+            else:
+                image, rect = self._region_overlay(region, REGION_ALPHA)
         else:
             self.show_hint()
+            self._show_merge_target(None)
             for view in (self.preview, self.compare_view):
                 view.set_tool_cursor(None)
         for view in (self.preview, self.compare_view):
             view.set_overlay(ANNOTATION, "merging", image, rect=rect)
+
+    def _color_overlay(self, color: int, tint: int) -> QImage:
+        """Every region of legend color ``color`` on the page shown, tinted at ``tint`` and outlined in the accent."""
+        model = self.current_page.model
+        mask = measures.color_mask(model.region_id_map, model.region_color, color)
+        accent = self.palette().color(QPalette.Highlight)
+        return highlight_image(mask, (accent.red(), accent.green(), accent.blue()), False, tint=tint, edge=2)
+
+    def _show_merge_target(self, region: int | None) -> None:
+        """The color a Shift-drag with Merge would join, every region of it pointed out (lighter than the color it
+        started in); None takes it away."""
+        image = None
+        if region is not None and self.current_page is not None and self.current_page.model is not None:
+            image = self._color_overlay(int(self.current_page.model.region_color[region]), HINT_ALPHA)
+        for view in (self.preview, self.compare_view):
+            view.set_overlay(ANNOTATION, "merge target", image)
 
     def merging(self) -> tuple[int | None, int | None]:
         """The region a Merge drag under way started in and the region it would join now (None, None with none)."""
@@ -3043,18 +3260,28 @@ class MainWindow(QMainWindow):
             self._show_painting()
 
     def _show_painting(self) -> None:
-        """The regions a Recolor drag has crossed, tinted in the color they're painted, over the page."""
+        """The regions a Recolor drag has crossed (with Shift, every region of the color clicked), tinted in the color
+        they're painted, over the page."""
         page = self.current_page
         image = None
-        if self._painting and page is not None and page.model is not None and self._paint is not None:
-            mask = np.isin(page.model.region_id_map, self._painting)
-            image = highlight_image(mask, self._paint, False, tint=PAINT_ALPHA, edge=1)
+        if page is not None and page.model is not None and self._paint is not None:
+            mask = None
+            if self._changing is not None:
+                mask = measures.color_mask(page.model.region_id_map, page.model.region_color, self._changing)
+            elif self._painting:
+                mask = np.isin(page.model.region_id_map, self._painting)
+            if mask is not None:
+                image = highlight_image(mask, self._paint, False, tint=PAINT_ALPHA, edge=1)
         for view in (self.preview, self.compare_view):
             view.set_overlay(ANNOTATION, "painting", image)
 
     def painting(self) -> list[int] | None:
         """The regions the Recolor drag under way has crossed, or None with no drag."""
         return None if self._painting is None else list(self._painting)
+
+    def changing(self) -> int | None:
+        """The legend color a Shift+click with Recolor will change once let go, or None."""
+        return self._changing
 
     def _on_line_moved(self, view, points) -> None:
         """A split line drawn so far (None once it ends): the parts it would make shown, soon."""
@@ -3899,10 +4126,11 @@ class MainWindow(QMainWindow):
     def _recipes(self, page: GeneratedPage):
         """What ``page``'s legend recipes are mixed for, and them: (None, None) if the legend shows none; the mixed
         ones kept, as the legend is drawn again and again; or ``_NOT_MIXED`` if they aren't yet."""
-        paints = self.controls.snapshot().recipe_paints()  # in One paint, its paint, white and black
+        chosen = self.controls.snapshot()
+        paints = chosen.recipe_paints()  # in One paint, its paint, white and black
         if self.controls.get_legend_detail() != NAME_RECIPE or not paints:
             return None, None
-        key = (tuple(page.palette_rgb), paints)
+        key = (tuple(page.palette_rgb), paints, chosen.fewest_paints, chosen.recipe_kept())
         if self._recipes_for is not None and self._recipes_for[0] == key:
             return key, self._recipes_for[1]
         return key, _NOT_MIXED
@@ -3913,8 +4141,8 @@ class MainWindow(QMainWindow):
         job = self.jobs.current(RECIPES)
         if job is not None and job.context == key:
             return
-        palette, paints = key
-        self.jobs.start(RECIPES, lambda _progress, _should_cancel: mix_recipes(palette, paints), context=key,
+        palette, paints, fewest, keep = key
+        self.jobs.start(RECIPES, lambda _progress, _should_cancel: mix_recipes(palette, paints, fewest, keep), context=key,
                         label=translate("main_window", "Recipes from {0} paints").format(len(paints)))
 
     def _show_legend(self, _detail: str = "") -> None:

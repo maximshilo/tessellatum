@@ -551,3 +551,126 @@ def test_a_split_s_preview_is_the_split_replay_makes(name):
     np.testing.assert_array_equal(ids, model.region_id_map)
     assert boxes.box(int(np.argmax(areas))) == edits._Boxes(ids).box(int(np.argmax(areas)))
     assert edits.split_preview(ids, points[:1]).reason == NOT_DIVIDED
+
+
+# -- A legend color changed or merged on every region that has it (palette-tools T4, feature-research C25) ---------
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from tessellatum.core.edits import CHANGE_COLOR, MERGE_COLORS, SAME_COLOR  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+import bench_metrics as bm  # noqa: E402
+
+
+def _four_bands():
+    """Four regions side by side, 40 x 10 px: red, green, red, blue; a palette of the three colors."""
+    ids = np.repeat(np.arange(4, dtype=np.int32), 10)[None].repeat(10, axis=0)
+    colors = np.array([0, 1, 0, 2], dtype=np.int32)
+    palette = np.array([RED, GREEN, BLUE], dtype=np.uint8)
+    return ids, colors, palette
+
+
+def _at4(column: int) -> tuple[float, float]:
+    return point_of((column, 5), (40, 10))
+
+
+def test_a_color_edit_is_checked():
+    RegionEdit(CHANGE_COLOR, ((0.5, 0.5),), (1, 2, 3))
+    RegionEdit(MERGE_COLORS, ((0.1, 0.5), (0.9, 0.5)))
+    with pytest.raises(ValueError):
+        RegionEdit(CHANGE_COLOR, ((0.5, 0.5),))  # no color
+    with pytest.raises(ValueError):
+        RegionEdit(MERGE_COLORS, ((0.5, 0.5),), (1, 2, 3))
+
+
+def test_a_changed_color_is_another_on_every_region_of_it_its_number_kept():
+    ids, colors, palette = _four_bands()
+    edited = apply_edits([RegionEdit(CHANGE_COLOR, (_at4(25),), (250, 0, 250))], ids, colors, palette,
+                         margin_de00=4.0)
+    assert edited.outcomes == (EditOutcome(True),) and edited.changed == [0] and not edited.added
+    assert tuple(edited.palette_bgr[0]) == (250, 0, 250) and tuple(edited.palette_bgr[1]) == GREEN
+    np.testing.assert_array_equal(edited.region_id_map, ids)  # no region moved
+    np.testing.assert_array_equal(edited.region_color, colors)
+    # Its footprint: both red bands.
+    assert edited.footprints[0].touches(np.pad(np.ones((10, 1), bool), ((0, 0), (5, 34))))
+    assert edited.footprints[0].touches(np.pad(np.ones((10, 1), bool), ((0, 0), (25, 14))))
+    assert not edited.footprints[0].touches(np.pad(np.ones((10, 1), bool), ((0, 0), (15, 24))))
+
+
+def test_a_color_changed_within_the_margin_of_another_merges_into_it():
+    ids, colors, palette = _four_bands()
+    near_green = (GREEN[2] + 2, GREEN[1] - 1, GREEN[0])  # RGB
+    edited = apply_edits([RegionEdit(CHANGE_COLOR, (_at4(5),), near_green)], ids, colors, palette, margin_de00=4.0)
+    assert edited.outcomes == (EditOutcome(True, merged=True),) and not edited.changed
+    assert len(np.unique(edited.region_id_map[:, :30])) == 1  # red, green, red: one green region now
+    assert edited.region_color[edited.region_id_map[5, 5]] == 1
+    assert bm.same_color_boundary_share(edited.region_id_map, edited.region_color) in (0.0, None)
+
+
+def test_a_merged_color_joins_another_on_every_region_and_none_is_divided():
+    ids, colors, palette = _four_bands()
+    edited = apply_edits([RegionEdit(MERGE_COLORS, (_at4(5), _at4(35)))], ids, colors, palette)
+    assert edited.outcomes == (EditOutcome(True),)
+    assert set(edited.region_color[np.unique(edited.region_id_map)].tolist()) == {1, 2}  # red is gone
+    assert edited.region_id_map[5, 35] == edited.region_id_map[5, 25]  # the red beside the blue joined it
+    assert bm.same_color_boundary_share(edited.region_id_map, edited.region_color) in (0.0, None)
+    # Two points of one color: nothing to merge.
+    edited = apply_edits([RegionEdit(MERGE_COLORS, (_at4(5), _at4(25)))], ids, colors, palette)
+    assert edited.outcomes == (EditOutcome(False, SAME_COLOR),)
+
+
+def test_a_changed_color_is_what_new_color_makes_it():
+    ids, colors, palette = _four_bands()
+    edited = apply_edits([RegionEdit(CHANGE_COLOR, (_at4(15),), (1, 2, 3))], ids, colors, palette,
+                         new_color=lambda rgb: (9, 99, 199))
+    assert tuple(edited.palette_bgr[1]) == (199, 99, 9)
+
+
+def _largest_of(page, color: int) -> tuple[int, int]:
+    ids, colors = page.analysis.region_id_map, page.analysis.region_color
+    sizes = np.bincount(ids[ids >= 0])
+    regions = [r for r in np.flatnonzero(sizes) if colors[r] == color]
+    return _middle_of(ids, max(regions, key=lambda r: sizes[r]))
+
+
+def test_a_changed_color_on_a_page_keeps_its_regions_and_its_colors_apart(scene):
+    picture, params, page = scene
+    size = page.analysis.region_id_map.shape[::-1]
+    color = 0
+    point = point_of(_largest_of(page, color), size)
+    edited = _made(picture, params, RegionEdit(CHANGE_COLOR, (point,), (255, 0, 255)))
+    assert edited.model.edit_outcomes == (EditOutcome(True),)
+    assert (255, 0, 255) in edited.palette_rgb and page.palette_rgb[color] not in edited.palette_rgb
+    assert edited.num_colors_used == page.num_colors_used
+    np.testing.assert_array_equal(edited.analysis.region_id_map, page.analysis.region_id_map)  # no region moved
+    found = bm.palette_separation(np.asarray(edited.palette_rgb, np.uint8)[:, ::-1])["palette_min_de00"]
+    assert found >= min(params.palette_margin_de00, bm.palette_separation(
+        np.asarray(page.palette_rgb, np.uint8)[:, ::-1])["palette_min_de00"]) - 0.1
+    assert bm.same_color_boundary_share(edited.analysis.region_id_map, edited.analysis.region_color) in (0.0, None)
+
+
+def test_a_merged_color_on_a_page_leaves_the_legend_a_color_shorter(scene):
+    picture, params, page = scene
+    size = page.analysis.region_id_map.shape[::-1]
+    a, b = point_of(_largest_of(page, 1), size), point_of(_largest_of(page, 2), size)
+    edited = _made(picture, params, RegionEdit(MERGE_COLORS, (a, b)))
+    assert edited.model.edit_outcomes == (EditOutcome(True),)
+    assert edited.num_colors_used == page.num_colors_used - 1 and page.palette_rgb[1] not in edited.palette_rgb
+    assert bm.same_color_boundary_share(edited.analysis.region_id_map, edited.analysis.region_color) in (0.0, None)
+
+
+def test_with_mixing_a_color_changed_to_a_mix_keeps_the_legend_s_order(scene):
+    picture, params, page = scene
+    paints = (("Red", (200, 30, 30)), ("Yellow", (240, 220, 30)), ("Blue", (30, 60, 200)), ("White", (250, 250, 250)),
+              ("Black", (20, 20, 20)))
+    plain = generate(picture, params, long_edge=600, collect_analysis=True,
+                     handling=Handling(paints=paints, mix_paints=True))
+    size = plain.analysis.region_id_map.shape[::-1]
+    paint = next(i for i, lines in enumerate(plain.mixes) if lines is None)  # a paint's color...
+    edit = RegionEdit(CHANGE_COLOR, (point_of(_largest_of(plain, paint), size),), (120, 200, 90))  # ...made a green
+    made = generate(picture, params, long_edge=600, collect_analysis=True,
+                    handling=Handling(paints=paints, mix_paints=True, edits=(edit,)))
+    assert made.model.edit_outcomes[0].applied
+    first_mix = next(i for i, lines in enumerate(made.mixes) if lines is not None)
+    assert all(lines is not None for lines in made.mixes[first_mix:])  # mixed colors after the paints, as legends are

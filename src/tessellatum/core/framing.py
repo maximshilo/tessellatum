@@ -42,6 +42,9 @@ from tessellatum.core.strokes import DetailStroke
 
 MAX_ANGLE = 45.0  # degrees, either way: beyond it, a quarter turn the other way is nearer
 FULL = (0.0, 0.0, 1.0, 1.0)  # a crop that keeps the whole picture
+SUBJECT_ROOM = 0.05  # Crop to subject: the room left about the subject, a side, as a share of its width or height
+LEAST_SUBJECT = 0.02  # a subject over less of the picture than this is none to crop to
+SPECK = 0.001  # a patch of the subject's pixels under this share of the picture is a speck, left out of its box
 
 # The EXIF Orientation tag's values (TIFF 6.0, tag 274): how the stored pixels are to be turned to be seen upright, as
 # (mirrored, clockwise quarter turns) in this module's order of steps.
@@ -289,3 +292,42 @@ def from_exif(orientation: int, size: tuple[int, int]) -> Framing:
     if not mirrored and not turns:
         return IDENTITY
     return Framing(size=tuple(int(v) for v in size), mirrored=mirrored, quarter_turns=turns)
+
+
+# -- Crop to subject -----------------------------------------------------------------------------------------------
+def subject_crop(
+    mask: np.ndarray, aspect: float | None = None, room: float = SUBJECT_ROOM, least: float = LEAST_SUBJECT,
+) -> tuple[float, float, float, float] | None:
+    """A crop about the subject: ``mask`` is its pixels on the picture as framed before the crop (turned, mirrored,
+    straightened). Its box, specks left out, with ``room`` of its width and height more on each side, on the picture;
+    with ``aspect`` (width over height, in pixels), grown on its shorter side about its middle to that shape, as far as
+    the picture allows. None if the subject is under ``least`` of the picture: no subject stands out to crop to."""
+    mask = np.asarray(mask, dtype=bool)
+    if mask.ndim != 2 or 0 in mask.shape:
+        raise ValueError(f"expected a 2-D mask, got {mask.shape}")
+    h, w = mask.shape
+    if mask.mean() < least:
+        return None
+    count, _labels, stats, _centers = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    kept = [i for i in range(1, count) if stats[i, cv2.CC_STAT_AREA] >= SPECK * w * h]
+    if not kept:
+        return None
+    x0 = min(stats[i, cv2.CC_STAT_LEFT] for i in kept)
+    y0 = min(stats[i, cv2.CC_STAT_TOP] for i in kept)
+    x1 = max(stats[i, cv2.CC_STAT_LEFT] + stats[i, cv2.CC_STAT_WIDTH] for i in kept)
+    y1 = max(stats[i, cv2.CC_STAT_TOP] + stats[i, cv2.CC_STAT_HEIGHT] for i in kept)
+    pad_x, pad_y = room * (x1 - x0), room * (y1 - y0)
+    left, top = max(0.0, x0 - pad_x), max(0.0, y0 - pad_y)
+    right, bottom = min(float(w), x1 + pad_x), min(float(h), y1 + pad_y)
+    if aspect is not None:
+        width, height = right - left, bottom - top
+        if width / height < aspect:
+            width = height * aspect
+        else:
+            height = width / aspect
+        fit = min(1.0, w / width, h / height)  # never larger than the picture
+        width, height = width * fit, height * fit
+        cx = min(max((left + right) / 2, width / 2), w - width / 2)
+        cy = min(max((top + bottom) / 2, height / 2), h - height / 2)
+        left, right, top, bottom = cx - width / 2, cx + width / 2, cy - height / 2, cy + height / 2
+    return (max(0.0, left / w), max(0.0, top / h), min(1.0, right / w), min(1.0, bottom / h))

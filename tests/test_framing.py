@@ -19,6 +19,7 @@ from tessellatum.core.framing import (
     Framing,
     exif_orientation,
     from_exif,
+    subject_crop,
 )
 from tessellatum.core.strokes import MORE, DetailStroke
 
@@ -193,3 +194,37 @@ def test_scale_is_the_framed_long_edge_over_the_picture_s():
     turned = Framing(size=(W, H), quarter_turns=1)
     assert turned.framed_size() == (H, W) and turned.scale() == 1.0
     assert math.isclose(Framing(size=(W, H), angle=30.0).scale(), Framing(size=(W, H), angle=30.0).straightened_size()[0] / W)
+
+
+# -- Crop to subject -------------------------------------------------------------------------------------------------
+def _subject_mask(box, size=(400, 300)):
+    mask = np.zeros((size[1], size[0]), bool)
+    x0, y0, x1, y1 = box
+    mask[y0:y1, x0:x1] = True
+    return mask
+
+
+def test_the_crop_to_subject_is_its_box_with_room_about_it():
+    crop = subject_crop(_subject_mask((100, 60, 300, 180)))  # 200 x 120: 10 x 6 more a side
+    assert crop == pytest.approx((90 / 400, 54 / 300, 310 / 400, 186 / 300))
+
+
+def test_the_crop_to_subject_stays_on_the_picture_and_leaves_specks_out():
+    mask = _subject_mask((0, 100, 200, 300))
+    mask[5, 390] = True  # a speck far off: not the subject
+    assert subject_crop(mask) == pytest.approx((0.0, 90 / 300, 210 / 400, 1.0))
+
+
+def test_the_crop_to_subject_takes_the_crop_s_shape_by_growing():
+    crop = subject_crop(_subject_mask((150, 50, 250, 250)), aspect=4 / 3)  # 100 x 200 + room: 110 x 220
+    left, top, right, bottom = crop
+    assert (right - left) * 400 / ((bottom - top) * 300) == pytest.approx(4 / 3)
+    assert left <= 145 / 400 and right >= 255 / 400 and top <= 40 / 300 and bottom >= 260 / 300  # all kept
+    # Too large for the picture that way round: as large as fits, about the subject's middle.
+    left, top, right, bottom = subject_crop(_subject_mask((10, 10, 390, 290)), aspect=3.0)
+    assert (left, right) == pytest.approx((0.0, 1.0)) and (right - left) * 400 / ((bottom - top) * 300) == pytest.approx(3)
+
+
+def test_no_crop_to_subject_without_one():
+    assert subject_crop(np.zeros((300, 400), bool)) is None
+    assert subject_crop(_subject_mask((0, 0, 20, 20))) is None  # 400 px of 120,000: under 2%

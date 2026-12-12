@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QLocale, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -220,6 +220,7 @@ def _kept_look_colors(kept) -> tuple:
         return ()
 _MIX_KEY = settings.choice("mix_paints").key
 _LEGEND_FACTS_KEY = settings.choice("legend_facts").key
+_FEWEST_KEY = settings.choice("fewest_paints").key
 _PALETTE_FORMAT_KEY = "export/palette"
 _UNIT_KEY = "export/unit"
 _DPI_KEY = "export/dpi"
@@ -393,6 +394,8 @@ class ControlsPanel(QWidget):
         self.legend_combo.setToolTip(term(LEGEND_TOOLTIP))
         self.legend_facts_check = QCheckBox(term(settings.choice("legend_facts").label))
         self.legend_facts_check.setToolTip(term(settings.choice("legend_facts").tooltip))
+        self.fewest_check = QCheckBox(term(settings.choice("fewest_paints").label))
+        self.fewest_check.setToolTip(term(settings.choice("fewest_paints").tooltip))
         self.paper_combo = ChoiceCombo()
         self.paper_combo.addItems(list(settings.PAPER_CHOICES))
         for index, name in enumerate(settings.PAPER_CHOICES):
@@ -443,6 +446,11 @@ class ControlsPanel(QWidget):
         colors_from_row.addWidget(self.paints_button)
         self.mix_check = QCheckBox(term(settings.choice("mix_paints").label))
         self.mix_check.setToolTip(term(MIX_TOOLTIP))
+        # The colors the page always has with Colors from: The picture, picked from a menu.
+        self._always_use: tuple = ()
+        self.always_use_button = QPushButton()
+        self.always_use_button.setAccessibleName(translate("controls_panel", "The colors the page always has"))
+        self.always_use_button.setToolTip(term(settings.ALWAYS_USE_TOOLTIP))
 
         self._switches: dict[str, QCheckBox] = {}
         for name in settings.SWITCHES:
@@ -601,9 +609,10 @@ class ControlsPanel(QWidget):
             "preset": self.preset_combo, "paper": self.paper_combo, "medium": self.medium_combo,
             "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
             "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
+            "fewest_paints": self.fewest_check,
             **self._switches,
             "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
-            "subject_in_color": self.subject_color_check,
+            "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
         }
         self._lay_out(preset_row, colors_from_row)
 
@@ -622,12 +631,14 @@ class ControlsPanel(QWidget):
         self.medium_combo.currentTextChanged.connect(lambda _name: self._on_medium_changed())
         self.legend_combo.valueChanged.connect(self._on_legend_changed)
         self.legend_facts_check.toggled.connect(lambda _checked: self._save())
+        self.fewest_check.toggled.connect(lambda _checked: self._on_fewest_changed())
         self.colors_from_combo.currentTextChanged.connect(lambda _name: self._on_colors_from_changed())
         self.mix_check.toggled.connect(lambda _checked: self._on_mix_changed())
         self.subject_color_check.toggled.connect(lambda _checked: self._on_look_changed())
         self.paints_button.clicked.connect(self.edit_paints)
         self.look_paint_button.clicked.connect(lambda: self._pick_look_paint(0))
         self.look_second_button.clicked.connect(lambda: self._pick_look_paint(1))
+        self.always_use_button.clicked.connect(self._pick_always_use)
         self.resolution_unit.currentIndexChanged.connect(lambda _index: self._on_unit_changed())
         self.resolution_spin.valueChanged.connect(lambda _value: self._on_resolution_edited())
         for radio in (self.png_radio, self.pdf_radio, self.svg_radio, self.palette_radio):
@@ -793,6 +804,8 @@ class ControlsPanel(QWidget):
         if entry.name == "look_colors":
             return ", ".join(_paint_text(paint) for paint in looks.anchors_for(self.look_combo.currentText(),
                                                                                 self._look_colors)) or "—"
+        if entry.name == "always_use":
+            return ", ".join(_paint_text(paint) for paint in self._always_use) or translate("controls_panel", "none")
         if entry.name == "paints":
             count = len(self._paints)
             if not count:
@@ -1120,6 +1133,8 @@ class ControlsPanel(QWidget):
     def _choice_widget_value(self, name: str):
         if name == "look_colors":
             return self._look_colors
+        if name == "always_use":
+            return self._always_use
         widget = self.choice_widgets[name]
         return widget.isChecked() if isinstance(widget, QCheckBox) else widget.currentText()
 
@@ -1127,6 +1142,10 @@ class ControlsPanel(QWidget):
         if name == "look_colors":
             self._look_colors = tuple(value)
             self._show_look_paint()
+            return
+        if name == "always_use":
+            self._always_use = tuple(value)
+            self._show_always_use()
             return
         widget = self.choice_widgets[name]
         if isinstance(widget, QCheckBox):
@@ -1187,6 +1206,7 @@ class ControlsPanel(QWidget):
             self.medium_combo.setCurrentText(difficulty.DEFAULT_MEDIUM)
             self.legend_combo.setCurrentText(DEFAULT_LEGEND_DETAIL)
             self.legend_facts_check.setChecked(False)
+            self.fewest_check.setChecked(False)
             self.palette_combo.setCurrentIndex(0)
             self.tile_combo.setCurrentIndex(0)
             self.overlap_spin.setValue(tiling.OVERLAP_MM)
@@ -1199,6 +1219,7 @@ class ControlsPanel(QWidget):
             self.background_combo.setCurrentText(AS_IS)
             self.look_combo.setCurrentText(looks.COLORS)
             self._look_colors = ()
+            self._always_use = ()
             self._show_paints()
             self._dpi, self._pixels = DEFAULT_DPI, None
             self.resolution_unit.setCurrentIndex(self.resolution_unit.findData(DPI))
@@ -1233,6 +1254,7 @@ class ControlsPanel(QWidget):
         self._store.setValue(_MEDIUM_KEY, self.medium_combo.currentText())
         self._store.setValue(_LEGEND_KEY, self.legend_combo.currentText())
         self._store.setValue(_LEGEND_FACTS_KEY, self.legend_facts_check.isChecked())
+        self._store.setValue(_FEWEST_KEY, self.fewest_check.isChecked())
         self._store.setValue(_PALETTE_FORMAT_KEY, self.palette_combo.currentData())
         self._store.setValue(_TILE_KEY, self.tile_combo.currentData() or "")
         self._store.setValue(_OVERLAP_KEY, self.overlap_spin.value())
@@ -1248,6 +1270,8 @@ class ControlsPanel(QWidget):
         self._store.setValue(settings.choice("look").key, self.look_combo.currentText())
         self._store.setValue(settings.choice("look_colors").key,
                              json.dumps([[name, list(rgb)] for name, rgb in self._look_colors]))
+        self._store.setValue(settings.choice("always_use").key,
+                             json.dumps([[name, list(rgb)] for name, rgb in self._always_use]))
         self._store.setValue(_UNIT_KEY, self._unit())
         self._store.setValue(_DPI_KEY, self._dpi)
         if self._pixels is not None:
@@ -1284,6 +1308,7 @@ class ControlsPanel(QWidget):
             if legend in LEGEND_DETAILS:
                 self.legend_combo.setCurrentText(legend)
             self.legend_facts_check.setChecked(self._store.value(_LEGEND_FACTS_KEY) in (True, "true", "True", 1, "1"))
+            self.fewest_check.setChecked(self._store.value(_FEWEST_KEY) in (True, "true", "True", 1, "1"))
             kept_paints = self._store.value(_PAINTS_KEY)
             if isinstance(kept_paints, str):
                 self._paints = distinct(parse_paints(kept_paints).paints)
@@ -1327,6 +1352,8 @@ class ControlsPanel(QWidget):
             if look in looks.LOOKS:
                 self.look_combo.setCurrentText(look)
             self._look_colors = _kept_look_colors(self._store.value(settings.choice("look_colors").key))
+            self._always_use = _kept_look_colors(
+                self._store.value(settings.choice("always_use").key))[: settings.ALWAYS_USE_MOST]
             self._show_paints()
             for key, attr in ((_DPI_KEY, "_dpi"), (_PIXELS_KEY, "_pixels")):
                 try:
@@ -1364,6 +1391,7 @@ class ControlsPanel(QWidget):
             medium=self.medium_combo.currentText(),
             legend=self.legend_combo.currentText(),
             legend_facts=self.legend_facts_check.isChecked(),
+            fewest_paints=self.fewest_check.isChecked(),
             colors_from=self.colors_from_combo.currentText(),
             paints=self._paints,
             mix=self.mix_check.isChecked(),
@@ -1372,6 +1400,7 @@ class ControlsPanel(QWidget):
             background=self.background_combo.currentText(),
             look=self.look_combo.currentText(),
             look_colors=self._look_colors,
+            always_use=self._always_use,
             strokes=self._strokes,
             edits=self._edits,
             framing=self._framing,
@@ -1413,6 +1442,7 @@ class ControlsPanel(QWidget):
             self.medium_combo.setCurrentText(snapshot.medium)
             self.legend_combo.setCurrentText(snapshot.legend)
             self.legend_facts_check.setChecked(snapshot.legend_facts)
+            self.fewest_check.setChecked(snapshot.fewest_paints)
             self._paints = distinct(snapshot.paints)
             self.colors_from_combo.setCurrentText(snapshot.colors_from)
             self.mix_check.setChecked(snapshot.mix)
@@ -1423,6 +1453,7 @@ class ControlsPanel(QWidget):
             self.background_combo.setCurrentText(snapshot.background)
             self.look_combo.setCurrentText(snapshot.look)
             self._look_colors = tuple(snapshot.look_colors)
+            self._always_use = tuple(snapshot.always_use)
             self._show_paints()
             self._strokes = snapshot.strokes
             self._edits = snapshot.edits
@@ -1529,6 +1560,22 @@ class ControlsPanel(QWidget):
         """One more region edit, made after the others, called ``label`` to undo."""
         self.set_edits((*self._edits, edit), label)
 
+    def colors_from_reason(self) -> str | None:
+        """Why the page's colors can't come from the painter's paints with the choices as they are (a look makes
+        them), or None if they can."""
+        return settings.choice("colors_from").disabled_reason(self._chosen())
+
+    def use_as_paints(self, paints: tuple) -> None:
+        """The paints listed become ``paints`` (name, RGB each) and the page takes its colors from them, mixing off, so
+        the next page is made in those colors only: one edit to undo (a series of pages in one palette)."""
+        self.edit_label = translate("controls_panel", "Use These Colors as My Paints")
+        self._paints = distinct(paints)
+        self.colors_from_combo.setCurrentText(MY_PAINTS)
+        self.mix_check.setChecked(False)
+        self._show_paints()
+        self._save()
+        self.paints_changed.emit()
+
     def listed_paints(self) -> tuple:
         """The paints listed, (name, RGB) each, whether or not the page takes its colors from them: what the legend's
         recipes are mixed from."""
@@ -1566,6 +1613,91 @@ class ControlsPanel(QWidget):
         self._look_colors = colors
         self._show_look_paint()
         self._save()
+
+    def _show_always_use(self) -> None:
+        """Always use's button: the colors chosen, by swatch and name, or None."""
+        colors = self._always_use
+        button = self.always_use_button
+        if not colors:
+            button.setIcon(QIcon())
+            button.setText(translate("controls_panel", "None…"))
+            return
+        button.setIcon(swatch_icon(tuple(colors[0][1])))
+        names = [_paint_text(paint) for paint in colors]
+        text = ", ".join(names[:2]) + (translate("controls_panel", " and {0} more").format(len(names) - 2)
+                                       if len(names) > 2 else "")
+        button.setText(text + "…")
+
+    def always_use(self) -> tuple:
+        """The colors the page always has with Colors from: The picture, (name, RGB) each, a picked one's name
+        empty."""
+        return self._always_use
+
+    def set_always_use(self, colors: tuple) -> None:
+        """The page always has ``colors`` ((name, RGB) each, at most ``ALWAYS_USE_MOST``): one edit to undo."""
+        colors = tuple((name, tuple(int(c) for c in rgb)) for name, rgb in colors)[: settings.ALWAYS_USE_MOST]
+        if colors == self._always_use:
+            return
+        self.edit_label = translate("controls_panel", "Always Use")
+        self._always_use = colors
+        self._show_always_use()
+        self._save()
+
+    def _pick_always_use(self) -> None:
+        """A menu of the colors the page always has, each to take off, and of those to add: the paints listed, each
+        sample kit's, or a color picked."""
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QColorDialog, QMenu
+
+        from tessellatum.core import paint_kits
+
+        menu = QMenu(self)
+        current = list(self._always_use)
+        held = {tuple(rgb) for _name, rgb in current}
+        full = len(current) >= settings.ALWAYS_USE_MOST
+
+        def toggle(paint) -> None:
+            rgb = tuple(paint[1])
+            if rgb in held:
+                self.set_always_use(tuple(p for p in current if tuple(p[1]) != rgb))
+            else:
+                self.set_always_use(tuple(current) + (paint,))
+
+        def add(target: QMenu, paint) -> None:
+            action = target.addAction(swatch_icon(tuple(paint[1])), _paint_text(paint))
+            action.setCheckable(True)
+            action.setChecked(tuple(paint[1]) in held)
+            action.setEnabled(tuple(paint[1]) in held or not full)
+            action.triggered.connect(lambda _checked=False, p=paint: toggle(p))
+
+        if current:
+            menu.addSection(translate("controls_panel", "Always used (click to take off)"))
+            for paint in current:
+                add(menu, paint)
+        if self._paints:
+            menu.addSection(translate("controls_panel", "My paints"))
+            for paint in self._paints:
+                add(menu, paint)
+        menu.addSection(translate("controls_panel", "Sample kits"))
+        for kit in paint_kits.KITS:
+            sub = menu.addMenu(kit.name)
+            for paint in kit.paints:
+                add(sub, paint)
+        menu.addSeparator()
+        other = menu.addAction(translate("controls_panel", "Pick a Color…"))
+        other.setEnabled(not full)
+
+        def pick() -> None:
+            color = QColorDialog.getColor(QColor(128, 128, 128), self, translate("controls_panel", "Always Use"))
+            if color.isValid():
+                toggle(("", (color.red(), color.green(), color.blue())))
+
+        other.triggered.connect(pick)
+        none = menu.addAction(translate("controls_panel", "Use None"))
+        none.setEnabled(bool(current))
+        none.triggered.connect(lambda: self.set_always_use(()))
+        button = self.always_use_button
+        menu.exec(button.mapToGlobal(button.rect().bottomLeft()))
 
     def _pick_look_paint(self, index: int = 0) -> None:
         """A menu of the colors the look's ``index``th can be: the paints listed, each sample kit's, or a color
@@ -1648,6 +1780,7 @@ class ControlsPanel(QWidget):
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
             "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
+            "legend_detail": self.legend_combo.currentText(),
             "subject_in_color": self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
         }
@@ -1678,6 +1811,15 @@ class ControlsPanel(QWidget):
         reason = mix.disabled_reason(chosen)
         self.mix_check.setEnabled(reason is None)
         self.mix_check.setToolTip(term(mix.tooltip) if reason is None else f"{term(reason)} {term(mix.tooltip)}")
+        fewest = settings.choice("fewest_paints")
+        reason = fewest.disabled_reason(chosen)
+        self.fewest_check.setEnabled(reason is None)
+        self.fewest_check.setToolTip(term(fewest.tooltip) if reason is None else f"{term(reason)} {term(fewest.tooltip)}")
+        always = settings.choice("always_use")
+        reason = always.disabled_reason(chosen)
+        self.always_use_button.setEnabled(reason is None)
+        self.always_use_button.setToolTip(
+            term(always.tooltip) if reason is None else f"{term(reason)} {term(always.tooltip)}")
         in_color = settings.choice("subject_in_color")
         reason = in_color.disabled_reason(chosen)
         self.subject_color_check.setEnabled(reason is None)
@@ -1694,6 +1836,7 @@ class ControlsPanel(QWidget):
         # Mixing, and its two thresholds, only mean something when the colors come from the paints.
         self._show_enablement()
         self._show_look_paint()
+        self._show_always_use()
         count = len(self._paints)
         self.paints_button.setText(
             translate("controls_panel", "Paints ({count})…").format(count=count)
@@ -1861,7 +2004,13 @@ class ControlsPanel(QWidget):
         self._show_preset_tooltips()
         self._save()
 
+    def _on_fewest_changed(self) -> None:
+        self._save()
+        if not self._loading:
+            self.paints_changed.emit()  # the recipes mixed again, from fewer paints or all
+
     def _on_legend_changed(self, detail: str) -> None:
+        self._show_enablement()  # Fewest paints, only with recipes
         self._save()
         if not self._loading:
             self.legend_detail_changed.emit(detail)

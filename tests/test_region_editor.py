@@ -708,3 +708,108 @@ def test_holding_the_key_shows_the_page_without_its_edits(window):
     _settle(window)
     assert shown == pil_to_qimage(window.current_page.image(main_window.Version.PAGE))
     assert not command.isEnabled()
+
+
+def _open_repeated(window, tmp_path):
+    """Blocks as the fixture's, but the first color three times (top left, top right, bottom right): one legend color
+    in regions apart."""
+    layout = [COLORS[0], COLORS[1], COLORS[0], COLORS[3], COLORS[4], COLORS[0]]
+    picture = np.zeros((120, 180, 3), dtype=np.uint8)
+    for index, color in enumerate(layout):
+        x, y = (index % 3) * 60, (index // 3) * 60
+        picture[y: y + 60, x: x + 60] = color
+    path = tmp_path / "repeated.png"
+    Image.fromarray(picture).save(path)
+    window.open_path(path)
+    window.generate_preview()
+    _settle(window)
+    return [((column + 0.5) / 3, (row + 0.5) / 2) for row in range(2) for column in range(3)]  # each block's middle
+
+
+def _colors_of(window, points):
+    return [tuple(int(v) for v in _color_at(window, point)) for point in points]
+
+
+def test_shift_click_with_recolor_paints_every_region_of_the_color(window, tmp_path):
+    from tessellatum.core.edits import CHANGE_COLOR
+
+    points = _open_repeated(window, tmp_path)
+    colors = _colors_of(window, points)
+    assert colors[0] == colors[2] == colors[5] and len(set(colors)) == 4
+    window.commands["recolor_tool"].setChecked(True)
+    window.set_paint((200, 30, 160))
+    viewport = window.preview.viewport()
+    at = _on_canvas(window, points[2])
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.ShiftModifier, at)
+    model = window.current_page.model
+    assert window.changing() == int(model.region_color[window._region_at_point(points[2])])
+    assert window.painting() is None and window.preview.overlay(main_window.ANNOTATION, "painting") is not None
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.ShiftModifier, at)
+    assert window.changing() is None
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == CHANGE_COLOR and edit.rgb == (200, 30, 160) and window.history.undo_text() == "Change Color"
+    after = _colors_of(window, points)
+    assert after[0] == after[2] == after[5] == (200, 30, 160)
+    assert [after[i] for i in (1, 3, 4)] == [colors[i] for i in (1, 3, 4)]
+    window.undo()
+    _settle(window)
+    assert window.controls.edits() == () and _colors_of(window, points) == colors
+    # On a region of the color painted with already: nothing to change.
+    window.set_paint(colors[1])
+    QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, _on_canvas(window, points[1]))
+    _settle(window)
+    assert window.changing() is None and window.controls.edits() == ()
+    # Esc drops it.
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.ShiftModifier, at)
+    assert window.changing() is not None
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert window.changing() is None and window.preview.overlay(main_window.ANNOTATION, "painting") is None
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.ShiftModifier, at)
+    _settle(window)
+    assert window.controls.edits() == ()
+
+
+def test_shift_drag_with_merge_joins_a_whole_color_to_another_anywhere(window, tmp_path):
+    from tessellatum.core.edits import MERGE_COLORS
+
+    points = _open_repeated(window, tmp_path)
+    colors = _colors_of(window, points)
+    legend = len(window.current_page.palette_rgb)
+    window.commands["merge_tool"].setChecked(True)
+    viewport = window.preview.viewport()
+    start, same, apart = (_on_canvas(window, points[i]) for i in (0, 2, 4))
+    source, target = window._region_at_point(points[0]), window._region_at_point(points[4])
+
+    def overlay(name):
+        return window.preview.overlay(main_window.ANNOTATION, name)
+
+    # Over a region of its own color: nothing to join, and no refusal either.
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.ShiftModifier, start)
+    assert overlay("merging") is not None
+    QTest.mouseMove(viewport, same)
+    assert window.merging() == (source, None) and window.preview.tool_cursor() is None
+    assert overlay("merge target") is None
+    # Over a region it doesn't touch: its color is pointed out, and dropping there merges the whole color into it.
+    QTest.mouseMove(viewport, apart)
+    assert window.merging() == (source, target) and window.preview.tool_cursor() == Qt.PointingHandCursor
+    assert overlay("merge target") is not None and window.hint() == (None, 0)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.ShiftModifier, apart)
+    assert window.merging() == (None, None) and overlay("merge target") is None and overlay("merging") is None
+    _settle(window)
+    edit, = window.controls.edits()
+    assert edit.kind == MERGE_COLORS and window.history.undo_text() == "Merge Colors"
+    after = _colors_of(window, points)
+    assert after[0] == after[2] == after[5] == after[4] == colors[4]
+    assert len(window.current_page.palette_rgb) == legend - 1
+    window.undo()
+    _settle(window)
+    assert window.controls.edits() == () and _colors_of(window, points) == colors
+    # Esc drops a Shift-drag too.
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.ShiftModifier, start)
+    QTest.mouseMove(viewport, apart)
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert window.merging() == (None, None) and overlay("merge target") is None
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.ShiftModifier, apart)
+    _settle(window)
+    assert window.controls.edits() == ()

@@ -501,6 +501,15 @@ def _in_a_look(chosen: Mapping) -> str | None:
     return "Only with a look other than Colors." if chosen.get("look", looks.COLORS) == looks.COLORS else None
 
 
+def _from_the_picture(chosen: Mapping) -> str | None:
+    """Enabled while the page's colors are the picture's, in Colors: Always use's colors are held among them."""
+    if chosen.get("look", looks.COLORS) != looks.COLORS:
+        return "Not in a look: it makes its colors itself."
+    if chosen.get("colors_from") == MY_PAINTS:
+        return "Only with Colors from: The picture. With My paints, every color is one of them already."
+    return None
+
+
 def _mixing(chosen: Mapping) -> str | None:
     if _with_paints(chosen) is not None:
         return IN_A_LOOK_PAINTS
@@ -652,6 +661,10 @@ LEGEND_FACTS_TOOLTIP = (
     "long it takes and how much paint in all; and each color's paint beside its swatch. Coloring on a screen, the "
     "difficulty and the coloring time."
 )
+FEWEST_PAINTS_TOOLTIP = (
+    "Mix the legend's recipes from as few of your paints as still mix every color they can: often about half of a "
+    "box of 12. The legend says which paints it needs. In One paint, its paint, white and black stay."
+)
 LEGEND_TOOLTIP = "What the legend writes beside each color's swatch, to find, buy or mix it by. " + " ".join(
     f"{name}: {tip}" for name, tip in LEGEND_TOOLTIPS.items()
 )
@@ -660,6 +673,14 @@ COLORS_FROM_TOOLTIP = (
     "list (Paints…), at most as many as Colors asks for, the ones that paint the picture best, each called by its own "
     "name on the legend. Every color on the legend is then one you have; two closer than the color margin are never "
     "both used."
+)
+# The most colors Always use holds: about half of Hard's colors.
+ALWAYS_USE_MOST = 12
+ALWAYS_USE_TOOLTIP = (
+    "Colors the page always has, exactly, with Colors from: The picture: some of your paints, a sample kit's tubes, or "
+    "colors you pick. The page finds the rest of its colors around them, and paints each of them where the picture is "
+    "nearest it; a color of the picture within the color margin of one merges into it. One no part of the picture is "
+    "near isn't on the page, and the page says so. At most 12."
 )
 MIX_TOOLTIP = (
     "With My paints: the page may also take colors mixed from two of your paints, in 1 + 1 to 3 + 1 parts, where the "
@@ -781,6 +802,10 @@ CHOICES: tuple[Choice, ...] = (
     Choice("paints", "Paints", PAINTS, (), "difficulty/paints", COLORS, "Source of colors", PRECISE,
            "List the paints or pencils you have, or load them from a palette file.", field="Handling.paints",
            aliases=("paints", "pencils", "kit", "palette file")),
+    Choice("always_use", "Always use", PAINTS, (), "difficulty/always_use", COLORS, "Source of colors", PRECISE,
+           ALWAYS_USE_TOOLTIP, field="Handling.always_use",
+           aliases=("lock colors", "fixed colors", "keep a color", "must have", "always"),
+           enabled_when=_from_the_picture),
     Choice("mix_paints", "Mix colors from my paints", BOOL, False, "difficulty/mix_paints", COLORS, "Mixing", PRECISE,
            MIX_TOOLTIP, field="Handling.mix_paints", aliases=("mixing", "mixes"),
            enabled_when=lambda chosen: _with_paints(chosen) or (None if chosen.get("colors_from") == MY_PAINTS
@@ -795,6 +820,10 @@ CHOICES: tuple[Choice, ...] = (
     Choice("legend_facts", "Page facts on the legend", BOOL, False, "style/legend_facts", DOCUMENT, "Legend", PRECISE,
            LEGEND_FACTS_TOOLTIP, field="FactsSettings.on_legend", policy=IMMEDIATE,
            aliases=("facts", "difficulty", "painting time", "paint", "ml", "milliliters")),
+    Choice("fewest_paints", "Fewest paints", BOOL, False, "style/fewest_paints", DOCUMENT, "Legend", PRECISE,
+           FEWEST_PAINTS_TOOLTIP, policy=IMMEDIATE, aliases=("fewest tubes", "which tubes", "buy", "shopping list"),
+           enabled_when=lambda chosen: None if chosen.get("legend_detail") == NAME_RECIPE
+           else "Only with Legend: Name and recipe."),
     Choice("line_art", "Print line art's own ink", BOOL, True, "handling/line_art", SOURCE, "Picture handling",
            PRECISE, "On a cartoon or a comic, print its ink lines and paint the areas they enclose. Off, it is drawn "
            "from its colors like a photograph.", field="Handling.line_art", aliases=("cartoon", "comic", "ink lines")),

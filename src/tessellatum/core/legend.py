@@ -110,6 +110,13 @@ def cell_mm(detail: str, ml: bool = False) -> float:
     return SWATCH_MM + SWATCH_GAP_MM + text
 
 
+def paragraph(facts: LegendFacts | None, recipes=None) -> str:
+    """What the legend prints over its swatches: the paints its recipes need (Fewest paints: ``recipes.needed``), then
+    the page's ``facts``; empty for neither."""
+    parts = (getattr(recipes, "needed", "") if recipes else "", facts.text if facts is not None else "")
+    return " ".join(part for part in parts if part)
+
+
 def facts_lines(text: str, width_mm: float) -> list[str]:
     """The legend's facts paragraph ``text`` in plain ASCII, broken into lines no wider than ``width_mm``."""
     size = FACTS_PT * _MM_PER_PT
@@ -302,13 +309,14 @@ def render_legend(
     two sections with headings (see ``legend_sections``): the paints, then the colors mixed from them. With
     ``facts``, the page's facts over the swatches and each color's paint beside it."""
     palette_bgr = np.asarray(palette_bgr, dtype=np.uint8).reshape(-1, 3)
+    text = paragraph(facts, recipes if detail == NAME_RECIPE else None)
     if facts is None and mixed_from(mixes) is None and not (detail == NAME_RECIPE and recipes):
         return _swatch_grid(palette_bgr, width, px_per_mm, detail, names, recipes)
     palette_rgb = [(int(bgr[2]), int(bgr[1]), int(bgr[0])) for bgr in palette_bgr]
     ml = facts.ml if facts is not None else None
     parts = []
-    if facts is not None and facts.text:
-        lines = facts_lines(facts.text, width / px_per_mm - 2 * SWATCH_GAP_MM)
+    if text:
+        lines = facts_lines(text, width / px_per_mm - 2 * SWATCH_GAP_MM)
         parts.append(_facts_strip(lines, width, px_per_mm))
     for heading, start, stop, cell_detail, texts in legend_sections(palette_rgb, detail, names, recipes, mixes, ml):
         if heading:
