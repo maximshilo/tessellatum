@@ -6,7 +6,8 @@ the rest dimmed, a thirds grid inside. The crop's corners and edges are dragged 
 arrow keys move it a step (with Shift, they move its right and bottom edges). Its shape is free, the picture's own, or
 the paper's, either way round. The straightening is set on its slider, or by drawing a line along something that
 should be level (or upright) with Draw Level Line. Turning and mirroring take the crop with them, so it stays on the
-same part of the picture. Reset goes back to the picture as its camera held it.
+same part of the picture. Crop to Subject sets the crop about the picture's subject (``framing.subject_crop``), for the
+painter to adjust. Reset goes back to the picture as its camera held it.
 
 The dialog works on a small copy of the picture; the framing it gives is made for the picture's own size, and its
 crop, a share of the picture, is the same on both.
@@ -21,6 +22,7 @@ import numpy as np
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -35,7 +37,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from tessellatum.core.framing import FULL, IDENTITY, MAX_ANGLE, Framing
+from tessellatum.core import subject
+from tessellatum.core.framing import FULL, IDENTITY, MAX_ANGLE, Framing, subject_crop
 from tessellatum.gui import accessibility, theme
 from tessellatum.gui.i18n import translate
 from tessellatum.gui.theme import icons
@@ -395,13 +398,20 @@ class FrameDialog(QDialog):
         self.level_button.setCheckable(True)
         self.level_button.setToolTip(translate("frame_dialog", "Draw a line along something that should be level, "
                                                                "or upright, and the picture is straightened to it"))
+        self.subject_button = QPushButton(translate("frame_dialog", "Crop to &Subject"))
+        self.subject_button.setToolTip(self._subject_tip())
         self.reset_button = QPushButton(translate("frame_dialog", "Rese&t"))
         self.reset_button.setToolTip(translate("frame_dialog", "The whole picture, as its camera held it"))
         self.size_label = QLabel()
         self.size_label.setProperty("role", "secondary")
+        self.subject_note = QLabel()  # why Crop to Subject left the crop as it was
+        self.subject_note.setProperty("role", "secondary")
+        self.subject_note.setWordWrap(True)
+        self.subject_note.hide()
+        self._subjects: dict[tuple, np.ndarray] = {}  # the subject's pixels on the picture as framed, by its framing
 
         turns = QHBoxLayout()
-        for button in (self.turn_left_button, self.turn_right_button, self.mirror_button):
+        for button in (self.turn_left_button, self.turn_right_button, self.mirror_button, self.subject_button):
             turns.addWidget(button)
         turns.addStretch(1)
         turns.addWidget(self.reset_button)
@@ -418,11 +428,13 @@ class FrameDialog(QDialog):
         layout.addLayout(turns)
         layout.addLayout(form)
         layout.addWidget(self.size_label)
+        layout.addWidget(self.subject_note)
         layout.addWidget(self.buttons)
 
         self.turn_left_button.clicked.connect(lambda: self.turn(clockwise=False))
         self.turn_right_button.clicked.connect(lambda: self.turn(clockwise=True))
         self.mirror_button.clicked.connect(self.mirror)
+        self.subject_button.clicked.connect(self.crop_to_subject)
         self.reset_button.clicked.connect(self.reset)
         self.shape_combo.currentIndexChanged.connect(lambda _i: self._apply_shape())
         self.angle_slider.valueChanged.connect(lambda v: self.set_angle(v / ANGLE_STEPS))
@@ -430,6 +442,7 @@ class FrameDialog(QDialog):
         self.level_button.toggled.connect(self.canvas.set_line_tool)
         self.canvas.line_drawn.connect(self._level_to)
         self.canvas.crop_changed.connect(lambda _crop: self._show_size())
+        self.canvas.crop_changed.connect(lambda _crop: self.subject_note.hide())
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
 
@@ -469,6 +482,51 @@ class FrameDialog(QDialog):
         self._show_picture()
         self._apply_shape()
         self._show_size()
+
+    def crop_to_subject(self) -> bool:
+        """The crop about the picture's subject as framed now, with a little room, in the crop's shape if it has one;
+        the painter adjusts it after. False, the crop left as it was and a note saying why, if no subject stands out."""
+        key = (self._mirrored, self._turns, self._angle)
+        if key not in self._subjects:
+            h, w = self._small.shape[:2]
+            shown = Framing(size=(w, h), mirrored=self._mirrored, quarter_turns=self._turns, angle=self._angle)
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                self._subjects[key] = subject.subject_pixels(np.ascontiguousarray(shown.apply(self._small)))[0]
+            finally:
+                QApplication.restoreOverrideCursor()
+        found = self._subjects[key]
+        crop = subject_crop(found, self._subject_aspect(found))
+        if crop is None:
+            self.subject_note.setText(translate("frame_dialog", "No subject stands out in this picture to crop to."))
+            self.subject_note.show()
+            return False
+        self.canvas.set_crop(crop)
+        self.subject_note.hide()
+        return True
+
+    def _subject_aspect(self, found: np.ndarray) -> float | None:
+        """The crop's shape for Crop to Subject: none if it's free; the picture's own; or the paper's, turned the way
+        the subject's box is."""
+        key = self.shape_combo.currentData()
+        h, w = found.shape
+        if key == ORIGINAL:
+            return w / h
+        if key == PAPER:
+            ys, xs = np.nonzero(found)
+            short, long = sorted(self._paper_mm)
+            wide = len(xs) and (xs.max() - xs.min()) >= (ys.max() - ys.min())
+            return long / short if wide else short / long
+        return None
+
+    @staticmethod
+    def _subject_tip() -> str:
+        tip = translate("frame_dialog", "Crop to the picture's subject, with a little room about it, then adjust the "
+                                        "crop as you like")
+        if not subject.cutout_available():
+            tip += " " + translate("frame_dialog", "(The subject cut-out model, which Background: Leave blank "
+                                                    "downloads, finds the whole subject more often.)")
+        return tip
 
     def reset(self) -> None:
         """The whole picture, as its camera held it."""

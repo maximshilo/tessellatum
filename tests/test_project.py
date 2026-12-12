@@ -566,7 +566,7 @@ def test_the_look_is_kept_and_a_version_5_project_is_in_colors(tmp_path):
     path = tmp_path / "grays.tessellatum"
     _save(path, DocumentSettings(look="Grays"))
     assert projects.read_project(path).settings.look == "Grays"
-    assert projects.FORMAT_VERSION == 6  # an older Tessellatum refuses a project with a look rather than drop it
+    assert projects.FORMAT_VERSION >= 6  # an older Tessellatum refuses a project with a look rather than drop it
 
     # Saved before there were looks: in colors.
     plain = tmp_path / "plain.tessellatum"
@@ -592,3 +592,20 @@ def test_a_framing_that_can_t_be_is_refused(tmp_path, framing, reason):
     _manifest_change(path, lambda info: info["settings"].update(framing=framing))
     with pytest.raises(ProjectError, match=reason):
         projects.read_project(path)
+
+
+def test_a_changed_or_merged_color_is_kept_and_a_version_6_project_reads_as_it_was(tmp_path):
+    # palette-tools T4: version 7, so an older Tessellatum, which knows no such edit, refuses it as a newer one's.
+    from tessellatum.core.edits import CHANGE_COLOR, MERGE_COLORS
+
+    edits = (RegionEdit(CHANGE_COLOR, ((0.3, 0.4),), (10, 20, 30)), RegionEdit(MERGE_COLORS, ((0.1, 0.1), (0.9, 0.9))))
+    path = tmp_path / "colors.tessellatum"
+    _save(path, DocumentSettings(edits=edits))
+    assert projects.FORMAT_VERSION == 7 and projects.read_project(path).settings.edits == edits
+    plain = tmp_path / "plain.tessellatum"
+    _save(plain)
+    _manifest_change(plain, lambda info: info.update(format_version=6))
+    assert projects.read_project(plain).settings.edits == ()
+    _manifest_change(path, lambda info: info["settings"]["edits"][0].pop("rgb"))
+    with pytest.raises(ProjectError):
+        projects.read_project(path)  # a change of color without its color

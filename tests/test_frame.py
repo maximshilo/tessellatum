@@ -299,3 +299,58 @@ def test_a_project_keeps_the_framing(window, tmp_path):
     path = tmp_path / "framed.tessellatum"
     assert window._write_project(path)
     assert projects.read_project(path).settings.framing == framing
+
+
+# -- Crop to subject -------------------------------------------------------------------------------------------------
+def test_crop_to_subject_crops_about_the_subject_as_framed(dialog, monkeypatch):
+    seen = []
+
+    def found(picture):  # the subject: the picture's right third, as it is seen
+        seen.append(picture.shape[:2])
+        mask = np.zeros(picture.shape[:2], bool)
+        mask[:, picture.shape[1] * 2 // 3:] = True
+        return mask, True
+
+    monkeypatch.setattr(frame_dialog.subject, "subject_pixels", found)
+    assert dialog.subject_button.text().replace("&", "") == "Crop to Subject"
+    dialog.subject_button.click()
+    left, top, right, bottom = dialog.framing().crop
+    assert (top, right, bottom) == pytest.approx((0.0, 1.0, 1.0)) and 0.6 < left < 2 / 3
+    dialog.subject_button.click()  # the same framing: found once
+    assert len(seen) == 1
+    dialog.turn_right_button.click()  # turned: found again, on the picture as it is seen now
+    dialog.subject_button.click()
+    assert len(seen) == 2 and seen[1] == (W, H)
+    assert dialog.framing().crop[0] > 0.6
+
+
+def test_crop_to_subject_keeps_the_crop_s_shape(dialog, monkeypatch):
+    def found(picture):
+        mask = np.zeros(picture.shape[:2], bool)
+        mask[30:90, 80:100] = True  # tall and narrow
+        return mask, True
+
+    monkeypatch.setattr(frame_dialog.subject, "subject_pixels", found)
+    dialog.shape_combo.setCurrentIndex(dialog.shape_combo.findData(ORIGINAL))
+    dialog.subject_button.click()
+    left, top, right, bottom = dialog.framing().crop
+    assert (right - left) * W / ((bottom - top) * H) == pytest.approx(W / H)
+    assert left * W <= 79 and right * W >= 101 and top * H <= 27 and bottom * H >= 93  # the subject and its room kept
+
+
+def test_crop_to_subject_says_so_when_none_stands_out(dialog, monkeypatch):
+    monkeypatch.setattr(frame_dialog.subject, "subject_pixels",
+                        lambda picture: (np.zeros(picture.shape[:2], bool), False))
+    dialog.canvas.set_crop((0.1, 0.1, 0.5, 0.5))
+    assert not dialog.crop_to_subject()
+    assert dialog.framing().crop == pytest.approx((0.1, 0.1, 0.5, 0.5))
+    assert dialog.subject_note.isVisibleTo(dialog) and "No subject" in dialog.subject_note.text()
+    dialog.canvas.set_crop((0.2, 0.1, 0.5, 0.5))  # the painter moves on: the note goes
+    assert not dialog.subject_note.isVisibleTo(dialog)
+
+
+def test_crop_to_subject_s_tip_names_the_cut_out_where_it_isn_t_here(monkeypatch):
+    monkeypatch.setattr(frame_dialog.subject, "cutout_available", lambda: False)
+    assert "cut-out model" in FrameDialog._subject_tip()
+    monkeypatch.setattr(frame_dialog.subject, "cutout_available", lambda: True)
+    assert "cut-out" not in FrameDialog._subject_tip()

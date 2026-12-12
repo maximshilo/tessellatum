@@ -86,6 +86,14 @@ flowchart TD
    the picture's other colors. A picture without such darks gets the same palette as before; coloring on a screen
    turns this off.
 
+   With colors the painter **always uses**, k-means holds them fixed. OpenCV's k-means moves every center, so this is
+   Lloyd's algorithm over an even sample of the picture: the free centers seeded as k-means++ seeds them, counting
+   the fixed ones among the centers already chosen, then each pixel to its nearest center and each free center to the
+   mean of its pixels until they settle. The merge merges a color near a fixed one into it, which stays where it is,
+   and never merges two fixed ones; as paper shows the colors, a pair with a fixed color keeps the screen's margin, as
+   the faces' colors do, or a fixed near-black would take every dark blue of the picture. The fixed colors come out
+   exactly as given, not as Lab's 8 bits bring them back.
+
    With **Colors from: My paints**, the palette is chosen from the painter's own paints instead of found by k-means:
    which of them paint the picture best is a facility-location problem (the set whose nearest paint is closest to
    every pixel, by CIEDE2000, the faces' and the subject's counting twice), solved greedily, within 1 − 1/e of the

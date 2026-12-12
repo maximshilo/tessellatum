@@ -126,10 +126,11 @@ never draws the page again, and none of them but the artwork from the page's own
   revision count, the picture (with a content hash worked out off the GUI thread) and the page made of it, with the
   settings it was made with, so it knows whether the page is still what the settings would make: the legend and the
   export options don't count, as changing them doesn't make the page again.
-- **Settings registry.** `core/settings.py` describes every setting once, Qt-free: the 38 sliders (`Setting`: the
+- **Settings registry.** `core/settings.py` describes every setting once, Qt-free: the 41 sliders (`Setting`: the
   field it sets, range, step, unit; six of them the page facts' assumptions, `page_facts.FactsSettings`, which change
-  nothing about the page) and the 13 choices (`Choice`: the difficulty, paper, Coloring on, Colors from, paints,
-  mixing, tone, legend, the page facts on the legend, background and the three handling switches), each with its category and section, level
+  nothing about the page) and the 18 choices (`Choice`: the difficulty, paper, Coloring on, the look, its colors and
+  Subject in color, Colors from, paints, Always use, mixing, tone, legend, the page facts on the legend, Fewest paints,
+  background and the three handling switches), each with its category and section, level
   (intent, precise, advanced), unit kind, aliases for search, update policy (`update_policy`: the legend, the page facts' settings and their place on
   the legend apply at once; the page's style but for its paper, the lines, numbers and tone, a moment after the last change, as the stage
   cache keeps the regions and only the drawing runs again; the rest with Generate, or a second after the last change

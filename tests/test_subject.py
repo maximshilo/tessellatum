@@ -269,3 +269,44 @@ def test_the_pipeline_finds_the_cut_out_once_per_picture(monkeypatch):
     second = pipeline.detect_cutout(picture, large)
     assert calls == [1] and first.shape == (300, 400) and second.shape == (600, 800)
     assert first[75, 100] and not first[10, 10] and second[150, 200]  # the disk, at each page's scale
+
+
+# -- Crop to subject (palette-tools T1) -----------------------------------------------------------------------------
+def test_crop_to_subject_finds_it_by_the_cut_out_or_else_u2net_p(monkeypatch):
+    picture = _disk((200, 150))
+    monkeypatch.setattr(subject, "cutout_available", lambda: False)
+    found, cut_out = subject.subject_pixels(picture)
+    assert not cut_out and found.shape == (300, 400) and found[150, 200] and not found[10, 10]
+    monkeypatch.setattr(subject, "cutout_available", lambda: True)
+    monkeypatch.setattr(subject, "find_cutout", lambda p: (_ for _ in ()).throw(subject.models.ModelMissing("x")))
+    assert not subject.subject_pixels(picture)[1]  # its file gone since: U²-Net-p after all
+
+
+ANNOTATED = sorted(p.name for p in (SAMPLES / "subjects").glob("l-*.png"))
+SUBJECTLESS = ["l-photo-landscape-forest-valley.jpg", "l-photo-phone-dusk-lantern.jpg",
+               "l-photo-sunset-silhouette-reflections.jpg", "l-photo-times-square.jpg"]
+
+
+@needs_cutout
+def test_crop_to_subject_keeps_the_subject_on_the_benchmark_pictures():
+    # palette-tools D-004: with the cut-out, the box and its room keep the whole subject on all 12 annotated
+    # pictures (U²-Net-p's cut 4: the lion 0.57, Palermo 0.61); the gate is >= 0.95 of it on >= 75% of them.
+    from tessellatum.core.framing import subject_crop
+    from tessellatum.gui.frame_dialog import PREVIEW_EDGE
+
+    kept = []
+    for name in ANNOTATED:
+        source = next(SAMPLES.glob(Path(name).stem + ".*"))
+        picture = pipeline.resize_to_long_edge(pipeline.load_image_bgr(source), PREVIEW_EDGE)  # as the dialog has it
+        h, w = picture.shape[:2]
+        found, cut_out = subject.subject_pixels(picture)
+        assert cut_out
+        left, top, right, bottom = subject_crop(found)
+        reference = cv2.resize(cv2.imread(str(SAMPLES / "subjects" / name), cv2.IMREAD_GRAYSCALE), (w, h),
+                               interpolation=cv2.INTER_NEAREST) > 127
+        inside = reference[round(top * h):round(bottom * h), round(left * w):round(right * w)].sum()
+        kept.append(inside / reference.sum())
+    assert sum(k >= 0.95 for k in kept) >= 0.75 * len(kept), dict(zip(ANNOTATED, kept))
+    for name in SUBJECTLESS:  # no subject to crop to: nothing offered
+        picture = pipeline.resize_to_long_edge(pipeline.load_image_bgr(SAMPLES / name), PREVIEW_EDGE)
+        assert subject_crop(subject.subject_pixels(picture)[0]) is None, name

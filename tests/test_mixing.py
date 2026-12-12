@@ -124,3 +124,58 @@ def test_the_legend_writes_each_recipe_under_its_name_and_it_fits_the_cell():
 def test_recipes_are_the_same_every_time():
     targets = [tuple(int(v) for v in t) for t in itertools.islice(itertools.product((40, 140, 240), repeat=3), 9)]
     assert mixing.recipes(targets, BOX_RGB) == mixing.recipes(targets, BOX_RGB)
+
+
+# -- Fewest paints (palette-tools T3, feature-research C32) ---------------------------------------------------------
+import json  # noqa: E402
+import statistics  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from tessellatum.app.exporting import mix_recipes  # noqa: E402
+from tessellatum.core.paint_kits import kit  # noqa: E402
+
+ACRYLICS = kit("Acrylics").paints
+PALETTES = json.loads((Path(__file__).parent / "medium_palettes.json").read_text(encoding="utf-8"))["palettes"]
+
+
+def _rgb(hex_code: str) -> tuple[int, int, int]:
+    return tuple(int(hex_code[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def test_the_fewest_paints_still_mix_what_all_of_them_mix_on_the_benchmark_pictures():
+    # Measured (palette-tools D-005): the 12 basic acrylics' recipes for the 17 photos' and paintings' Medium legends
+    # name 8-12 paints; from the fewest, a median of 6 (4-8), every mixable color still mixable.
+    paints = [rgb for _name, rgb in ACRYLICS]
+    used = []
+    for name, hexes in PALETTES.items():
+        palette = [_rgb(h) for h in hexes]
+        everything = mixing.recipes(palette, paints)
+        kept = mixing.fewest_paints(palette, paints)
+        fewer = mixing.recipes(palette, [paints[i] for i in kept])
+        used.append(len({kept[p] for recipe in fewer for p, _parts in recipe.parts}))
+        for color, (before, after) in enumerate(zip(everything, fewer)):
+            limit = mixing.MIXABLE_DE00 if before.mixable else before.de00 + mixing.FEWEST_WORSE_DE00
+            assert after.de00 <= limit + 1e-9, (name, color, before.de00, after.de00)
+    assert statistics.median(used) <= 7, used
+
+
+def test_the_fewest_paints_keep_the_ones_asked_and_drop_one_listed_twice():
+    white, black, blue = (246, 246, 241), (34, 32, 32), (35, 50, 140)
+    palette = [blue, (120, 130, 190), (20, 25, 70), (200, 205, 225)]
+    kept = mixing.fewest_paints(palette, [white, black, blue, (36, 51, 141)])  # the last: the blue again
+    assert len(kept) == 3 and (2 in kept) != (3 in kept)  # one of the two blues goes
+    assert mixing.fewest_paints(palette, [white, black, blue], keep=3) == [0, 1, 2]
+    assert mixing.fewest_paints(palette, [blue]) == [0] and mixing.fewest_paints([], [white, black]) == [0, 1]
+
+
+def test_the_legend_says_which_paints_the_recipes_need():
+    palette = [_rgb(h) for h in PALETTES["l-photo-lion"]]
+    every = mix_recipes(palette, ACRYLICS)
+    assert every.needed == ""  # Fewest paints off: the recipes as they were
+    fewest = mix_recipes(palette, ACRYLICS, fewest=True)
+    assert fewest.needed.startswith("Paints needed: ") and fewest.needed.endswith(" of 12).")
+    named = {line.split(" ", 1)[1] for lines in fewest for line in lines if line[0].isdigit()}
+    for name in named:
+        assert name in fewest.needed  # every paint a recipe names is in the list, and only those are counted
+    assert f"({len(named)} of 12)" in fewest.needed and len(named) < len({
+        line.split(" ", 1)[1] for lines in every for line in lines if line[0].isdigit()})

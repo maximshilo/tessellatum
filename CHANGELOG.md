@@ -4,6 +4,61 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.82] - 2026-12-12
+
+### Added
+- Change Color and Merge Color Into on the canvas, with the region tools: **Shift+click** a region with Recolor to
+  paint every region of its color, and **Shift+drag** with Merge from a region onto any region of another color, near
+  or not, to merge its whole color into that one. Each color is tinted or outlined whole while the button is down,
+  and Esc drops it. The edits are the menus' own: listed, one step to undo, kept in projects.
+
+## [2.0.81] - 2026-12-12
+
+### Added
+- **Always use** (Regions, under Colors from, with The picture): colors the page always has, exactly, picked from
+  your paints, the sample kits or any color, up to 12. K-means holds them fixed while it finds the rest of the colors
+  around them (Lloyd's algorithm, seeded as k-means++), the merge merges the picture's colors near one into it, and
+  one of your paints keeps its name on the legend. A color the picture has nothing near isn't on the page, and the
+  page says so. Kept in projects and settings files (`always_use`).
+- Measured on the 15 photographs at Medium: with three of the Basic acrylics fixed, the page's mean ΔE00 from the
+  picture is +0.16 on average; with three colors picked from the picture, −0.11. With none, pages are as they were.
+
+## [2.0.80] - 2026-12-12
+
+### Added
+- **Edit > Colors > Change Color…** and **Merge Color Into…** (also on a color's right-click menu in the palette):
+  every region of the color picked becomes another color, its legend number kept (a paint, a color of your own, or
+  with mixing what your paints mix to nearest it), or joins another legend color, the legend a color shorter and no
+  line dividing the color. A change within the color margin of another legend color merges into it. Both are region
+  edits: listed, undone, kept in projects and made again on a page made again.
+
+### Changed
+- Projects are format 7: an older Tessellatum refuses one as a newer version's rather than as broken.
+
+## [2.0.79] - 2026-12-12
+
+### Added
+- **Fewest paints** (Document > Legend, with Name and recipe; off by default): the legend's recipes mixed from as few
+  of your paints as still mix every color the whole list mixes, the legend starting with the paints they need
+  ("Paints needed: … (4 of 12)."). On the sample photos and paintings at Medium, the 12 basic acrylics' recipes name a
+  median of 6 tubes (4-8) instead of 8-12, every mixable color still mixable. In One paint, its paint, white and black
+  always stay. From the command line and the API: `--set fewest_paints=on`.
+
+## [2.0.78] - 2026-12-12
+
+### Added
+- **Edit > Colors > Use These Colors as My Paints** (also on a color's right-click menu in the palette): your paints
+  become the page's colors, named as the legend names them, and Colors from becomes My paints with mixing off, in one
+  step to undo. The pages you make next take their colors from those only: a series of pictures in one palette.
+
+## [2.0.77] - 2026-12-12
+
+### Added
+- **Crop to Subject** in Frame Picture: the crop set about the picture's subject, with a twentieth of its size more
+  a side, in the crop's shape if it has one, for you to adjust. Found on the picture as framed so far, by the subject
+  cut-out model when it is downloaded (it keeps the whole subject on all 12 annotated sample pictures), else by the
+  smaller subject model. Where no subject stands out, it says so and leaves the crop.
+
 ## [2.0.76] - 2026-12-11
 
 ### Changed

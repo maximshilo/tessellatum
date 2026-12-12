@@ -77,7 +77,8 @@ _CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
     "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
-    "look_colors": "look_colors", "subject_in_color": "subject_in_color",
+    "look_colors": "look_colors", "subject_in_color": "subject_in_color", "fewest_paints": "fewest_paints",
+    "always_use": "always_use",
 }
 
 
@@ -90,8 +91,12 @@ class DocumentSettings:
     medium: str = difficulty.DEFAULT_MEDIUM
     legend: str = DEFAULT_LEGEND_DETAIL
     legend_facts: bool = False  # the page facts printed on the legend
+    fewest_paints: bool = False  # the legend's recipes mixed from as few of the paints as they need
     colors_from: str = PICTURE_COLORS
     paints: tuple = ()  # the paints listed, (name, (r, g, b)) each, kept whatever the colors come from
+    # Colors the page always has with Colors from: The picture, (name, (r, g, b)) each, a picked color's name empty;
+    # kept whatever the colors come from, as the paints are.
+    always_use: tuple = ()
     mix: bool = False
     line_art: bool = True
     detail: bool = True
@@ -180,6 +185,10 @@ class DocumentSettings:
             return ()
         return self.paints if self.look == looks.COLORS or self.subject_in_color else ()
 
+    def always_used(self) -> tuple:
+        """The colors the page is held to (``always_use``): only with Colors from: The picture, in Colors."""
+        return self.always_use if self.colors_from == PICTURE_COLORS and self.look == looks.COLORS else ()
+
     def look_anchors(self) -> tuple:
         """The colors the page's look is made with: as many as it takes (none in Colors and Grays)."""
         return looks.anchors_for(self.look, self.look_colors)
@@ -196,6 +205,10 @@ class DocumentSettings:
             return own + tuple(paint for paint in self.paints_used() if paint[0] not in names)
         return self.paints
 
+    def recipe_kept(self) -> int:
+        """How many of ``recipe_paints``, the first, Fewest paints always keeps: One paint's paint, white and black."""
+        return len(looks.recipe_paints(self.look, self.look_anchors())) if self.look == looks.ONE_PAINT else 0
+
     def handling(self) -> Handling:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
@@ -203,7 +216,7 @@ class DocumentSettings:
             **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
             look_colors=self.look_anchors(), subject_in_color=self.subject_in_color,
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
-            paints=paints, mix_paints=bool(paints) and self.mix,
+            paints=paints, mix_paints=bool(paints) and self.mix, always_use=self.always_used(),
         )
 
     def changed_entries(self, made: DocumentSettings) -> tuple[str, ...]:
@@ -222,7 +235,7 @@ class DocumentSettings:
             and s.owner != settings.FACTS  # the page facts' assumptions change nothing about the page
         ]
         for name, entry in _CHOICE_FIELDS.items():
-            if entry not in ("legend_detail", "legend_facts", "preset") and getattr(made, name) != getattr(self, name):
+            if entry not in ("legend_detail", "legend_facts", "fewest_paints", "preset") and getattr(made, name) != getattr(self, name):
                 names.append(entry)
         if made.strokes != self.strokes:
             names.append(STROKES)

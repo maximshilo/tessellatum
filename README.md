@@ -47,11 +47,11 @@ domain ([sources](tests/sample_images/SOURCES.md)).
 
 ![Tessellatum's window: the settings by category on the left, the coloring page and its legend in the middle, its palette on the right](docs/assets/screenshot.png)
 
-Crop, turn or straighten the picture in the app (phone photos open upright); pick a difficulty from Beginner to
+Crop (or crop to its subject), turn or straighten the picture in the app (phone photos open upright); pick a difficulty from Beginner to
 Realistic, or tune any of 41 settings; preview the page, its painted version, a
 tinted painting guide, its lines alone and its values in grays, or make the whole page in grays, in one paint with its white and black, in sepia or in a duotone of two colors, the subject kept in its colors if you like; export a PNG at the resolution you choose (600 dpi by default) or a PDF or SVG of vector art (a PDF tiled over home-printer sheets for a large page), on A4 to A1, US Letter, Legal or Tabloid, a canvas size (40 × 50 cm and six more) or a custom size.
 Paint more detail or a simpler background where you want it with a detail brush, or simplify the whole background at
-once; recolor regions with a click or a drag, merge or split them by hand (or fix one the analysis flags), the edits kept when the page is made again. Compare two pages side by side, inspect a color or a single region on paper, check the page's paintability measures, see how hard
+once; recolor regions with a click or a drag, merge or split them by hand, change or merge a legend color everywhere it is (or fix one the analysis flags), the edits kept when the page is made again. Compare two pages side by side, inspect a color or a single region on paper, check the page's paintability measures, see how hard
 it is to paint (1 to 10), roughly how long it takes and the paint each color needs, and keep the work as a project, recovered if the app closes unexpectedly.
 
 ## Highlights
@@ -64,8 +64,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
   Runtime cuts the subject out to its edge, to paint it alone on a blank, sketched background.
 - **Scene text detection:** PP-OCR's Differentiable Binarization network on ONNX Runtime; lettering is traced at
   sub-pixel accuracy and printed as vector outlines.
-- **Unsupervised learning:** k-means++ clustering in CIELAB for the palette; histogram-based color selection for line
-  art.
+- **Unsupervised learning:** k-means++ clustering in CIELAB for the palette, or Lloyd's algorithm around colors the
+  painter holds fixed; histogram-based color selection for line art.
 
 **Image analysis**
 - Edge-preserving bilateral filtering and perceptual color science (CIELAB, CIEDE2000, black point compensation for
@@ -74,7 +74,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
   selection with swap refinement), extended with two-paint mixes only where a mix brings what it paints clearly
   closer to the picture.
 - Physical color mixing: spectral reflectance reconstructed from sRGB and mixed by Kubelka-Munk theory, for recipes
-  that mix each color from the painter's paints and for the mixed colors a palette may take.
+  that mix each color from the painter's paints and for the mixed colors a palette may take; greedy backward
+  elimination finds the fewest tubes those recipes need.
 - Mathematical morphology to detect ink lines, fine facial features and text backgrounds.
 - Euclidean distance transforms and Voronoi partitioning to remove every region a brush can't paint.
 - Connected-component labeling, contour tracing and polygon simplification.
