@@ -55,6 +55,12 @@ LIST, GRID = "list", "grid"
 GRAY_CHROMA = 6.0  # a color less colorful than this (CIELAB chroma) has no hue to sort by: the grays go first
 INDEX_ROLE = Qt.UserRole + 1  # an item's palette index: its number less one
 SECTION_MIN_LINES = 4  # the least the sections under the color picked are shown in a short window, in lines of text
+# The recipe line's tooltip: mixing is modeled from screen colors (core/mixing.py), not measured from the tubes.
+RECIPE_CAVEAT = QT_TRANSLATE_NOOP(
+    "palette_inspector",
+    "Recipes are estimates from your paints' screen colors; real tubes vary by brand and batch, so mix a small test "
+    "patch first.",
+)
 
 
 @dataclass(frozen=True)
@@ -264,6 +270,7 @@ class PaletteInspector(QWidget):
         self.detail_recipe = QLabel()
         self.detail_recipe.setWordWrap(True)
         self.detail_recipe.setProperty("role", "secondary")
+        self.detail_recipe.setToolTip(translate("palette_inspector", RECIPE_CAVEAT))
         self.detail_coverage = QLabel()
         self.detail_coverage.setWordWrap(True)
         # Copy: the hex at a click, the RGB or the name from its menu.

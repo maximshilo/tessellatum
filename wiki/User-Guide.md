@@ -810,7 +810,7 @@ preset again. A setting that does nothing with the other choices as they are is 
   (with Colors from: The picture), so this is how to get a picture's colors from a small box of paints; with My paints
   every recipe is a single paint, and the colors mixed from them (Mix colors from my paints) are listed in a section
   of their own with theirs. Mixing is modeled, not measured: your own tubes of the same colors mix a little
-  differently, so a recipe is where to start. With no paints listed it shows hex and RGB instead. Recipes for the
+  differently, so a recipe is where to start: mix a small test patch first. With no paints listed it shows hex and RGB instead. Recipes for the
   picture's own colors are headed "Recipes from your paints list: mix each in the parts given", so they don't read as
   the paints the page was made of.
   Changing it redraws the preview's legend at once and applies to the next export, without making the page again.
