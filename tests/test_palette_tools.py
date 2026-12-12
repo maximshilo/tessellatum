@@ -133,3 +133,51 @@ def test_in_a_look_the_colors_are_used_only_with_the_subject_in_color(window, tm
 def test_a_color_s_menu_offers_it(window, tmp_path):
     _open(window, tmp_path, 0)
     assert window.commands["use_colors_as_paints"] in window.inspector.menu_actions
+
+
+# -- Fewest paints (T3, feature-research C32) -----------------------------------------------------------------------
+from tessellatum import api  # noqa: E402
+from tessellatum.app.exporting import Recipes  # noqa: E402
+from tessellatum.core.legend import NAME_RECIPE, render_legend  # noqa: E402
+from tessellatum.core.paint_kits import kit  # noqa: E402
+
+ACRYLICS = kit("Acrylics").paints
+
+
+def test_fewest_paints_is_offered_with_the_legend_s_recipes(window):
+    controls = window.controls
+    controls.legend_combo.setCurrentText(NAME_RECIPE)
+    assert controls.fewest_check.isEnabled()
+    controls.legend_combo.setCurrentIndex(0)
+    assert not controls.fewest_check.isEnabled() and "Name and recipe" in controls.fewest_check.toolTip()
+    controls.fewest_check.setChecked(True)
+    assert controls.snapshot().fewest_paints  # kept, for when the recipes come back
+
+
+def test_the_api_s_legend_names_the_paints_needed(tmp_path):
+    path = tmp_path / "picture.png"
+    Image.fromarray(_picture(0)).save(path)
+    made = api.settings(legend="Name and recipe", fewest_paints=True).replace(paints=ACRYLICS)
+    page = api.make_page(api.open_picture(path), made)
+    recipes = page._recipes()
+    assert isinstance(recipes, Recipes) and recipes.needed.startswith("Paints needed: ")
+    plain = api.make_page(api.open_picture(path), made.replace(fewest_paints=False))._recipes()
+    assert plain.needed == "" and len(recipes) == len(plain)
+    assert api.settings_text(made) != api.settings_text(made.replace(fewest_paints=False))  # it is a setting
+    assert not made.changed_entries(made.replace(fewest_paints=False))  # the page itself is the same
+
+
+def test_in_one_paint_its_paint_white_and_black_always_stay():
+    made = api.settings(look=looks.ONE_PAINT, look_colors="ultramarine", legend="Name and recipe",
+                        fewest_paints=True)
+    assert made.recipe_kept() == 3 == len(made.recipe_paints())
+    assert api.settings().recipe_kept() == 0
+
+
+def test_the_paints_needed_print_over_the_legend():
+    palette = np.array([[40, 60, 200], [200, 200, 200], [30, 30, 30]], dtype=np.uint8)  # BGR
+    recipes = Recipes([["1 Ultramarine"], ["1 Titanium white"], ["1 Mars black"]])
+    plain = render_legend(palette, 1200, 6.0, NAME_RECIPE, names=["red", "gray", "black"], recipes=recipes)
+    recipes.needed = "Paints needed: Ultramarine, Titanium white, Mars black (3 of 12)."
+    told = render_legend(palette, 1200, 6.0, NAME_RECIPE, names=["red", "gray", "black"], recipes=recipes)
+    assert told.height > plain.height

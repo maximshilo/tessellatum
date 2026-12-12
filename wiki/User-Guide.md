@@ -787,6 +787,14 @@ preset again. A setting that does nothing with the other choices as they are is 
   picture's own colors are headed "Recipes from your paints list: mix each in the parts given", so they don't read as
   the paints the page was made of.
   Changing it redraws the preview's legend at once and applies to the next export, without making the page again.
+- **Fewest paints** (off by default; with Name and recipe): the recipes are mixed from as few of your paints as still
+  mix every color the whole list mixes, and the legend starts with the paints they need: "Paints needed: Titanium
+  white, Mars black, Sap green, Burnt sienna (4 of 12)." Each round, the paint whose loss costs the recipes least goes,
+  as long as no color mixable from all of them stops being mixable and one that isn't comes no more than 1 ΔE00
+  further off. On the sample photos and paintings at Medium, the 12 basic acrylics' recipes name 8-12 tubes; with
+  Fewest paints, a median of 6 (4-8), each recipe 0-0.7 ΔE00 further off on average. It answers "which tubes do I
+  need" before you buy. Finding them takes a few seconds, in the background. In One paint, its paint, white and black
+  always stay.
 - **Page facts on the legend** (off by default): prints the page's facts (see [Page facts](#page-facts)) over the
   legend, on the preview and on an export: a short paragraph ("Difficulty 6 of 10: small regions (half under 10 sq
   mm), numbers beside their regions (51%). Painting time about 20-45 hours (an estimate). Paint about 13 ml in all;

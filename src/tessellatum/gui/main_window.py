@@ -3943,10 +3943,11 @@ class MainWindow(QMainWindow):
     def _recipes(self, page: GeneratedPage):
         """What ``page``'s legend recipes are mixed for, and them: (None, None) if the legend shows none; the mixed
         ones kept, as the legend is drawn again and again; or ``_NOT_MIXED`` if they aren't yet."""
-        paints = self.controls.snapshot().recipe_paints()  # in One paint, its paint, white and black
+        chosen = self.controls.snapshot()
+        paints = chosen.recipe_paints()  # in One paint, its paint, white and black
         if self.controls.get_legend_detail() != NAME_RECIPE or not paints:
             return None, None
-        key = (tuple(page.palette_rgb), paints)
+        key = (tuple(page.palette_rgb), paints, chosen.fewest_paints, chosen.recipe_kept())
         if self._recipes_for is not None and self._recipes_for[0] == key:
             return key, self._recipes_for[1]
         return key, _NOT_MIXED
@@ -3957,8 +3958,8 @@ class MainWindow(QMainWindow):
         job = self.jobs.current(RECIPES)
         if job is not None and job.context == key:
             return
-        palette, paints = key
-        self.jobs.start(RECIPES, lambda _progress, _should_cancel: mix_recipes(palette, paints), context=key,
+        palette, paints, fewest, keep = key
+        self.jobs.start(RECIPES, lambda _progress, _should_cancel: mix_recipes(palette, paints, fewest, keep), context=key,
                         label=translate("main_window", "Recipes from {0} paints").format(len(paints)))
 
     def _show_legend(self, _detail: str = "") -> None:

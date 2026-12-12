@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.79] - 2026-12-12
+
+### Added
+- **Fewest paints** (Document > Legend, with Name and recipe; off by default): the legend's recipes mixed from as few
+  of your paints as still mix every color the whole list mixes, the legend starting with the paints they need
+  ("Paints needed: … (4 of 12)."). On the sample photos and paintings at Medium, the 12 basic acrylics' recipes name a
+  median of 6 tubes (4-8) instead of 8-12, every mixable color still mixable. In One paint, its paint, white and black
+  always stay. From the command line and the API: `--set fewest_paints=on`.
+
 ## [2.0.78] - 2026-12-12
 
 ### Added

@@ -29,10 +29,12 @@ from tessellatum.core.legend import (
     FACTS_LINE_MM,
     FACTS_PT,
     NAME_GRAY,
+    NAME_RECIPE,
     LegendFacts,
     cell_mm,
     facts_height_mm,
     facts_lines,
+    paragraph,
     legend_sections,
     number_fill,
     plain,
@@ -674,7 +676,8 @@ def _legend_sheet(
     area_w, area_h = paper.printable_mm()
     cell = SWATCH_MM + SWATCH_GAP_MM
     ml = facts.ml if facts is not None else None
-    lines = facts_lines(facts.text, area_w - 2 * SWATCH_GAP_MM) if facts is not None and facts.text else []
+    text = paragraph(facts, recipes if detail == NAME_RECIPE else None)
+    lines = facts_lines(text, area_w - 2 * SWATCH_GAP_MM) if text else []
     # Each sheet: each section's part on it, its heading's line, if it has one, then its rows.
     sheets: list[list[tuple]] = [[]]
     heights: list[float] = []  # each full sheet's
