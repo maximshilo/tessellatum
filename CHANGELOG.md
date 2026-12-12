@@ -15,6 +15,12 @@ Each release's notes on GitHub are its section below.
 - The "ONNX Runtime too old" notice of Leave blank and Subject in color (code `subject-runtime-old` in the API's and
   the command line's warnings): with ONNX Runtime 1.25 required, it can no longer happen.
 
+### Fixed
+- Benchmarks: a git ref's Leave blank run makes its pages with the subject cut-out's model, as the checkout's run
+  does. The model is git-ignored, so the ref's extracted source had none, and the case runner looked in the app's
+  models folder only after making the page: the ref's pages left nothing blank, and a comparison with the checkout
+  measured the model's absence.
+
 ## [2.0.83] - 2026-12-12
 
 ### Changed
