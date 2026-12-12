@@ -144,6 +144,7 @@ def test_the_coverage_fills_in_and_names_each_color(inspector):
     assert inspector.detail_values.text() == "#C0737A · RGB 192, 115, 122"
     assert inspector.detail_coverage.text() == "40.0% of the page · 100 mm² · 37 regions"
     assert inspector.detail_recipe.text() == "Mixed: 2 Titanium white + 1 Cadmium red"
+    assert "estimates" in inspector.detail_recipe.toolTip() and "test patch" in inspector.detail_recipe.toolTip()
 
 
 def test_each_color_s_paint_shows_once_given(inspector):

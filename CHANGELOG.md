@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.83] - 2026-12-12
+
+### Changed
+- Mixing recipes are said to be estimates where they're shown and explained: the palette inspector's recipe line has
+  a tooltip ("Recipes are estimates from your paints' screen colors; real tubes vary by brand and batch, so mix a
+  small test patch first."), and the wiki's How It Works and Techniques pages say a recipe is mixed from the paints'
+  screen colors, not measured pigments. The User Guide adds: mix a small test patch first.
+
 ## [2.0.82] - 2026-12-12
 
 ### Added

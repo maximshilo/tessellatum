@@ -122,7 +122,8 @@ flowchart TD
    gives back exactly the same color); the paints are mixed by Kubelka-Munk theory, averaging their absorption over
    scattering (K/S) with each share weighted by its luminance; and the mix's curve is seen as sRGB under D65 again.
    Every pair of paints in every ratio of whole parts up to 10 is mixed once, triples among each color's most
-   promising paints, and the nearest mix by CIEDE2000 is the recipe.
+   promising paints, and the nearest mix by CIEDE2000 is the recipe. A recipe is an estimate: it is mixed from the
+   paints' screen colors, not from measured pigments, and real tubes vary by brand and batch.
 2. **Regionize.** Same-color pixels are grouped into connected regions; regions smaller than the difficulty's
    threshold merge into the neighbor they share the most boundary with, and neighbors left sharing a color by that
    merge become one region, so the page never draws a line between two areas the painter fills alike. A region's
