@@ -195,7 +195,8 @@ paints. That share is measured in the background once the page is made, and fill
 
 Both are edits like the region edits (see [Editing regions](#editing-regions)): listed with them, one step to undo,
 kept in the project, and made again on a page made again with other settings, found by a point on the color's
-largest region. They work in any look; a color changed off a look's steps is kept as you chose it.
+largest region. Both are on the canvas too, with the region tools: Shift+click a region with **Recolor** to change its
+color, or Shift+drag with **Merge** from a region onto any region of another color to merge its color into that one. They work in any look; a color changed off a look's steps is kept as you chose it.
 
 ### A region
 
@@ -219,11 +220,14 @@ take turns), and **Done** turns them off. The same tools are in **Edit > Regions
   the legend's, or **Other Color…**, a color of your own, added to the legend. Picking a color in the palette, or
   Alt+clicking a region on the page, chooses that color too. With *Mix colors from my paints* on, a color of your own
   becomes the mix of your paints nearest it, with its recipe on the legend; with your paints alone, unmixed, the menu
-  offers the paints the legend doesn't have instead.
+  offers the paints the legend doesn't have instead. **Shift+click** a region to paint every region of its color
+  (Change Color, above): they are tinted in the new color while the button is down.
 - **Merge** joins a region to one beside it, in that region's color: press in the region and drag into its
   neighbor. The neighbor it would join is outlined while the drag is over it; over a region it can't join (one it
   doesn't touch, or, on line art, one its ink parts it from) the cursor says so, and letting go there, or off the
-  page, merges nothing. Esc drops the drag.
+  page, merges nothing. Esc drops the drag. **Shift+drag** merges a whole color instead (Merge Color Into, above):
+  every region of the color you start on is tinted, and over a region of another color, wherever it is on the page,
+  every region of that color is outlined; let go there and the first color joins it, the legend a color shorter.
 - **Split** draws a line: drag it across a region to cut the region in two along it (Esc drops the line being
   drawn; Space or the middle button still pans). Each part takes the legend color nearest its own part of the
   picture, so a region that took in two things is told apart; recolor a part if it should be otherwise. A split that
@@ -328,6 +332,8 @@ canvas, the palette, a field), and finds one by its name or its keys:
 | Edit > Find Setting | Ctrl+F |
 | Edit > Detail Brush > More Detail, Simpler, Eraser | Ctrl+Shift+M, Ctrl+Shift+L, Ctrl+Shift+E ([ and ] on the canvas size the brush) |
 | Recolor: take a region's color | Alt+click it on the canvas |
+| Recolor: paint every region of a color (Change Color) | Shift+click one on the canvas |
+| Merge: merge a whole color into another (Merge Color Into) | Shift+drag from one of its regions onto the other's |
 | Edit > Regions > Eraser: its size | [ and ] on the canvas |
 | View > Page Without Edits, while held | \\ on the canvas |
 | Edit > Preferences | Ctrl+, (macOS: in the app menu, Cmd+,) |
