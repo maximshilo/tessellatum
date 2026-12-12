@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.82] - 2026-12-12
+
+### Added
+- Change Color and Merge Color Into on the canvas, with the region tools: **Shift+click** a region with Recolor to
+  paint every region of its color, and **Shift+drag** with Merge from a region onto any region of another color, near
+  or not, to merge its whole color into that one. Each color is tinted or outlined whole while the button is down,
+  and Esc drops it. The edits are the menus' own: listed, one step to undo, kept in projects.
+
 ## [2.0.81] - 2026-12-12
 
 ### Added

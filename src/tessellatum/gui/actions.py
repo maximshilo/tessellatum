@@ -111,11 +111,13 @@ COMMANDS = (
     # The region edits (see ``core.edits``): the region tools, on the canvas (their island: ``gui.regions_island``),
     # then the region picked, changed from the keyboard.
     Command("recolor_tool", "Recolor &Tool", EDIT, "Click a region, or drag across several, to paint them in the "
-            "color chosen on the region tools; Alt+click a region to take its color; Space or the middle button still "
-            "pans", "recolor", checkable=True, submenu=REGIONS_MENU),
+            "color chosen on the region tools; Shift+click a region to paint every region of its color; Alt+click a "
+            "region to take its color; Space or the middle button still pans", "recolor", checkable=True,
+            submenu=REGIONS_MENU),
     Command("merge_tool", "Merge T&ool", EDIT, "Drag from a region into a region beside it to join the first to "
-            "the second, in its color: the region it would join is outlined as you drag; Space or the middle button "
-            "still pans", "merge", checkable=True, submenu=REGIONS_MENU),
+            "the second, in its color: the region it would join is outlined as you drag; Shift+drag from a region to "
+            "any region of another color to merge its whole color into that one; Space or the middle button still "
+            "pans", "merge", checkable=True, submenu=REGIONS_MENU),
     Command("split_region", "&Split Region", EDIT, "Draw a line across a region to cut it in two along it (drawing "
             "it needs a mouse, pen or touch); Space or the middle button still pans", "split", checkable=True,
             submenu=REGIONS_MENU),
