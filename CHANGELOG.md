@@ -4,6 +4,25 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.88] - 2026-12-13
+
+### Changed
+- The oldest versions the package allows are now ones it is tested with: PySide6 6.11.2, OpenCV 5.0 and NumPy 2.0
+  (were 6.8, 4.9 and 1.26). At the old bounds the suite failed: OpenCV 4 made different pages and found a subject
+  in plain pictures, OpenCV 4.9 couldn't load with NumPy 2, and PySide6 before 6.11.2 left a deleted menu reachable
+  and a shortcut table's corner button unnamed.
+- CI: the Linux Python 3.11 job installs the oldest release each lower bound allows, so the bounds stay true.
+
+### Added
+- Dependabot opens one pull request a week for the release builds' pinned versions and one for the workflows'
+  actions; the pinned versions' pull requests run the release builds, which check them.
+- A weekly **newest** workflow runs the suite against the newest release of every dependency on Windows and Linux,
+  and opens an issue when it fails.
+
+### Fixed
+- Tests: a canvas test sent a bare focus-out event, which crashed PySide6 6.8; it now sends a focus event, as Qt
+  does.
+
 ## [2.0.87] - 2026-12-13
 
 ### Added

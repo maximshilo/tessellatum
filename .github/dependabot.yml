@@ -1,0 +1,22 @@
+# Dependency updates as pull requests, once a week, each ecosystem's updates grouped into one pull request.
+version: 2
+updates:
+  # The workflows' actions (checkout, setup-python, cache, the artifact actions).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The release builds' pins (packaging/locks/, made by the lock workflow). A pull request that moves them runs the
+  # release builds (release.yml), which install the new pins, check them (packaging/locks.py check) and self-test.
+  # pyproject.toml's lower bounds aren't updated here: CI tests them (tests.yml's oldest-versions job).
+  - package-ecosystem: pip
+    directory: /packaging/locks
+    schedule:
+      interval: weekly
+    groups:
+      release-pins:
+        patterns: ["*"]

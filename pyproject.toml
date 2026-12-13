@@ -1,6 +1,6 @@
 [project]
 name = "tessellatum"
-version = "2.0.87"
+version = "2.0.88"
 description = "Turn any picture into a paint-by-numbers (color-by-number) page for paints, pencils, markers or digital art, with computer vision and on-device neural networks."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -23,9 +23,12 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Image Processing",
 ]
 dependencies = [
-    "PySide6>=6.8",  # QStyleHints.setColorScheme (the theme chosen over the system's)
-    "opencv-python>=4.9",
-    "numpy>=1.26",
+    # Each lower bound is the oldest release the whole suite passes with (tests.yml's oldest-versions job installs
+    # them). PySide6 before 6.11.2 left a deleted menu reachable and a shortcut table's corner button unnamed.
+    "PySide6>=6.11.2",
+    # With OpenCV 4 the pages differ from the tests' and the subject cut-out finds a subject in plain pictures.
+    "opencv-python>=5.0",
+    "numpy>=2.0",  # OpenCV 5's own floor
     "Pillow>=10.2",
     "numba>=0.61",
     # Runs the bundled text detection network (core/text.py) and the subject cut-out (core/subject.py), whose deformable

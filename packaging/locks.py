@@ -10,6 +10,8 @@ came from. ``check``, run by the release workflows after installing with ``-c`` 
 Python has a package the file doesn't pin, has one at another version, or lacks one it pins: a dependency added to
 or dropped from pyproject.toml without a new lock file stops the release instead of going out unpinned. Both print
 the packages to the build log.
+
+The file names hold "requirements" so Dependabot's pip updater finds them (``.github/dependabot.yml``).
 """
 
 from __future__ import annotations
@@ -80,8 +82,8 @@ def header(platform: str) -> str:
     return (
         f"# Every package a {PLATFORMS[platform]} release build installs ({platform}, Python {version}), pinned.\n"
         "# Made by .github/workflows/lock.yml (pip install -e . pyinstaller in a fresh environment, then pip freeze);\n"
-        "# updated by running that workflow again. The release build fails if it installs anything else\n"
-        "# (packaging/locks.py check).\n"
+        "# updated by Dependabot or by running that workflow again. The release build fails if it installs anything\n"
+        "# else (packaging/locks.py check).\n"
     )
 
 

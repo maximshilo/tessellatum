@@ -4,8 +4,8 @@ name: lock
 # installs (pip install -e . pyinstaller), pinned, resolved in a fresh virtual environment on each release platform
 # with the release's Python. Run it by hand (Actions > lock > Run workflow) after pyproject.toml's dependencies
 # change, or to move every pin to the newest versions at once; then download the run's lock-* artifacts and commit
-# their files in a pull request, whose release builds check them (packaging/locks.py check). A pull request that
-# changes this workflow runs it too.
+# their files in a pull request, whose release builds check them (packaging/locks.py check). Dependabot's weekly
+# pull requests move pins in between. A pull request that changes this workflow runs it too.
 
 on:
   workflow_dispatch:
