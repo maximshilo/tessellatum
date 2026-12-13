@@ -41,7 +41,7 @@ from tessellatum.core.regions import (
     weight_map,
 )
 from tessellatum.core.boundaries import trace_boundaries
-from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, ink_coverage, render_page
+from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, RenderedPage, ink_coverage, render_page
 from tessellatum.core.stages import Lazy, Result, Stage
 from tessellatum.core import strokes as brush
 from tessellatum.core.strokes import DetailStroke
@@ -679,10 +679,95 @@ def _look_in_color(page: np.ndarray, mapped: np.ndarray, kept: tuple) -> np.ndar
     return np.clip(np.rint(page * alpha + mapped * (1 - alpha)), 0, 255).astype(np.uint8)
 
 
-def _kept(cutout: Lazy, page: np.ndarray, line_art: bool, strokes: tuple) -> tuple[np.ndarray | None, str | None]:
-    """The kept subject's step, never run: ``_kept_subject`` makes the value through ``detect_cutout`` and
-    ``cutout_doubt``, as the tests stand in for them, and keys it as this stage's (``Stage.given``)."""
-    raise NotImplementedError("the kept subject is made by _kept_subject")
+def _made_elsewhere(*_inputs, **_values):
+    """The step of a stage whose value is made through the functions the tests stand in for (``detect_cutout``,
+    ``detect_faces``, ``detect_subject``) and keyed as its result with ``Stage.given``: never run."""
+    raise NotImplementedError("this stage's value is made by its caller and keyed with Stage.given")
+
+
+def _quantize(picture: np.ndarray, ink: tuple | None, keep, found: tuple | None, kept: tuple | None, *,
+              halo_px: float, paints: tuple, mix: MixRule | None, fixed: tuple, params: DifficultyParams) -> tuple:
+    """The quantize stage's step (see ``quantize``): ``picture`` in its look, line art's ``ink`` (the ink stage's value)
+    or None, ``keep`` the detail kept (the found or detail levels stage's value), ``found`` the faces and subject found,
+    ``kept`` the subject a page leaving its background blank keeps; the painter's ``paints``, ``fixed`` colors (RGB) and
+    ``mix`` rule. Left blank, the background takes none of the colors: the subject has them all."""
+    keep_mask = None if keep is None else keep.detail if isinstance(keep, _Detail) else keep[2]
+    return quantize(
+        picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00,
+        ink=None if ink is None else ink[1], halo_px=halo_px, paper_black_lstar=params.paper_black_lstar,
+        keep=keep_mask, paints_bgr=_rgb_bgr(paints), mix=mix, faces=None if found is None else found[0],
+        within=None if kept is None else kept[0], fixed_bgr=_rgb_bgr(fixed),
+    )
+
+
+def _rgb_bgr(colors: tuple[tuple[int, int, int], ...]) -> np.ndarray | None:
+    """RGB ``colors`` as Mx3 uint8 BGR, or None for none (see ``_paints_bgr``)."""
+    return _paints_bgr(tuple(("", rgb) for rgb in colors))
+
+
+def _palette(quantized: tuple, plain: tuple | None, in_color: tuple | None, *, mixed: bool, handling: Handling,
+             params: DifficultyParams) -> tuple:
+    """The palette stage's step: the colors ``quantized`` found, each with its recipe as the legend writes it if it is
+    ``mixed``, put on the look. With ``in_color`` (a kept subject's value), the subject keeps its own colors: in the
+    painter's paints, with ``plain`` (the colors found without them) for the background's, or else as found."""
+    labels, palette_bgr = quantized[:2]
+    # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
+    palette_mixes = [_mix_lines(recipe, handling.paints) for recipe in quantized[2]] if mixed else []
+    # Exactly on the look, as chosen near it, and still the margin apart (see ``looks``).
+    look, anchors = handling.look, handling.look_colors
+    free = None  # which colors go on the look: all, unless the subject keeps its own
+    subject_area = None if in_color is None else in_color[0]
+    if plain is not None:
+        # The subject in the painter's paints, the background in the look's steps as chosen without them: chosen from
+        # the paints, a gray ground would get the few nearest them, white and black.
+        labels, palette_bgr, palette_mixes, free = _paints_in_subject(
+            labels, palette_bgr, palette_mixes, plain[:2], subject_area)
+    elif subject_area is not None:
+        labels, palette_bgr, free = _split_at_subject(labels, palette_bgr, subject_area)
+    chosen_bgr, chosen_mixes = palette_bgr, palette_mixes
+    labels, palette_bgr = looks.kept_apart(
+        look, labels, looks.on_look(look, palette_bgr, anchors, free), params.palette_margin_de00, anchors, free
+    )
+    if palette_mixes and look != looks.COLORS:
+        # A subject kept in color mixed from the paints: its colors keep their recipes, wherever the look moved them
+        # in the palette; the look's, and any it averaged, have none.
+        recipes = {tuple(int(v) for v in color): lines for color, lines in zip(chosen_bgr, chosen_mixes)}
+        palette_mixes = [recipes.get(tuple(int(v) for v in color)) for color in palette_bgr]
+        labels, palette_bgr, palette_mixes = _mixes_last(labels, palette_bgr, palette_mixes)
+    return labels, palette_bgr, palette_mixes
+
+
+def _regions(picture: np.ndarray, palette: tuple, ink: tuple | None, levels: _Detail | None, found: tuple | None,
+             found_text: list | None, kept: tuple | None, *, halo_px: float, paper: PaperFormat, min_area_px: int,
+             min_width_px: float, thin_px: float, params: DifficultyParams, handling: Handling,
+             check_cancelled: Callable[[], None]) -> _PageRegions:
+    """The regions stage's step (see ``_page_regions``): of ``picture`` in its look, in its ``palette`` (the palette
+    stage's value), with line art's ``ink``, the detail ``levels`` (None on line art), the faces ``found``, the text and
+    the subject ``kept``."""
+    return _page_regions(
+        picture, palette[0], palette[1], None if ink is None else ink[1], halo_px,
+        levels if levels is not None else _Detail(None, None, None, None, None, None),
+        None if found is None else found[0], found_text or [], params, handling, paper, min_area_px, min_width_px,
+        thin_px, check_cancelled, None if kept is None else kept[0],
+    )
+
+
+def _edits_step(regions: _PageRegions, palette: tuple, picture: np.ndarray, *, min_area_px: int, min_width_px: float,
+                handling: Handling, params: DifficultyParams) -> tuple:
+    """The edits stage's step (see ``_edited``): the painter's edits made on ``regions``, in their ``palette``."""
+    return _edited(handling, params, regions.region_id_map, regions.region_color, palette[1], regions.printed_ink,
+                   picture, min_area_px, min_width_px)
+
+
+def _sketch_step(regions: _PageRegions, *, smoothing_px: float) -> list[np.ndarray]:
+    """The sketch stage's step (see ``_sketch``): the lines of the background ``regions`` left blank."""
+    return _sketch(regions.background, smoothing_px)
+
+
+def _detail_step(found: tuple | None, page: np.ndarray, *, handling: Handling, params: DifficultyParams) -> _Detail:
+    """The detail levels stage's step (see ``_detail_levels``): ``found`` the faces and subject found, on ``page``."""
+    h, w = page.shape[:2]
+    return _detail_levels(None if found is None else found[2], handling, params, (w, h))
 
 
 PAGE_SIZE = Stage("page size", _page_size)
@@ -695,7 +780,27 @@ CUTOUT = Stage("cutout", _cutout)
 TEXT = Stage("text", _text)
 LOOK = Stage("look", _look)
 LOOK_IN_COLOR = Stage("look in color", _look_in_color)
-KEPT = Stage("kept subject", _kept, cached=False)
+KEPT = Stage("kept subject", _made_elsewhere, cached=False)
+# The faces' and subject's areas on the page, and both: (faces or None, subject, both or None).
+FOUND = Stage("found", _made_elsewhere, cached=False)
+DETAIL_LEVELS = Stage("detail levels", _detail_step, reads=frozenset(
+    {"params.detail_weight", "handling.background", "handling.strokes"}), cached=False)
+QUANTIZE = Stage("quantize", _quantize, reads=frozenset(
+    {"params.num_colors", "params.blur_sigma", "params.palette_margin_de00", "params.paper_black_lstar"}))
+PALETTE = Stage("palette", _palette, reads=frozenset(
+    {"handling.look", "handling.look_colors", "handling.paints", "params.palette_margin_de00"}), cached=False)
+# The lines of text found on the page, those in the subject kept only on a page leaving its background blank.
+TEXT_ON_PAGE = Stage("text on page", _made_elsewhere, cached=False)
+REGIONS = Stage("regions", _regions, reads=frozenset({
+    "params.sharpest_corner_deg", "params.corner_contrast_de00", "params.edge_settling", "params.edge_color_step_de00",
+    "params.detail_weight", "params.min_width_mm", "handling.face_tone_step_de00", "handling.mark_contrast",
+    "handling.mark_length_mm",
+}), cancellable=True)
+EDITS = Stage("edits", _edits_step, reads=frozenset({
+    "handling.edits", "handling.mix_paints", "handling.paints", "handling.mix_gain_de00", "handling.mix_min_share_pct",
+    "params.palette_margin_de00",
+}), cached=False)
+SKETCH = Stage("sketch", _sketch_step)
 
 
 
@@ -951,7 +1056,7 @@ def draw_page(
     in_color = _kept_subject(image_bgr, page, False, handling.strokes) if model.in_color else None
     if in_color is not None and in_color.value[0] is None:
         in_color = None
-    letters = (text.lettering(_in_look(image_bgr, page, handling, in_color), found_text) if found_text
+    letters = (text.lettering(_in_look(image_bgr, page, handling, in_color).value, found_text) if found_text
                else None)
     if letters is not None and not same_size:  # the page drawn from has them so already
         # As ``generate`` prints them: inside a line of text, the letters in place of the ink lying in a region.
@@ -1364,17 +1469,17 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
 
 
-def _in_look(image_bgr: np.ndarray, page: Result, handling: Handling, in_color: Result | None = None) -> np.ndarray:
+def _in_look(image_bgr: np.ndarray, page: Result, handling: Handling, in_color: Result | None = None) -> Result:
     """``page``, the picture's page size stage, in ``handling``'s look (see ``looks``): itself in Colors, else mapped
     once and kept in the stage cache. With ``in_color`` (a kept subject stage's result, see ``_kept_subject``, that
     kept one), the subject keeps its colors, fading into the background in the look over ``IN_COLOR_FEATHER_MM``."""
     look, anchors = handling.look, handling.look_colors
     if look == looks.COLORS:
-        return page.value
+        return page
     mapped = LOOK.run(_cache, image_bgr, page, look=look, anchors=tuple(rgb for _name, rgb in anchors))
     if in_color is None:
-        return mapped.value
-    return LOOK_IN_COLOR.run(_cache, image_bgr, page, mapped, in_color).value
+        return mapped
+    return LOOK_IN_COLOR.run(_cache, image_bgr, page, mapped, in_color)
 
 
 def _split_at_subject(
@@ -1470,6 +1575,52 @@ def _kept_value(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
     return kept, None
 
 
+def _found(image_bgr: np.ndarray, page: Result, faces_asked: bool, kept: Result | None) -> Result:
+    """The faces (if ``faces_asked``) and the subject on ``page``, the picture's page size stage: the subject found
+    (``detect_subject``), or on a page leaving its background blank ``kept``, the subject it keeps (a kept subject
+    stage's result), and only the faces in it. A result whose value is (the faces' area or None, the subject's, both
+    or None where neither has any), keyed by what they were found from."""
+    resized = page.value
+    h, w = resized.shape[:2]
+    in_faces = None
+    if faces_asked:
+        found = detect_faces(image_bgr, resized)
+        if found:
+            in_faces = faces.mask(found, (w, h))
+    if kept is not None:  # the cut-out is the subject, and a face in the background is left blank with it
+        in_subject = kept.value[0]
+        if in_faces is not None:
+            in_faces = in_faces & in_subject
+            in_faces = in_faces if in_faces.any() else None
+    else:
+        in_subject = detect_subject(image_bgr, resized)
+    both = in_subject | in_faces if in_faces is not None else in_subject
+    preview = PREVIEW_SIZE.lazy(_cache, image_bgr, _picture(image_bgr))
+    return FOUND.given(
+        (in_faces, in_subject, both if both.any() else None),
+        FACES.lazy(_cache, image_bgr, preview) if faces_asked else None,
+        None if kept is not None else SUBJECT.lazy(_cache, image_bgr, preview), kept, page,
+    )
+
+
+def _text_on_page(image_bgr: np.ndarray, page: Result, max_height_mm: float, kept: Result | None) -> Result:
+    """The lines of text on ``page``, the picture's page size stage, at most ``max_height_mm`` tall (``detect_text``),
+    and with ``kept`` (a kept subject stage's result) only those in the subject kept, as a result keyed by them."""
+    found = detect_text(image_bgr, page.value, max_height_mm)
+    if kept is not None:
+        found = _lines_in(found, kept.value[0])
+    picture = _picture(image_bgr)
+    preview = PREVIEW_SIZE.lazy(_cache, image_bgr, picture)
+    return TEXT_ON_PAGE.given(found, TEXT.lazy(_cache, image_bgr, preview, picture, max_height_mm=max_height_mm),
+                              page, kept)
+
+
+def _ink_result(image_bgr: np.ndarray, page: Result, gap_mm: float, value: tuple) -> Result:
+    """``value``, what ``detect_ink`` found on ``page`` with gaps up to ``gap_mm`` closed, as the ink stage's result."""
+    preview = PREVIEW_SIZE.lazy(_cache, image_bgr, _picture(image_bgr))
+    return INK.given(value, LINE_ART_FOUND.lazy(_cache, image_bgr, preview), preview, page, gap_mm=gap_mm)
+
+
 def _lines_in(found_text: list, kept: np.ndarray) -> list:
     """The lines of ``found_text`` mostly in ``kept`` (HxW bool): a blank background prints no letters."""
     size = kept.shape[1::-1]
@@ -1527,6 +1678,392 @@ def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_
     return edited, added_mixes, changed_mixes
 
 
+@dataclass
+class _Making:
+    """One page being made: what it is made of (``image_bgr`` at ``long_edge``, the difficulty, the handling, which a
+    page that can't leave its background blank changes to As is, and the style), and how its making is told and
+    stopped (see ``_make_page``)."""
+
+    image_bgr: np.ndarray
+    params: DifficultyParams
+    handling: Handling
+    style: PageStyle
+    long_edge: int
+    stages: _Stages
+    progress_callback: Callable[[int], None] | None
+    should_cancel: Callable[[], bool] | None
+
+    def settings(self) -> dict:
+        """The settings the stages read, by the names they declare them under (see ``stages.Stage``)."""
+        return dict(params=self.params, handling=self.handling)
+
+    def check_cancelled(self) -> None:
+        if self.should_cancel is not None and self.should_cancel():
+            raise PipelineCancelled()
+
+    def begin(self, stage: str) -> None:
+        """``stage`` starts (see ``_Stages``), unless the page is cancelled."""
+        self.check_cancelled()
+        self.stages.start(stage)
+
+    def report(self, stage: str) -> None:
+        """``stage`` is done: the progress it brings the page to."""
+        if self.progress_callback is not None:
+            self.progress_callback(_STAGE_PROGRESS[stage])
+
+
+@dataclass
+class _Seen:
+    """What ``_seen`` found on a page: the stages' results the colors and regions are made of, and what they say."""
+
+    page: Result  # the picture at the page's size
+    line_art: ink.LineArt
+    ink_lines: np.ndarray
+    ink_made: Result | None  # the ink stage's result where the page is drawn by line art's ink, else None
+    halo_px: float
+    kept_made: Result | None  # the subject a page leaving its background blank keeps, if it keeps one
+    in_color_made: Result | None  # the subject kept in color in a look, if it is
+    notice: str | None
+    found_made: Result | None  # the faces and subject found, on a picture drawn from its colors that asks for them
+    levels: _Detail
+    levels_made: Result | None  # the detail levels, on a picture drawn from its colors
+    keep_made: Result | None  # the detail the palette keeps
+
+    @property
+    def kept(self) -> np.ndarray | None:
+        return None if self.kept_made is None else self.kept_made.value[0]
+
+    @property
+    def in_color(self) -> np.ndarray | None:
+        return None if self.in_color_made is None else self.in_color_made.value[0]
+
+
+def _seen(m: _Making) -> _Seen:
+    """The resize, ink, subject and detection stages of ``m``'s page: the picture at the page's size, line art and its
+    ink, the subject kept (left blank around it, or in color in a look), the faces and subject found, and how much
+    detail each part gets."""
+    m.begin("resize")
+    page = PAGE_SIZE.run(_cache, m.image_bgr, _picture(m.image_bgr), long_edge=m.long_edge)
+    resized = page.value
+    h, w = resized.shape[:2]
+    m.report("resize")
+
+    m.begin("ink")
+    # Through ``detect_ink``, the name the benchmark times the stage by (``benchmarks/bench_case.py``); its page is
+    # keyed as ``page`` is.
+    line_art, ink_lines = detect_ink(m.image_bgr, resized, m.long_edge, m.handling.ink_gap_mm)
+    drawn_by_ink = bool(m.handling.line_art and line_art.is_line_art and ink_lines.any())
+    ink_made = _ink_result(m.image_bgr, page, m.handling.ink_gap_mm, (line_art, ink_lines)) if drawn_by_ink else None
+    # An anti-aliased edge is at least the pixels right beside the ink, however fine the page.
+    halo_px = max(1.0, print_scale((w, h)).mm_to_px(ink.HALO_MM))
+    m.report("ink")
+
+    # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
+    # is, the same page, and says why (``GeneratedPage.notice``).
+    kept_made, notice = None, None
+    if m.handling.background == LEAVE_BLANK:
+        m.stages.start("detect")
+        kept_made = _kept_subject(m.image_bgr, page, drawn_by_ink, m.handling.strokes)
+        notice = kept_made.value[1]
+        if kept_made.value[0] is None:
+            kept_made = None
+            m.handling = replace(m.handling, background=AS_IS)
+    # In a look, a subject kept in color: cut out as Leave blank cuts it; where it can't be, the page is in the look
+    # throughout, and says why.
+    in_color_made = None
+    if m.handling.subject_in_color and m.handling.look != looks.COLORS:
+        if kept_made is not None:
+            in_color_made = kept_made
+        else:
+            m.stages.start("detect")
+            in_color_made = _kept_subject(m.image_bgr, page, drawn_by_ink, m.handling.strokes)
+            if in_color_made.value[0] is None:
+                if notice is None:
+                    notice = IN_COLOR + in_color_made.value[1]
+                in_color_made = None
+
+    # A picture drawn from its colors spends more detail on its subject and its faces, and keeps their colors apart as
+    # the screen shows them (see ``quantize``). Line art's are drawn by its own ink.
+    found_made = None
+    if not drawn_by_ink and (m.handling.detail or kept_made is not None):
+        if kept_made is None:
+            m.stages.start("detect")
+        found_made = _found(m.image_bgr, page, m.handling.detail, kept_made)
+    levels = _Detail(None, None, None, None, None, None)  # line art's detail is drawn by its own ink
+    keep_made, levels_made = found_made, None  # the palette keeps the faces' and subject's colors, as strokes move them
+    if not drawn_by_ink:
+        levels_made = DETAIL_LEVELS.run(_cache, m.image_bgr, found_made, page, settings=m.settings())
+        levels = levels_made.value
+        if any(stroke.kind not in brush.CUT_KINDS for stroke in m.handling.strokes):
+            keep_made = levels_made
+    return _Seen(page, line_art, ink_lines, ink_made, halo_px, kept_made, in_color_made, notice, found_made, levels,
+                 levels_made, keep_made)
+
+
+def _colors(m: _Making, seen: _Seen) -> tuple[Result, Result]:
+    """The quantize stage of ``m``'s page: the picture in its look, which its colors and regions are made of (what is
+    in it was found on it as it is), and its palette (see ``_palette``)."""
+    picture_made = _in_look(m.image_bgr, seen.page, m.handling, seen.in_color_made)
+    m.begin("quantize")
+    mix_rule, fixed = m.handling.mix_rule(), m.handling.fixed_colors()
+
+    def quantized_with(paints: tuple, mix: MixRule | None) -> Result:
+        return QUANTIZE.run(
+            _cache, m.image_bgr, picture_made, seen.ink_made, seen.keep_made, seen.found_made, seen.kept_made,
+            settings=m.settings(), halo_px=seen.halo_px, paints=tuple(rgb for _name, rgb in paints), mix=mix,
+            fixed=tuple(rgb for _name, rgb in fixed),
+        )
+
+    plain_made = None  # the colors found without the paints, for the background of a subject kept in them
+    if seen.in_color is not None and m.handling.paints and seen.kept is None and seen.ink_made is None:
+        plain_made = quantized_with((), None)
+    palette_made = PALETTE.run(
+        _cache, m.image_bgr, quantized_with(m.handling.paints, mix_rule), plain_made, seen.in_color_made,
+        settings=m.settings(), mixed=mix_rule is not None,
+    )
+    m.report("quantize")
+    return picture_made, palette_made
+
+
+@dataclass
+class _Cut:
+    """The regions ``_cut`` made of a page, after the painter's edits, with their palette and what is printed."""
+
+    made: _PageRegions  # as the regions stage made them, before the edits
+    regions_made: Result
+    region_id_map: np.ndarray
+    region_color: np.ndarray
+    palette_bgr: np.ndarray
+    palette_mixes: list
+    edit_outcomes: tuple[EditOutcome, ...]
+    edit_footprints: tuple[Footprint | None, ...]
+    clearable: np.ndarray | None
+    found_text: list
+    min_area_px: int
+    min_width_px: float
+    thin_px: float
+
+
+def _cut(m: _Making, seen: _Seen, picture_made: Result, palette_made: Result) -> _Cut:
+    """The text, regions and edits stages of ``m``'s page."""
+    w, h = seen.page.value.shape[1::-1]
+    m.check_cancelled()
+    paper = m.style.paper_format
+    min_area_px, min_width_px = _paintable_limits(m.params, (w, h), paper)
+    thin_px = print_scale((w, h), paper).mm_to_px(m.handling.thin_ink_mm)
+    text_made = None
+    if m.handling.text:
+        m.stages.start("text")
+        text_made = _text_on_page(m.image_bgr, seen.page, m.handling.text_max_height_mm, seen.kept_made)
+    m.begin("regions")
+    # The regions are made of the picture in its look, its palette, the ink, the detail, the faces, the text and the
+    # subject kept, at the page's paintable sizes on its paper, and of nothing the page's style says but the paper:
+    # kept, a change to the lines or the numbers draws the page again from here. The edits are made on the regions
+    # after this stage, so an edit draws the page again from the regions kept.
+    regions_made = REGIONS.run(
+        _cache, m.image_bgr, picture_made, palette_made, seen.ink_made, seen.levels_made, seen.found_made, text_made,
+        seen.kept_made, settings=m.settings(), check_cancelled=m.check_cancelled, halo_px=seen.halo_px, paper=paper,
+        min_area_px=min_area_px, min_width_px=min_width_px, thin_px=thin_px,
+    )
+    made = regions_made.value
+    region_id_map, region_color = made.region_id_map, made.region_color
+    _labels, palette_bgr, palette_mixes = palette_made.value
+    edit_outcomes, edit_footprints = (), ()
+    if m.handling.edits:
+        m.begin("edits")
+        edited, added_mixes, changed_mixes = EDITS.run(
+            _cache, m.image_bgr, regions_made, palette_made, picture_made, settings=m.settings(),
+            min_area_px=min_area_px, min_width_px=min_width_px,
+        ).value
+        region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
+        edit_outcomes, edit_footprints = edited.outcomes, edited.footprints
+        if palette_mixes:
+            palette_mixes = list(palette_mixes) + added_mixes
+            for index, lines in changed_mixes.items():
+                palette_mixes[index] = lines
+            # A color the edits made a paint, or a mix, where the legend has the other: in the legend's order again.
+            region_color, palette_bgr, palette_mixes = _mixes_last(region_color, palette_bgr, palette_mixes)
+    clearable = None
+    if seen.ink_made is not None:
+        # A number may clear hatching, but no line: not half of one between two areas, nor the ink left where two
+        # regions meet under the strokes, a line's width of it; and never the letters.
+        clearable = _clearable(region_id_map, made.ink_unlettered, made.letters, thin_px, m.style, (w, h))
+    m.report("regions")
+    return _Cut(made, regions_made, region_id_map, region_color, palette_bgr, palette_mixes, edit_outcomes,
+                edit_footprints, clearable, [] if text_made is None else text_made.value, min_area_px, min_width_px,
+                thin_px)
+
+
+def _clearable(region_id_map: np.ndarray, ink_lines: np.ndarray, letters, thin_px: float, style: PageStyle,
+               size: tuple[int, int]) -> np.ndarray:
+    """The ink a number may clear on line art: hatching, not a line (see ``detail_ink``), and never the letters."""
+    clearable = detail_ink(region_id_map, ink_lines, thin_px / 2, style.line_width_px(size))
+    return clearable & ~letters.area if letters is not None else clearable
+
+
+@dataclass
+class _Drawn:
+    """The page ``_drawn`` drew: its regions numbered, the rendering, and its legend."""
+
+    region_id_map: np.ndarray  # as drawn: on line art, with the regions that found no room for a number merged
+    regions: list[Region]
+    used_color_indices: list[int]
+    remap: dict[int, int]
+    printing: dict  # what is printed with the regions, as it was given to the rendering
+    printed_ink: np.ndarray  # less the hatching cleared behind numbers
+    clearable: np.ndarray | None
+    sketch: list
+    rendered: RenderedPage
+    legend: Image.Image
+    names: list
+    used_mixes: list
+
+
+def _numbered(region_id_map: np.ndarray, region_color: np.ndarray, printed: np.ndarray | None
+              ) -> tuple[list[Region], list[int], dict[int, int]]:
+    """The regions of ``region_id_map`` (see ``extract_regions``), their colors renumbered from 0 as they are used."""
+    regions = extract_regions(region_id_map, region_color, printed=printed)
+    # Quantizing to more colors than the image actually has can leave some
+    # k-means clusters with no (or a merged-away) region. Drop those from the
+    # legend and renumber the rest contiguously so "1..N" always matches what
+    # is actually drawn on the page.
+    used_color_indices = sorted({r.color_index for r in regions})
+    remap = {old: new for new, old in enumerate(used_color_indices)}
+    for region in regions:
+        region.color_index = remap[region.color_index]
+    return regions, used_color_indices, remap
+
+
+def _drawn(m: _Making, seen: _Seen, cut: _Cut) -> _Drawn:
+    """The contours and render stages of ``m``'s page: its regions numbered, the background's sketch, the page drawn
+    (again for regions merged on line art), and its legend."""
+    w, h = seen.page.value.shape[1::-1]
+    made, line_art = cut.made, seen.ink_made is not None
+    printed_ink, letters, region_id_map, clearable = made.printed_ink, made.letters, cut.region_id_map, cut.clearable
+    printed = printed_ink if line_art or printed_ink.any() else None
+    m.begin("contours")
+    regions, used_color_indices, remap = _numbered(region_id_map, cut.region_color, printed)
+    sketch = []
+    if made.background is not None:
+        sketch = SKETCH.run(_cache, m.image_bgr, cut.regions_made, smoothing_px=m.style.smoothing_px((w, h))).value
+    m.report("contours")
+
+    m.begin("render")
+    printing = dict(ink=printed_ink, ink_gray=made.ink_gray, lettering=letters, min_side_area_px=cut.min_area_px,
+                    sketch=sketch)
+    rendered = render_page(
+        (w, h), regions, region_id_map, m.style, clearable=clearable, check_cancelled=m.check_cancelled, **printing
+    )
+    for _ in range(_MERGE_ROUNDS if line_art else 0):
+        # On line art, a region whose number found no room anywhere joins the area beside it, and the page is drawn
+        # again -- until every number has room, no region moves, or _MERGE_ROUNDS are done. Every other picture is
+        # drawn once. The numbers on a pinched region's other sides move nothing: they go where room is left.
+        cramped = sorted({label.region_id for label in rendered.labels if label.cramped and not label.side})
+        merged = (merge_cramped(region_id_map, cut.region_color, printed_ink, cramped, cut.min_width_px) if cramped
+                  else None)
+        if merged is None:
+            break
+        region_id_map = merged
+        clearable = _clearable(region_id_map, printed_ink, letters, cut.thin_px, m.style, (w, h))
+        regions, used_color_indices, remap = _numbered(region_id_map, cut.region_color, printed)
+        rendered = render_page(
+            (w, h), regions, region_id_map, m.style, clearable=clearable, check_cancelled=m.check_cancelled, **printing
+        )
+    if rendered.printed_ink is not None:
+        printed_ink = rendered.printed_ink  # less the hatching cleared behind numbers
+    used_palette_bgr = cut.palette_bgr[used_color_indices]
+    names = legend_names([(int(b[2]), int(b[1]), int(b[0])) for b in used_palette_bgr], m.handling.named_colors())
+    used_mixes = [cut.palette_mixes[i] for i in used_color_indices] if cut.palette_mixes else []
+    legend = render_legend(
+        used_palette_bgr, width=w, px_per_mm=print_scale((w, h), m.style.paper_format).px_per_mm,
+        detail=m.style.legend_detail, names=names, mixes=used_mixes or None,
+    )
+    m.report("render")
+    return _Drawn(region_id_map, regions, used_color_indices, remap, printing, printed_ink, clearable, sketch, rendered,
+                  legend, names, used_mixes)
+
+
+def _assembled(m: _Making, asked: Handling, seen: _Seen, cut: _Cut, drawn: _Drawn,
+               collect_analysis: bool) -> GeneratedPage:
+    """``m``'s page as ``generate`` gives it: what it paints, what it is made of (``PageModel``), its notice, and with
+    ``collect_analysis``, what the benchmark measures. ``asked`` is the handling it was asked for."""
+    resized = seen.page.value
+    h, w = resized.shape[:2]
+    rendered, used, palette_bgr = drawn.rendered, drawn.used_color_indices, cut.palette_bgr
+    # Legend colors first, so a color index means the same color in region_color as in the renumbered regions.
+    order = used + [i for i in range(len(palette_bgr)) if i not in drawn.remap]
+    new_index = np.empty(len(order), dtype=np.int32)
+    new_index[order] = np.arange(len(order), dtype=np.int32)
+    painting = Painting(
+        region_id_map=drawn.region_id_map,
+        region_color=new_index[cut.region_color],
+        palette_rgb=[(int(b[2]), int(b[1]), int(b[0])) for b in palette_bgr[order]],
+        ink=rendered.picture_ink,
+        ink_gray=rendered.drawing.ink_gray,
+    )
+    palette_rgb = painting.palette_rgb[: len(used)]
+    in_faces, in_subject, _both = (None, np.zeros((h, w), dtype=bool), None) if seen.found_made is None else \
+        seen.found_made.value
+    letters, ink_gray = cut.made.letters, cut.made.ink_gray
+
+    analysis = None
+    if collect_analysis:
+        analysis = PageAnalysis(
+            region_id_map=drawn.region_id_map,
+            region_color=painting.region_color,
+            palette_bgr=palette_bgr[order],  # a copy: palette_bgr belongs to the stage cache
+            legend_size=len(used),
+            min_region_area_px=cut.min_area_px,
+            detail=seen.levels.detail if seen.levels.detail is not None else np.zeros((h, w), dtype=bool),
+            subject=in_subject,
+            min_paintable_width_px=cut.min_width_px,
+            regions=drawn.regions,
+            labels=rendered.labels,
+            outlines=np.asarray(rendered.outlines),
+            strokes=rendered.strokes,
+            leaders=np.asarray(rendered.leaders),
+            line_art=seen.line_art,
+            ink_lines=seen.ink_lines.copy(),  # a copy: the mask belongs to the stage cache
+            printed_ink=drawn.printed_ink,
+            ink_gray=ink_gray,
+            faces=detect_faces(m.image_bgr, resized),
+            text=cut.found_text,
+            lettering_area=letters.area if letters is not None else np.zeros((h, w), dtype=bool),
+            lettering=PAPER - letters.ink if letters is not None else np.full((h, w), PAPER, dtype=np.uint8),
+        )
+
+    mixes = cut.palette_mixes
+    model = PageModel(
+        params=m.params, style=m.style, handling=asked, region_id_map=drawn.region_id_map,
+        region_color=painting.region_color, palette_bgr=palette_bgr[order], palette_rgb=painting.palette_rgb,
+        legend_size=len(used), printed_ink=drawn.printing["ink"], clearable=drawn.clearable, ink_gray=ink_gray,
+        strokes=rendered.strokes, labels=rendered.labels, line_art=seen.line_art, ink_lines=seen.ink_lines,
+        drawn_from_colors=seen.ink_made is None, mixes=[mixes[i] for i in order] if mixes else [],
+        detail_areas=seen.levels.areas, detail_base=seen.levels.base, smoothing_areas=seen.levels.smoothing,
+        edit_outcomes=cut.edit_outcomes, edit_footprints=cut.edit_footprints, sketch=drawn.sketch,
+        left_blank=seen.kept is not None, in_color=seen.in_color is not None,
+    )
+    m.stages.end()
+    notice, fixed = seen.notice, m.handling.fixed_colors()
+    if notice is None and fixed and not {tuple(rgb) for _name, rgb in fixed} <= {tuple(c) for c in palette_rgb}:
+        notice = ALWAYS_UNUSED
+    return GeneratedPage(
+        page=rendered.image,
+        legend=drawn.legend,
+        palette_rgb=palette_rgb,
+        color_names=drawn.names,
+        mixes=drawn.used_mixes,
+        notice=notice,
+        num_colors_used=len(used),
+        num_regions=len(drawn.regions),
+        analysis=analysis,
+        drawing=rendered.drawing,
+        painting=painting,
+        model=model,
+        lines=rendered.lines,
+    )
+
+
 def _make_page(
     image_bgr: np.ndarray,
     params: DifficultyParams,
@@ -1538,315 +2075,16 @@ def _make_page(
     handling: Handling = Handling(),
     stage_callback: Callable[[StageEvent], None] | None = None,
 ) -> GeneratedPage:
-    """The page at ``long_edge``, made there: ``generate`` but for drawing a larger page from a smaller."""
-    stages = _Stages(stage_callback)
+    """The page at ``long_edge``, made there: ``generate`` but for drawing a larger page from a smaller. Its stages, in
+    order: the picture found on (``_seen``), its colors (``_colors``), its regions (``_cut``), drawn (``_drawn``)."""
     looks.check(handling.look, handling.look_colors)
     # A look's colors step along a ramp, kept a margin apart that keeps a gradient from banding (see ``looks``).
     margin = looks.margin_de00(handling.look, params.palette_margin_de00, params.look_margin_de00)
     if margin != params.palette_margin_de00:
         params = replace(params, palette_margin_de00=margin)
-
-    def report(stage: str) -> None:
-        if progress_callback is not None:
-            progress_callback(_STAGE_PROGRESS[stage])
-
-    def check_cancelled() -> None:
-        if should_cancel is not None and should_cancel():
-            raise PipelineCancelled()
-
-    check_cancelled()
-    stages.start("resize")
-    page = PAGE_SIZE.run(_cache, image_bgr, _picture(image_bgr), long_edge=long_edge)
-    resized = page.value
-    h, w = resized.shape[:2]
-    report("resize")
-
-    check_cancelled()
-    stages.start("ink")
-    # Through ``detect_ink``, the name the benchmark times the stage by (``benchmarks/bench_case.py``); its page is
-    # keyed as ``page`` is.
-    line_art, ink_lines = detect_ink(image_bgr, resized, long_edge, handling.ink_gap_mm)
-    ink_mask = ink_lines if handling.line_art and line_art.is_line_art and ink_lines.any() else None
-    # An anti-aliased edge is at least the pixels right beside the ink, however fine the page.
-    halo_px = max(1.0, print_scale((w, h)).mm_to_px(ink.HALO_MM))
-    report("ink")
-
-    # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
-    # is, the same page, and says why (``GeneratedPage.notice``).
-    asked, kept, notice, kept_made = handling, None, None, None
-    if handling.background == LEAVE_BLANK:
-        stages.start("detect")
-        kept_made = _kept_subject(image_bgr, page, ink_mask is not None, handling.strokes)
-        kept, notice = kept_made.value
-        if kept is None:
-            handling = replace(handling, background=AS_IS)
-    # In a look, a subject kept in color: cut out as Leave blank cuts it; where it can't be, the page is in the look
-    # throughout, and says why.
-    in_color = in_color_made = None
-    if handling.subject_in_color and handling.look != looks.COLORS:
-        if kept is not None:
-            in_color, in_color_made = kept, kept_made
-        else:
-            stages.start("detect")
-            in_color_made = _kept_subject(image_bgr, page, ink_mask is not None, handling.strokes)
-            in_color, why = in_color_made.value
-            if in_color is None:
-                in_color_made = None
-                if notice is None:
-                    notice = IN_COLOR + why
-
-    # A picture drawn from its colors spends more detail on its subject and its faces, and keeps their colors apart as
-    # the screen shows them (see ``quantize``). Line art's are drawn by its own ink.
-    detail = in_faces = None
-    in_subject = np.zeros((h, w), dtype=bool)
-    if ink_mask is None and (handling.detail or kept is not None):
-        if kept is None:
-            stages.start("detect")
-        if handling.detail:
-            found = detect_faces(image_bgr, resized)
-            if found:
-                in_faces = faces.mask(found, (w, h))
-        if kept is not None:  # the cut-out is the subject, and a face in the background is left blank with it
-            in_subject = kept
-            if in_faces is not None:
-                in_faces = in_faces & kept
-                in_faces = in_faces if in_faces.any() else None
-        else:
-            in_subject = detect_subject(image_bgr, resized)
-        detail = in_subject | in_faces if in_faces is not None else in_subject
-        if not detail.any():
-            detail = None
-    levels = _Detail(None, None, None, None, None, None)  # line art's detail is drawn by its own ink
-    if ink_mask is None:
-        levels = _detail_levels(detail, handling, params, (w, h))
-        detail = levels.detail
-    # What is in the picture was found on it as it is; its colors and regions are made of it in its look.
-    picture = _in_look(image_bgr, page, handling, in_color_made)
-
-    check_cancelled()
-    stages.start("quantize")
-    mix_rule = handling.mix_rule()
-    fixed = handling.fixed_colors()
-
-    def quantized_with(paints: tuple, mix: MixRule | None) -> tuple:
-        return _cache.get_or_compute(
-            image_bgr,
-            # Line art's colors are taken around its ink, unless line art is turned off (see ``Handling``).
-            ("quantize", long_edge, params.num_colors, params.blur_sigma, params.palette_margin_de00,
-             handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
-             tuple(rgb for _name, rgb in paints), mix, handling.strokes if ink_mask is None else (),
-             kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors), in_color is not None,
-             _cut_strokes(handling.strokes) if in_color is not None else (),
-             *((tuple(rgb for _name, rgb in fixed),) if fixed else ())),
-            # Left blank, the background takes none of the colors: the subject has them all.
-            lambda: quantize(
-                picture, params.num_colors, params.blur_sigma, min_de00=params.palette_margin_de00, ink=ink_mask,
-                halo_px=halo_px, paper_black_lstar=params.paper_black_lstar, keep=detail,
-                paints_bgr=_paints_bgr(paints), mix=mix, faces=in_faces, within=kept, fixed_bgr=_paints_bgr(fixed),
-            ),
-        )
-
-    quantized = quantized_with(handling.paints, mix_rule)
-    labels, palette_bgr = quantized[:2]
-    # Each palette color's recipe, as the legend writes it, if it is mixed: none without mixing.
-    palette_mixes = [] if mix_rule is None else [_mix_lines(recipe, handling.paints) for recipe in quantized[2]]
-    # Exactly on the look, as chosen near it, and still the margin apart (see ``looks``).
-    look, anchors = handling.look, handling.look_colors
-    free = None  # which colors go on the look: all, unless the subject keeps its own
-    if in_color is not None and handling.paints and kept is None and ink_mask is None:
-        # The subject in the painter's paints, the background in the look's steps as chosen without them: chosen from
-        # the paints, a gray ground would get the few nearest them, white and black.
-        labels, palette_bgr, palette_mixes, free = _paints_in_subject(
-            labels, palette_bgr, palette_mixes, quantized_with((), None)[:2], in_color)
-    elif in_color is not None:
-        labels, palette_bgr, free = _split_at_subject(labels, palette_bgr, in_color)
-    chosen_bgr, chosen_mixes = palette_bgr, palette_mixes
-    labels, palette_bgr = looks.kept_apart(
-        look, labels, looks.on_look(look, palette_bgr, anchors, free), params.palette_margin_de00, anchors, free
-    )
-    if palette_mixes and look != looks.COLORS:
-        # A subject kept in color mixed from the paints: its colors keep their recipes, wherever the look moved them
-        # in the palette; the look's, and any it averaged, have none.
-        recipes = {tuple(int(v) for v in color): lines for color, lines in zip(chosen_bgr, chosen_mixes)}
-        palette_mixes = [recipes.get(tuple(int(v) for v in color)) for color in palette_bgr]
-        labels, palette_bgr, palette_mixes = _mixes_last(labels, palette_bgr, palette_mixes)
-    report("quantize")
-
-    check_cancelled()
-    paper = style.paper_format
-    min_area_px, min_width_px = _paintable_limits(params, (w, h), paper)
-    thin_px = print_scale((w, h), paper).mm_to_px(handling.thin_ink_mm)
-    found_text = []
-    if handling.text:
-        stages.start("text")
-        found_text = detect_text(image_bgr, resized, handling.text_max_height_mm)
-        if kept is not None:
-            found_text = _lines_in(found_text, kept)
-    check_cancelled()
-    stages.start("regions")
-    # The regions depend on the picture, its page's size, the difficulty, the handling and the paper, and on nothing
-    # else the page's style says: kept, a change to the lines or the numbers draws the page again from here.
-    # The edits are made on the regions after this stage, so they are not in its key: an edit draws the page again from
-    # the regions kept.
-    made = _cache.get_or_compute(
-        image_bgr, ("regions", long_edge, params, replace(handling, edits=()), style.paper_format),
-        lambda: _page_regions(
-            picture, labels, palette_bgr, ink_mask, halo_px, levels, in_faces, found_text, params, handling,
-            paper,
-            min_area_px, min_width_px, thin_px, check_cancelled, kept,
-        ),
-    )
-    region_id_map, region_color, printed_ink = made.region_id_map, made.region_color, made.printed_ink
-    ink_gray, letters = made.ink_gray, made.letters
-    edit_outcomes: tuple[EditOutcome, ...] = ()
-    edit_footprints: tuple[Footprint | None, ...] = ()
-    if handling.edits:
-        check_cancelled()
-        stages.start("edits")
-        edited, added_mixes, changed_mixes = _edited(handling, params, region_id_map, region_color, palette_bgr,
-                                                     printed_ink, picture, min_area_px, min_width_px)
-        region_id_map, region_color, palette_bgr = edited.region_id_map, edited.region_color, edited.palette_bgr
-        edit_outcomes, edit_footprints = edited.outcomes, edited.footprints
-        if palette_mixes:
-            palette_mixes = list(palette_mixes) + added_mixes
-            for index, lines in changed_mixes.items():
-                palette_mixes[index] = lines
-            # A color the edits made a paint, or a mix, where the legend has the other: in the legend's order again.
-            region_color, palette_bgr, palette_mixes = _mixes_last(region_color, palette_bgr, palette_mixes)
-    clearable = None
-    if ink_mask is not None:
-        # A number may clear hatching, but no line: not half of one between two areas, nor the ink left where two
-        # regions meet under the strokes, a line's width of it; and never the letters.
-        clearable = detail_ink(region_id_map, made.ink_unlettered, thin_px / 2, style.line_width_px((w, h)))
-        if letters is not None:
-            clearable = clearable & ~letters.area
-    report("regions")
-
-    def numbered(region_id_map: np.ndarray) -> tuple[list[Region], list[int], dict[int, int]]:
-        regions = extract_regions(
-            region_id_map, region_color, printed=printed_ink if ink_mask is not None or printed_ink.any() else None
-        )
-        # Quantizing to more colors than the image actually has can leave some
-        # k-means clusters with no (or a merged-away) region. Drop those from the
-        # legend and renumber the rest contiguously so "1..N" always matches what
-        # is actually drawn on the page.
-        used_color_indices = sorted({r.color_index for r in regions})
-        remap = {old: new for new, old in enumerate(used_color_indices)}
-        for region in regions:
-            region.color_index = remap[region.color_index]
-        return regions, used_color_indices, remap
-
-    check_cancelled()
-    stages.start("contours")
-    regions, used_color_indices, remap = numbered(region_id_map)
-    sketch = []
-    if made.background is not None:
-        smoothing_px = style.smoothing_px((w, h))
-        sketch = _cache.get_or_compute(
-            image_bgr, ("sketch", long_edge, params, replace(handling, edits=()), style.paper_format, smoothing_px),
-            lambda: _sketch(made.background, smoothing_px),
-        )
-    report("contours")
-
-    check_cancelled()
-    stages.start("render")
-    printing = dict(ink=printed_ink, ink_gray=ink_gray, lettering=letters, min_side_area_px=min_area_px, sketch=sketch)
-    rendered = render_page(
-        (w, h), regions, region_id_map, style, clearable=clearable, check_cancelled=check_cancelled, **printing
-    )
-    for _ in range(_MERGE_ROUNDS):
-        # On line art, a region whose number found no room anywhere joins the area beside it, and the page is drawn
-        # again -- until every number has room, no region moves, or _MERGE_ROUNDS are done. Every other picture is
-        # drawn once. The numbers on a pinched region's other sides move nothing: they go where room is left.
-        cramped = sorted({label.region_id for label in rendered.labels if label.cramped and not label.side})
-        if ink_mask is None:
-            cramped = []
-        merged = merge_cramped(region_id_map, region_color, printed_ink, cramped, min_width_px) if cramped else None
-        if merged is None:
-            break
-        region_id_map = merged
-        clearable = detail_ink(region_id_map, printed_ink, thin_px / 2, style.line_width_px((w, h)))
-        if letters is not None:
-            clearable = clearable & ~letters.area
-        regions, used_color_indices, remap = numbered(region_id_map)
-        rendered = render_page(
-            (w, h), regions, region_id_map, style, clearable=clearable, check_cancelled=check_cancelled, **printing
-        )
-    if rendered.printed_ink is not None:
-        printed_ink = rendered.printed_ink  # less the hatching cleared behind numbers
-    used_palette_bgr = palette_bgr[used_color_indices]
-    names = legend_names([(int(b[2]), int(b[1]), int(b[0])) for b in used_palette_bgr], handling.named_colors())
-    used_mixes = [palette_mixes[i] for i in used_color_indices] if palette_mixes else []
-    legend = render_legend(
-        used_palette_bgr, width=w, px_per_mm=print_scale((w, h), paper).px_per_mm, detail=style.legend_detail,
-        names=names, mixes=used_mixes or None,
-    )
-    report("render")
-
-    # Legend colors first, so a color index means the same color in region_color as in the renumbered regions.
-    order = used_color_indices + [i for i in range(len(palette_bgr)) if i not in remap]
-    new_index = np.empty(len(order), dtype=np.int32)
-    new_index[order] = np.arange(len(order), dtype=np.int32)
-    painting = Painting(
-        region_id_map=region_id_map,
-        region_color=new_index[region_color],
-        palette_rgb=[(int(b[2]), int(b[1]), int(b[0])) for b in palette_bgr[order]],
-        ink=rendered.picture_ink,
-        ink_gray=rendered.drawing.ink_gray,
-    )
-    palette_rgb = painting.palette_rgb[: len(used_color_indices)]
-
-    analysis = None
-    if collect_analysis:
-        analysis = PageAnalysis(
-            region_id_map=region_id_map,
-            region_color=painting.region_color,
-            palette_bgr=palette_bgr[order],  # a copy: palette_bgr belongs to the stage cache
-            legend_size=len(used_color_indices),
-            min_region_area_px=min_area_px,
-            detail=detail if detail is not None else np.zeros((h, w), dtype=bool),
-            subject=in_subject,
-            min_paintable_width_px=min_width_px,
-            regions=regions,
-            labels=rendered.labels,
-            outlines=np.asarray(rendered.outlines),
-            strokes=rendered.strokes,
-            leaders=np.asarray(rendered.leaders),
-            line_art=line_art,
-            ink_lines=ink_lines.copy(),  # a copy: the mask belongs to the stage cache
-            printed_ink=printed_ink,
-            ink_gray=ink_gray,
-            faces=detect_faces(image_bgr, resized),
-            text=found_text,
-            lettering_area=letters.area if letters is not None else np.zeros((h, w), dtype=bool),
-            lettering=PAPER - letters.ink if letters is not None else np.full((h, w), PAPER, dtype=np.uint8),
-        )
-
-    model = PageModel(
-        params=params, style=style, handling=asked, region_id_map=region_id_map, region_color=painting.region_color,
-        palette_bgr=palette_bgr[order], palette_rgb=painting.palette_rgb, legend_size=len(used_color_indices),
-        printed_ink=printing["ink"], clearable=clearable, ink_gray=ink_gray, strokes=rendered.strokes,
-        labels=rendered.labels, line_art=line_art, ink_lines=ink_lines, drawn_from_colors=ink_mask is None,
-        mixes=[palette_mixes[i] for i in order] if palette_mixes else [],
-        detail_areas=levels.areas, detail_base=levels.base, smoothing_areas=levels.smoothing,
-        edit_outcomes=edit_outcomes, edit_footprints=edit_footprints, sketch=sketch, left_blank=kept is not None,
-        in_color=in_color is not None,
-    )
-    stages.end()
-    if notice is None and fixed and not {tuple(rgb) for _name, rgb in fixed} <= {tuple(c) for c in palette_rgb}:
-        notice = ALWAYS_UNUSED
-    return GeneratedPage(
-        page=rendered.image,
-        legend=legend,
-        palette_rgb=palette_rgb,
-        color_names=names,
-        mixes=used_mixes,
-        notice=notice,
-        num_colors_used=len(used_color_indices),
-        num_regions=len(regions),
-        analysis=analysis,
-        drawing=rendered.drawing,
-        painting=painting,
-        model=model,
-        lines=rendered.lines,
-    )
+    m = _Making(image_bgr, params, handling, style, long_edge, _Stages(stage_callback), progress_callback,
+                should_cancel)
+    seen = _seen(m)
+    picture_made, palette_made = _colors(m, seen)
+    cut = _cut(m, seen, picture_made, palette_made)
+    return _assembled(m, handling, seen, cut, _drawn(m, seen, cut), collect_analysis)

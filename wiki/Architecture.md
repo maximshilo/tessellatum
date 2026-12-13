@@ -168,16 +168,17 @@ never draws the page again, and none of them but the artwork from the page's own
 - **Other threads.** A warm-up thread compiles the kernels at start-up (a failure is logged); a shared thread pool
   runs row stripes and per-region work in parallel, which is effective because OpenCV, NumPy and every Numba kernel
   release the GIL.
-- **Cancellation.** Cooperative: the pipeline polls a cancel flag between stages and between numbers.
+- **Cancellation.** Cooperative: the pipeline polls a cancel flag between stages, inside the long ones (a cancellable
+  stage is given the check, never part of its key) and between numbers.
 - **Caching.** A per-image stage cache (a weak reference to the image, LRU, 9 entries per page kept, 2 pages by
-  default, set in Preferences) keeps resizes, detections, palettes and the region stage's output. The working sizes,
-  the detections and the look are stages (`core/stages.py`): each result's key is derived from the keys of the results
-  it was made of, the values it was given and the settings fields its stage declares, and the step is given a guarded
-  copy of the settings that raises on any other field, so no key can leave out what its result depends on
-  (`tests/test_stages.py`). The palette and the regions are moving onto stages too; until then their keys are written
-  by hand. The regions are
-  keyed by the page's size, the difficulty, the handling and the paper, and by nothing else the style says, so a change
-  to the lines or numbers draws the page again from the regions kept (on line art, the regions merged for want of room
+  default, set in Preferences) keeps resizes, detections, palettes and the region stage's output. A page is made in
+  stages (`core/stages.py`), which `_make_page` runs in order: what is found on the picture, its colors, its regions
+  and edits, the drawing. Each result's key is derived from the keys of the results it was made of, the values it was
+  given and the settings fields its stage declares, and the step is given a guarded copy of the settings that raises
+  on any other field, so no key can leave out what its result depends on; none is written by hand
+  (`tests/test_stages.py`). The regions are made of the picture in its look, its palette, the ink, the detail, the
+  faces, the text and the subject kept, and of nothing the style says but the paper, so a change to the lines or
+  numbers draws the page again from the regions kept (on line art, the regions merged for want of room
   for a number are merged again, after the cache). Their arrays are read-only, so nothing downstream can change a kept
   result; generation is deterministic, which the keys rely on, and tests check a page drawn from kept regions against
   one drawn from scratch, pixel for pixel (`tests/test_stage_cache.py`).

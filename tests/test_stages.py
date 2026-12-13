@@ -135,3 +135,31 @@ def test_the_pipeline_s_settings_can_be_guarded():
 
 def test_a_result_is_a_value_and_its_key():
     assert Result(3, ("k",)).value == 3
+
+
+def test_a_cancellable_step_is_given_the_check_and_its_key_leaves_it_out():
+    calls = []
+
+    def step(nothing, *, value, check_cancelled):
+        check_cancelled()
+        return value * 2
+
+    stage = Stage("doubled", step, cancellable=True)
+    cache = Cache()
+    first = stage.run(cache, IMAGE, None, check_cancelled=lambda: calls.append(1), value=2)
+    second = stage.run(cache, IMAGE, None, value=2)  # the same key, without a check: kept
+    assert first.value == second.value == 4 and first.key == second.key and calls == [1]
+    with pytest.raises(TypeError, match="isn't cancellable"):
+        Stage("plain", lambda *, value: value).run(cache, IMAGE, check_cancelled=lambda: None, value=1)
+
+
+def test_every_stage_cache_key_is_derived_none_written_by_hand():
+    # The stage cache is filled through stages only (``Stage.run``, ``Stage.lazy``): a key written by hand can leave out
+    # what its result depends on, as two did (the look's blend kept without the eraser, the palette without the detail
+    # weight). The cache's own method is the one ``get_or_compute`` in the pipeline.
+    from pathlib import Path
+
+    import tessellatum.core.pipeline as pipeline
+
+    source = Path(pipeline.__file__).read_text(encoding="utf-8")
+    assert source.count("get_or_compute(") == 1 and "def get_or_compute(" in source

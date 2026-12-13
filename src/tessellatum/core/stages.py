@@ -46,13 +46,16 @@ class Stage:
     made), then as keywords the values it is given, and a guarded copy of each settings object it reads (see the
     module). ``reads`` are the settings fields it reads, each ``owner.field`` (``"params.num_colors"``); ``cached``
     says whether its result is kept in the stage cache, or made every time it is asked for (a cheap step, still keyed,
-    so that what is made of it is kept right).
+    so that what is made of it is kept right). A ``cancellable`` step is also given ``check_cancelled``, which it calls
+    between its parts and which raises to stop it: never part of the key, since it changes whether a result is made,
+    not what it is.
     """
 
     name: str
     step: Callable[..., Any]
     reads: frozenset[str] = frozenset()
     cached: bool = True
+    cancellable: bool = False
 
     def __post_init__(self) -> None:
         reads = frozenset(self.reads)
@@ -68,13 +71,14 @@ class Stage:
         image: Any,
         *inputs: Result | Lazy | None,
         settings: Mapping[str, Any] | None = None,
+        check_cancelled: Callable[[], None] | None = None,
         **values: Hashable,
     ) -> Result:
         """This stage's result for ``image`` (the picture it is made of, which the cache's entries belong to), made of
         ``inputs`` (each another stage's result, a ``Lazy`` one, or None for one not made), ``values`` and the fields
         of ``settings`` (owner name to settings object) it reads; from ``cache``, if it is cached and was made of all
-        these before."""
-        key, make = self._prepare(inputs, settings, values)
+        these before. ``check_cancelled`` is passed to a cancellable step."""
+        key, make = self._prepare(inputs, settings, values, check_cancelled)
         return Result(cache.get_or_compute(image, key, make) if self.cached else make(), key)
 
     def lazy(
@@ -98,8 +102,12 @@ class Stage:
         return Result(value, self._prepare(inputs, settings, values)[0])
 
     def _prepare(
-        self, inputs: tuple, settings: Mapping[str, Any] | None, values: dict[str, Hashable]
+        self, inputs: tuple, settings: Mapping[str, Any] | None, values: dict[str, Hashable],
+        check_cancelled: Callable[[], None] | None = None,
     ) -> tuple[Hashable, Callable[[], Any]]:
+        if check_cancelled is not None and not self.cancellable:
+            raise TypeError(f"stage {self.name!r} isn't cancellable")
+        cancel = {"check_cancelled": check_cancelled or _never_cancelled} if self.cancellable else {}
         for result in inputs:
             if result is not None and not isinstance(result, (Result, Lazy)):
                 raise TypeError(f"stage {self.name!r} is given a {type(result).__name__}, not a stage's result")
@@ -126,9 +134,13 @@ class Stage:
         def make() -> Any:
             guarded = {owner: guarded_copy(settings[owner], names, self.name) for owner, names in owners.items()}
             given = (result.value if isinstance(result, Result) else result for result in inputs)
-            return self.step(*given, **values, **guarded)
+            return self.step(*given, **values, **guarded, **cancel)
 
         return key, make
+
+
+def _never_cancelled() -> None:
+    pass
 
 
 class Lazy(Generic[T]):
