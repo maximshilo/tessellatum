@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.91] - 2026-12-13
+
+### Changed
+- The export moves out of the main window into a controller of its own (`gui/export_controller.py`): the dialog's
+  state, writing the page or the palette, the preview's page laid out to print, and the legend's recipes. The window is
+  421 lines and 21 methods shorter, and the export is tested on its own, with a fake window. Nothing the export writes
+  or says changes.
+
 ## [2.0.90] - 2026-12-13
 
 ### Changed

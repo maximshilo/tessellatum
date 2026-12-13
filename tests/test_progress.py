@@ -254,7 +254,7 @@ def test_a_png_is_written_with_a_busy_bar_that_doesn_t_pretend_to_measure_and_a_
     window.generate_preview()
     drive.wait()
     drive.save_path = str(tmp_path / "page.png")
-    window.export_page(previewed=True)
+    window.exporter.export_page(previewed=True)
     _until(writing.is_set)
     _until(lambda: window.jobs.is_running(SAVE))
     assert window.status.progress.maximum() == 0 and window.controls.progress_bar.maximum() == 0  # indeterminate

@@ -346,15 +346,15 @@ def test_a_setting_put_back_by_hand_shows_its_page_kept(win):
 
 def test_a_page_kept_brings_its_print_layout(win):
     win.preview()
-    win.window._draw_print_page()
+    win.window.exporter.draw_print_page()
     win.settle()
-    drawn = win.window._print_page
+    drawn = win.window.exporter.print_page
     assert drawn is not None
     win.colors(-4)
     win.preview()
-    assert win.window._print_page is None
+    assert win.window.exporter.print_page is None
     win.window.undo()
-    assert win.window._print_page is drawn and win.window.jobs.current(PRINT_LAYOUT) is None
+    assert win.window.exporter.print_page is drawn and win.window.jobs.current(PRINT_LAYOUT) is None
     assert win.window.results.size() >= results.nbytes(drawn)
 
 

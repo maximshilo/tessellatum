@@ -45,7 +45,7 @@ src/tessellatum/
   api.py           the public Python API (Qt-free)
   core/            the pipeline: 38 modules
   app/             the document and its settings snapshot (QtCore only)
-  gui/             the Qt interface: 27 modules, and theme/ (tokens, style, icons, motion)
+  gui/             the Qt interface: 28 modules, and theme/ (tokens, style, icons, motion)
   resources/       the four models kept in the source and their licenses (MODELS.md); models.json, the models
                    downloaded instead (the subject cut-out); fonts/ (Inter, OFL) and icons/
                    (Lucide, ISC); the logo (logo.svg, logo-small.svg) and the app's icons rendered from it
@@ -93,6 +93,7 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `app/results.py` | `ResultCache`: the pages made (and their print layouts), by the picture's content hash, the settings' generation key and the pipeline's version, within a memory budget measured from their buffers; the page shown and its undo and redo neighbors protected |
 | `gui/actions.py` | Every command as one `QAction`: text, icon, shortcut, menu |
 | `gui/main_window.py`, `workspace.py` | The window: toolbar, activity bar, sidebar, canvas and inspector in a splitter; over the canvas, the views' bar and the tools bar (Frame, Brush, Regions: the tools that change the page, room for more); focus mode, reflow, the layout kept between runs |
+| `gui/export_controller.py` | The export, for the window: the dialog's state, writing the page or the palette in the background, the preview's page laid out to print (for the export and the zoom), the legend's recipes. It reads the window through `ExportHost`, so its tests stand a fake in for the window |
 | `gui/palette_inspector.py`, `core/measures.py` | The palette inspector: the legend's colors in a list or grid, sorted without renumbering, found by number or name, copied; the coverage per color, measured off the GUI thread by an inspection job from the region map (`measures.color_coverage`: pixels and regions per color, summing to the painted area); the color picked highlighted in the canvas's annotation layer. `core/measures.py` depends on NumPy and OpenCV alone, so the benchmark loads it by its path (as it loads `print_size.py`): the slivers, corners' tips, undersized and unnumbered regions and the numbers' sizes the benchmark scores are the functions the Analysis page shows, one implementation |
 | `gui/analysis.py` | The Analysis page of the sidebar (`ControlsPanel.add_page`, a page that isn't settings): `measures.measure_page` run by an analysis job while the page is open, once a page; its measures, its issues (regions to pick, through the region inspector), and overlays drawn in the canvas's diagnostics layer, off until asked for |
 | `gui/brush_island.py` | The detail brush's tools over the canvas while it is on: the three brushes as buttons on the Edit menu's own commands, a size slider on a log scale with a dot as large as the brush, Clear and Done, and below them the brush's two strengths (0 to 3 steps for the regions and for the smoothing, named for the brush on); it floats over the top of the canvas, following its geometry, and shows the brushes by their icons alone where their names don't fit |

@@ -160,7 +160,7 @@ def test_the_dialog_writes_what_the_old_path_writes(window, tmp_path, monkeypatc
     (tmp_path / "direct").mkdir()
     (tmp_path / "dialog").mkdir()
     _save_to(monkeypatch, tmp_path / "direct" / name)
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     _save_to(monkeypatch, tmp_path / "dialog" / name)
     _export_from_dialog(window)
@@ -170,7 +170,7 @@ def test_the_dialog_writes_what_the_old_path_writes(window, tmp_path, monkeypatc
 def test_what_the_canvas_shows_around_the_page_never_reaches_a_file(window, tmp_path, monkeypatch):
     _previewed(window)
     _save_to(monkeypatch, tmp_path / "plain.png")
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     # Zoomed in, another version shown, a color picked in the inspector, the diagnostics open: the same file.
     window.preview.zoom_in()
@@ -192,7 +192,7 @@ def test_what_the_canvas_shows_around_the_page_never_reaches_a_file(window, tmp_
     window.set_vision(vision.DEUTERANOPIA)  # the canvas as seen with another color vision
     _app.processEvents()
     _save_to(monkeypatch, tmp_path / "around.png")
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     assert (tmp_path / "around.png").read_bytes() == (tmp_path / "plain.png").read_bytes()
 
@@ -266,7 +266,7 @@ def test_an_out_of_date_preview_is_made_again_by_default_or_written_as_previewed
     _previewed(window)
     previewed = window.current_page
     _save_to(monkeypatch, tmp_path / "before.png")
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     window.controls.preset_combo.setCurrentText("Realistic")  # another page altogether
     window.commands["export"].trigger()
@@ -284,7 +284,7 @@ def test_an_out_of_date_preview_is_made_again_by_default_or_written_as_previewed
     _save_to(monkeypatch, tmp_path / "now.png")
     _export_from_dialog(window)
     _save_to(monkeypatch, tmp_path / "direct.png")
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     assert (tmp_path / "now.png").read_bytes() == (tmp_path / "direct.png").read_bytes()
     assert (tmp_path / "now.png").read_bytes() != (tmp_path / "before.png").read_bytes()

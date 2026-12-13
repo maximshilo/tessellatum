@@ -311,7 +311,7 @@ class Bench:
         pan = frames(lambda i: bar.setValue(bar.value() + (20 if (i // 15) % 2 == 0 else -20)))
         start = time.perf_counter()
         view.zoom_to(2.5)  # past the preview's pixels: the page as it prints, drawn in the background
-        while window._print_page is None:
+        while window.exporter.print_page is None:
             self.app.processEvents()
             time.sleep(0.001)
         layout_s = time.perf_counter() - start
