@@ -84,7 +84,6 @@ WITHOUT_EDITS = QT_TRANSLATE_NOOP("preview_widget", "Without edits")
 # How two views are compared: not at all; side by side, in two canvases that move together; or split, the second view
 # past a divider dragged across the page, up and down or across.
 COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL = "off", "side by side", "split vertical", "split horizontal"
-COMPARE_MODES = (COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL)
 # How near the divider, in the screen's logical pixels, the mouse takes hold of it.
 DIVIDER_GRAB_PX = 6
 

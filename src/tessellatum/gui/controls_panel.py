@@ -231,8 +231,6 @@ _OVERLAP_KEY = "export/overlap"
 _PRESET_BASE_KEY = "settings/preset_base"
 _TONE_BASE_KEY = "settings/tone_base"
 
-SettingSlider = SettingField  # its name before the fields had an exact value (W3)
-
 
 class Section(QWidget):
     """A titled part of the panel that folds away: a button with its title, and the controls under it."""
