@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.89] - 2026-12-13
+
+### Changed
+- Making a page is being split into named stages (`core/stages.py`), each declaring the settings it reads; a stage's
+  cache key is derived from its inputs' keys, its values and those settings, rather than written by hand, and reading
+  a setting it doesn't declare is an error. The detections (line art, ink, faces, subject, cut-out, text), the working
+  sizes and the look come first; every page is unchanged.
+
+### Fixed
+- With a look and the subject kept in color, an eraser stroke over a Keep stroke drew the page from the blend made
+  before it: the blend was kept under the Keep and Blank strokes alone, though the eraser moves the cut too.
+
 ## [2.0.88] - 2026-12-13
 
 ### Changed

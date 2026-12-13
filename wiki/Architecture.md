@@ -62,6 +62,7 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | Module | Role |
 |---|---|
 | `core/pipeline.py` | Orchestration: working size, stage cache, the full generation, drawing a page at print size |
+| `core/stages.py` | The stages a page is made in: each declares the settings fields it reads, its result's cache key is derived from what it was made of, and a read it doesn't declare raises |
 | `core/settings.py`, `core/difficulty.py` | The settings registry: every user setting, slider or choice, with its range, default and description; the five presets |
 | `core/print_size.py` | The print model: A4, A3 and A2 geometry, pixels per millimetre, unit conversions |
 | `core/looks.py` | The page's look: the picture mapped (Grays) after detection and before quantize, the palette put back on the look and kept 4 ΔE00 apart |
@@ -169,7 +170,12 @@ never draws the page again, and none of them but the artwork from the page's own
   release the GIL.
 - **Cancellation.** Cooperative: the pipeline polls a cancel flag between stages and between numbers.
 - **Caching.** A per-image stage cache (a weak reference to the image, LRU, 9 entries per page kept, 2 pages by
-  default, set in Preferences) keeps resizes, detections, palettes and the region stage's output. The regions are
+  default, set in Preferences) keeps resizes, detections, palettes and the region stage's output. The working sizes,
+  the detections and the look are stages (`core/stages.py`): each result's key is derived from the keys of the results
+  it was made of, the values it was given and the settings fields its stage declares, and the step is given a guarded
+  copy of the settings that raises on any other field, so no key can leave out what its result depends on
+  (`tests/test_stages.py`). The palette and the regions are moving onto stages too; until then their keys are written
+  by hand. The regions are
   keyed by the page's size, the difficulty, the handling and the paper, and by nothing else the style says, so a change
   to the lines or numbers draws the page again from the regions kept (on line art, the regions merged for want of room
   for a number are merged again, after the cache). Their arrays are read-only, so nothing downstream can change a kept
