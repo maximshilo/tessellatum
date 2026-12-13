@@ -42,6 +42,7 @@ from tessellatum.core.regions import (
 )
 from tessellatum.core.boundaries import trace_boundaries
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, ink_coverage, render_page
+from tessellatum.core.stages import Lazy, Result, Stage
 from tessellatum.core import strokes as brush
 from tessellatum.core.strokes import DetailStroke
 from tessellatum.core.text import MAX_BOX_HEIGHT_MM as MAX_TEXT_HEIGHT_MM
@@ -612,6 +613,92 @@ def resize_to_long_edge(image_bgr: np.ndarray, long_edge: int, upscale: bool = F
     return cv2.resize(image_bgr, new_size, interpolation=interpolation)
 
 
+# The stages a page is made in (see ``stages``): each result is kept, and keyed, by what it was made of. Each step
+# calls what it uses through its module, as it runs, so a test can stand in for one.
+
+
+def _picture(image_bgr: np.ndarray) -> Result:
+    """The picture itself, as the result its page's stages are made of. The stage cache holds one picture's results
+    (see ``_StageCache``), so its key says nothing more."""
+    return Result(image_bgr, ("picture",))
+
+
+def _page_size(picture: np.ndarray, long_edge: int) -> np.ndarray:
+    return resize_to_long_edge(picture, long_edge, upscale=True)
+
+
+def _preview_size(picture: np.ndarray) -> np.ndarray:
+    return resize_to_long_edge(picture, PREVIEW_LONG_EDGE)
+
+
+def _line_art(preview: Lazy) -> ink.LineArt:
+    return ink.line_art(preview())
+
+
+def _ink(line_art: Lazy, preview: Lazy, page: np.ndarray, gap_mm: float) -> tuple[ink.LineArt, np.ndarray]:
+    """Whether the picture is line art, decided on it at preview size, and ``page``'s ink lines, gaps up to ``gap_mm``
+    closed: at preview size, the picture measured once for both, and the decision kept as the line art stage's."""
+    picture = preview()
+    if picture is page:
+        decision, lines = ink.find_ink(page, gap_mm=gap_mm)
+        return line_art.keep(decision), lines
+    decision = line_art()
+    if not decision.is_line_art:
+        return decision, np.zeros(page.shape[:2], dtype=bool)
+    return decision, ink.ink_lines(page, gap_mm)
+
+
+def _faces(preview: np.ndarray) -> list[faces.Face]:
+    return faces.find_faces(preview)
+
+
+def _subject(preview: np.ndarray) -> np.ndarray:
+    return subject.find_subject(preview)
+
+
+def _cutout(preview: Lazy) -> np.ndarray:
+    return subject.find_cutout(preview())
+
+
+def _text(preview: np.ndarray, picture: np.ndarray, max_height_mm: float) -> list[text.TextLine]:
+    return text.find_text(preview, picture, max_height_mm)
+
+
+def _look(page: np.ndarray, look: str, anchors: tuple) -> np.ndarray:
+    """``page`` in ``look``, made with the colors ``anchors`` (RGB each): a look's colors, not their names, make it."""
+    return looks.apply(look, page, tuple(("", rgb) for rgb in anchors))
+
+
+def _look_in_color(page: np.ndarray, mapped: np.ndarray, kept: tuple) -> np.ndarray:
+    """``mapped``, ``page`` in a look, with the subject ``kept`` cut out keeping ``page``'s colors, fading into the
+    look over ``IN_COLOR_FEATHER_MM``."""
+    in_color = kept[0]
+    h, w = page.shape[:2]
+    sigma = max(0.5, print_scale((w, h)).mm_to_px(IN_COLOR_FEATHER_MM) / 2)
+    alpha = cv2.GaussianBlur(in_color.astype(np.float32), (0, 0), sigma)[..., None]
+    return np.clip(np.rint(page * alpha + mapped * (1 - alpha)), 0, 255).astype(np.uint8)
+
+
+def _kept(cutout: Lazy, page: np.ndarray, line_art: bool, strokes: tuple) -> tuple[np.ndarray | None, str | None]:
+    """The kept subject's step, never run: ``_kept_subject`` makes the value through ``detect_cutout`` and
+    ``cutout_doubt``, as the tests stand in for them, and keys it as this stage's (``Stage.given``)."""
+    raise NotImplementedError("the kept subject is made by _kept_subject")
+
+
+PAGE_SIZE = Stage("page size", _page_size)
+PREVIEW_SIZE = Stage("preview size", _preview_size)
+LINE_ART_FOUND = Stage("line art", _line_art)
+INK = Stage("ink", _ink)
+FACES = Stage("faces", _faces)
+SUBJECT = Stage("subject", _subject)
+CUTOUT = Stage("cutout", _cutout)
+TEXT = Stage("text", _text)
+LOOK = Stage("look", _look)
+LOOK_IN_COLOR = Stage("look in color", _look_in_color)
+KEPT = Stage("kept subject", _kept, cached=False)
+
+
+
 def detect_ink(
     image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, gap_mm: float = ink.GAP_MM
 ) -> tuple[ink.LineArt, np.ndarray]:
@@ -623,20 +710,15 @@ def detect_ink(
     measured once for both. Both are cached per image object, as the other
     stages are.
     """
+    picture = _picture(image_bgr)
+    page = PAGE_SIZE.given(resized, picture, long_edge=long_edge)
+    return _ink_of(image_bgr, page, gap_mm).value
 
-    def find() -> tuple[ink.LineArt, np.ndarray]:
-        picture = _cache.get_or_compute(
-            image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
-        )
-        if picture is resized:
-            decision, lines = ink.find_ink(resized, gap_mm=gap_mm)
-            return _cache.get_or_compute(image_bgr, ("line art",), lambda: decision), lines
-        decision = _cache.get_or_compute(image_bgr, ("line art",), lambda: ink.line_art(picture))
-        if not decision.is_line_art:
-            return decision, np.zeros(resized.shape[:2], dtype=bool)
-        return decision, ink.ink_lines(resized, gap_mm)
 
-    return _cache.get_or_compute(image_bgr, ("ink", long_edge, gap_mm), find)
+def _ink_of(image_bgr: np.ndarray, page: Result, gap_mm: float) -> Result:
+    """``detect_ink``'s result for ``page``, the picture's page size stage."""
+    preview = PREVIEW_SIZE.lazy(_cache, image_bgr, _picture(image_bgr))
+    return INK.run(_cache, image_bgr, LINE_ART_FOUND.lazy(_cache, image_bgr, preview), preview, page, gap_mm=gap_mm)
 
 
 def detect_faces(image_bgr: np.ndarray, resized: np.ndarray) -> list[faces.Face]:
@@ -646,11 +728,9 @@ def detect_faces(image_bgr: np.ndarray, resized: np.ndarray) -> list[faces.Face]
     an export always agree; that is cached per image object, as the other
     stages are.
     """
-    picture = _cache.get_or_compute(
-        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
-    )
-    found = _cache.get_or_compute(image_bgr, ("faces",), lambda: faces.find_faces(picture))
-    return faces.scaled(found, picture.shape[1::-1], resized.shape[1::-1])
+    preview = PREVIEW_SIZE.run(_cache, image_bgr, _picture(image_bgr))
+    found = FACES.run(_cache, image_bgr, preview).value
+    return faces.scaled(found, preview.value.shape[1::-1], resized.shape[1::-1])
 
 
 def detect_subject(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
@@ -660,19 +740,15 @@ def detect_subject(image_bgr: np.ndarray, resized: np.ndarray) -> np.ndarray:
     export always agree; that is cached per image object, as the other stages
     are.
     """
-    picture = _cache.get_or_compute(
-        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
-    )
-    probability = _cache.get_or_compute(image_bgr, ("subject",), lambda: subject.find_subject(picture))
+    preview = PREVIEW_SIZE.run(_cache, image_bgr, _picture(image_bgr))
+    probability = SUBJECT.run(_cache, image_bgr, preview).value
     return subject.mask(probability, resized.shape[1::-1])
 
 
 def _cutout_map(image_bgr: np.ndarray) -> np.ndarray:
     """``subject.find_cutout``'s map of ``image_bgr``, found at preview size once per picture and kept."""
-    picture = _cache.get_or_compute(
-        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
-    )
-    return _cache.get_or_compute(image_bgr, ("cutout",), lambda: subject.find_cutout(picture))
+    preview = PREVIEW_SIZE.lazy(_cache, image_bgr, _picture(image_bgr))
+    return CUTOUT.run(_cache, image_bgr, preview).value
 
 
 def cutout_doubt(image_bgr: np.ndarray) -> float:
@@ -703,13 +779,10 @@ def detect_text(
     own pixels -- so a preview and an export always agree; that is cached per
     image object, as the other stages are.
     """
-    picture = _cache.get_or_compute(
-        image_bgr, ("resize", PREVIEW_LONG_EDGE), lambda: resize_to_long_edge(image_bgr, PREVIEW_LONG_EDGE)
-    )
-    found = _cache.get_or_compute(
-        image_bgr, ("text", max_height_mm), lambda: text.find_text(picture, image_bgr, max_height_mm)
-    )
-    return text.scaled(found, picture.shape[1::-1], resized.shape[1::-1])
+    picture = _picture(image_bgr)
+    preview = PREVIEW_SIZE.run(_cache, image_bgr, picture)
+    found = TEXT.run(_cache, image_bgr, preview, picture, max_height_mm=max_height_mm).value
+    return text.scaled(found, preview.value.shape[1::-1], resized.shape[1::-1])
 
 
 def warm_up() -> None:
@@ -844,9 +917,8 @@ def draw_page(
     check_cancelled()
     stages.start("resize")
     style, handling = model.style, model.handling
-    resized = _cache.get_or_compute(
-        image_bgr, ("page size", long_edge), lambda: resize_to_long_edge(image_bgr, long_edge, upscale=True)
-    )
+    page = PAGE_SIZE.run(_cache, image_bgr, _picture(image_bgr), long_edge=long_edge)
+    resized = page.value
     h, w = resized.shape[:2]
     h1, w1 = model.region_id_map.shape
     if w < w1 or h < h1:
@@ -876,8 +948,10 @@ def draw_page(
     check_cancelled()
     if model.left_blank and found_text and not same_size:  # as the page drawn from: none in the blank background
         found_text = _lines_in(found_text, region_id_map >= 0)
-    in_color = _kept_subject(image_bgr, resized, False, handling.strokes)[0] if model.in_color else None
-    letters = (text.lettering(_in_look(image_bgr, resized, long_edge, handling, in_color), found_text) if found_text
+    in_color = _kept_subject(image_bgr, page, False, handling.strokes) if model.in_color else None
+    if in_color is not None and in_color.value[0] is None:
+        in_color = None
+    letters = (text.lettering(_in_look(image_bgr, page, handling, in_color), found_text) if found_text
                else None)
     if letters is not None and not same_size:  # the page drawn from has them so already
         # As ``generate`` prints them: inside a line of text, the letters in place of the ink lying in a region.
@@ -1290,26 +1364,17 @@ def _page_regions(
     return _PageRegions(region_id_map, region_color, printed_ink, ink_gray, letters, ink_unlettered, background)
 
 
-def _in_look(image_bgr: np.ndarray, resized: np.ndarray, long_edge: int, handling: Handling,
-             in_color: np.ndarray | None = None) -> np.ndarray:
-    """``resized``, ``image_bgr`` at ``long_edge``, in ``handling``'s look (see ``looks``): itself in Colors, else
-    mapped once and kept in the stage cache. With ``in_color`` (HxW bool, the subject cut out), the subject keeps its
-    colors, fading into the background in the look over ``IN_COLOR_FEATHER_MM``."""
+def _in_look(image_bgr: np.ndarray, page: Result, handling: Handling, in_color: Result | None = None) -> np.ndarray:
+    """``page``, the picture's page size stage, in ``handling``'s look (see ``looks``): itself in Colors, else mapped
+    once and kept in the stage cache. With ``in_color`` (a kept subject stage's result, see ``_kept_subject``, that
+    kept one), the subject keeps its colors, fading into the background in the look over ``IN_COLOR_FEATHER_MM``."""
     look, anchors = handling.look, handling.look_colors
     if look == looks.COLORS:
-        return resized
-    key = ("look", long_edge, look, tuple(rgb for _name, rgb in anchors))
-    mapped = _cache.get_or_compute(image_bgr, key, lambda: looks.apply(look, resized, anchors))
+        return page.value
+    mapped = LOOK.run(_cache, image_bgr, page, look=look, anchors=tuple(rgb for _name, rgb in anchors))
     if in_color is None:
-        return mapped
-
-    def blend() -> np.ndarray:
-        h, w = resized.shape[:2]
-        sigma = max(0.5, print_scale((w, h)).mm_to_px(IN_COLOR_FEATHER_MM) / 2)
-        alpha = cv2.GaussianBlur(in_color.astype(np.float32), (0, 0), sigma)[..., None]
-        return np.clip(np.rint(resized * alpha + mapped * (1 - alpha)), 0, 255).astype(np.uint8)
-
-    return _cache.get_or_compute(image_bgr, key + ("in color", _cut_strokes(handling)), blend)
+        return mapped.value
+    return LOOK_IN_COLOR.run(_cache, image_bgr, page, mapped, in_color).value
 
 
 def _split_at_subject(
@@ -1361,18 +1426,30 @@ def _mixes_last(labels: np.ndarray, palette_bgr: np.ndarray, mixes: list) -> tup
     return new_index[labels], np.asarray(palette_bgr)[order], [mixes[i] for i in order]
 
 
-def _cut_strokes(handling: Handling) -> tuple:
-    """The painter's strokes that move the cut-out (Keep and Blank): what a subject cut out depends on."""
-    return tuple(stroke for stroke in handling.strokes if stroke.kind in brush.CUT_KINDS)
+def _cut_strokes(strokes: tuple[DetailStroke, ...]) -> tuple[DetailStroke, ...]:
+    """The painter's strokes that move the cut-out: Keep and Blank, and the eraser strokes among them, which put back
+    what they took (see ``strokes.cut_with_strokes``); none without a Keep or Blank stroke, which nothing moves."""
+    if not any(stroke.kind in brush.CUT_KINDS for stroke in strokes):
+        return ()
+    return tuple(stroke for stroke in strokes if stroke.kind in brush.CUT_KINDS or stroke.kind == brush.ERASE)
 
 
-def _kept_subject(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
-                  strokes: tuple[DetailStroke, ...] = ()) -> tuple[np.ndarray | None, str | None]:
+def _kept_subject(image_bgr: np.ndarray, page: Result, line_art: bool, strokes: tuple[DetailStroke, ...] = ()) -> Result:
     """What a page that leaves its background blank keeps: the subject cut out (see ``detect_cutout``), as the pixels
-    of ``resized``, its page, and the painter's keep and blank ``strokes`` moving it (see ``strokes.cut_with_strokes``);
-    or None and why not, a key of ``NOTICES``: ``line_art``, or the cut-out can't run here, or it finds no subject (too
-    little of the picture, or, unless the painter has said where it is, a map too unsure of where it is), or one
-    filling it."""
+    of ``page``, the picture's page size stage, and the painter's keep, blank and eraser ``strokes`` moving it (see
+    ``strokes.cut_with_strokes``); or None and why not, a key of ``NOTICES``: ``line_art``, or the cut-out can't run
+    here, or it finds no subject (too little of the picture, or, unless the painter has said where it is, a map too
+    unsure of where it is), or one filling it. A result whose value is (the subject, or None; why not, or None)."""
+    cut = _cut_strokes(strokes)
+    preview = PREVIEW_SIZE.lazy(_cache, image_bgr, _picture(image_bgr))
+    return KEPT.given(_kept_value(image_bgr, page.value, line_art, cut), CUTOUT.lazy(_cache, image_bgr, preview), page,
+                      line_art=line_art, strokes=cut)
+
+
+def _kept_value(image_bgr: np.ndarray, resized: np.ndarray, line_art: bool,
+                strokes: tuple[DetailStroke, ...]) -> tuple[np.ndarray | None, str | None]:
+    """``_kept_subject``'s value: made of the cut-out (``detect_cutout``, ``cutout_doubt``) and nothing its key
+    doesn't hold."""
     if line_art:
         return None, LINE_ART
     if subject.cutout_state() != subject.READY:
@@ -1479,14 +1556,15 @@ def _make_page(
 
     check_cancelled()
     stages.start("resize")
-    resized = _cache.get_or_compute(
-        image_bgr, ("page size", long_edge), lambda: resize_to_long_edge(image_bgr, long_edge, upscale=True)
-    )
+    page = PAGE_SIZE.run(_cache, image_bgr, _picture(image_bgr), long_edge=long_edge)
+    resized = page.value
     h, w = resized.shape[:2]
     report("resize")
 
     check_cancelled()
     stages.start("ink")
+    # Through ``detect_ink``, the name the benchmark times the stage by (``benchmarks/bench_case.py``); its page is
+    # keyed as ``page`` is.
     line_art, ink_lines = detect_ink(image_bgr, resized, long_edge, handling.ink_gap_mm)
     ink_mask = ink_lines if handling.line_art and line_art.is_line_art and ink_lines.any() else None
     # An anti-aliased edge is at least the pixels right beside the ink, however fine the page.
@@ -1495,23 +1573,27 @@ def _make_page(
 
     # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
     # is, the same page, and says why (``GeneratedPage.notice``).
-    asked, kept, notice = handling, None, None
+    asked, kept, notice, kept_made = handling, None, None, None
     if handling.background == LEAVE_BLANK:
         stages.start("detect")
-        kept, notice = _kept_subject(image_bgr, resized, ink_mask is not None, handling.strokes)
+        kept_made = _kept_subject(image_bgr, page, ink_mask is not None, handling.strokes)
+        kept, notice = kept_made.value
         if kept is None:
             handling = replace(handling, background=AS_IS)
     # In a look, a subject kept in color: cut out as Leave blank cuts it; where it can't be, the page is in the look
     # throughout, and says why.
-    in_color = None
+    in_color = in_color_made = None
     if handling.subject_in_color and handling.look != looks.COLORS:
         if kept is not None:
-            in_color = kept
+            in_color, in_color_made = kept, kept_made
         else:
             stages.start("detect")
-            in_color, why = _kept_subject(image_bgr, resized, ink_mask is not None, handling.strokes)
-            if in_color is None and notice is None:
-                notice = IN_COLOR + why
+            in_color_made = _kept_subject(image_bgr, page, ink_mask is not None, handling.strokes)
+            in_color, why = in_color_made.value
+            if in_color is None:
+                in_color_made = None
+                if notice is None:
+                    notice = IN_COLOR + why
 
     # A picture drawn from its colors spends more detail on its subject and its faces, and keeps their colors apart as
     # the screen shows them (see ``quantize``). Line art's are drawn by its own ink.
@@ -1539,7 +1621,7 @@ def _make_page(
         levels = _detail_levels(detail, handling, params, (w, h))
         detail = levels.detail
     # What is in the picture was found on it as it is; its colors and regions are made of it in its look.
-    picture = _in_look(image_bgr, resized, long_edge, handling, in_color)
+    picture = _in_look(image_bgr, page, handling, in_color_made)
 
     check_cancelled()
     stages.start("quantize")
@@ -1554,7 +1636,7 @@ def _make_page(
              handling.ink_gap_mm if ink_mask is not None else None, params.paper_black_lstar, detail is not None,
              tuple(rgb for _name, rgb in paints), mix, handling.strokes if ink_mask is None else (),
              kept is not None, handling.look, tuple(rgb for _name, rgb in handling.look_colors), in_color is not None,
-             _cut_strokes(handling) if in_color is not None else (),
+             _cut_strokes(handling.strokes) if in_color is not None else (),
              *((tuple(rgb for _name, rgb in fixed),) if fixed else ())),
             # Left blank, the background takes none of the colors: the subject has them all.
             lambda: quantize(
