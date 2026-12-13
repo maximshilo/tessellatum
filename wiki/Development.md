@@ -135,9 +135,18 @@ metric and tolerance.
    **release-macos** (Actions > release-macos > Run workflow, or `gh workflow run release-macos.yml -f tag=v1.2.3`).
    It builds the tag on macOS, checks the build as the others are checked, attaches
    `Tessellatum-1.2.3-macos-arm64.zip` to the release and changes its notes' macOS line to say how to open it. Its notes
-   (`packaging/release_notes.py`) are every version's `CHANGELOG.md` section since the previous release's tag, then how
-   to download and run the app. A pull request that touches the packaging builds and checks both without
-   publishing.
+   (`packaging/release_notes.py`) are every version's `CHANGELOG.md` section since the previous release's tag, then the
+   pinned packages that changed since it, then how to download and run the app. A pull request that touches the
+   packaging builds and checks both without publishing.
+
+### Pinned dependencies
+
+A release build installs the exact versions in its platform's lock file, `packaging/locks/<platform>-requirements.txt`
+(Python 3.12), into a fresh virtual environment, so two builds of one tag install the same packages;
+`packaging/locks.py check` lists them in the build log and fails the build if the environment has anything else. To refresh the files after `pyproject.toml`'s dependencies
+change, or to move every pin at once, run **lock** (Actions > lock > Run workflow), download its `lock-*` artifacts
+and commit their files in a pull request, whose release builds then check them. The tests install the newest
+versions `pyproject.toml` allows, so they run ahead of the pins.
 
 ## Keeping the docs current
 
