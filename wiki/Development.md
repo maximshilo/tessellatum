@@ -142,8 +142,8 @@ metric and tolerance.
 ### Pinned dependencies
 
 A release build installs the exact versions in its platform's lock file, `packaging/locks/<platform>-requirements.txt`
-(Python 3.12), so two builds of one tag install the same packages; `packaging/locks.py check` lists them in the build
-log and fails the build if it installed anything else. To refresh the files after `pyproject.toml`'s dependencies
+(Python 3.12), into a fresh virtual environment, so two builds of one tag install the same packages;
+`packaging/locks.py check` lists them in the build log and fails the build if the environment has anything else. To refresh the files after `pyproject.toml`'s dependencies
 change, or to move every pin at once, run **lock** (Actions > lock > Run workflow), download its `lock-*` artifacts
 and commit their files in a pull request, whose release builds then check them. The tests install the newest
 versions `pyproject.toml` allows, so they run ahead of the pins.

@@ -65,14 +65,19 @@ jobs:
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
       - name: Install
-        # The exact versions in the tag's macOS lock file, checked, as release.yml installs the others'; a tag from
-        # before the lock files (packaging/locks/) installs the newest versions.
+        # The exact versions in the tag's macOS lock file, checked, in a fresh virtual environment first on the PATH,
+        # as release.yml installs the others'; a tag from before the lock files (packaging/locks/) installs the newest
+        # versions.
         run: |
+          python -m venv "$RUNNER_TEMP/buildenv"
+          bin="$RUNNER_TEMP/buildenv/bin"
+          echo "$bin" >> "$GITHUB_PATH"
+          "$bin/python" -m pip install --upgrade pip
           if [ -f packaging/locks/macos-arm64-requirements.txt ]; then
-            python -m pip install -e . pyinstaller -c packaging/locks/macos-arm64-requirements.txt
-            python packaging/locks.py check packaging/locks/macos-arm64-requirements.txt
+            "$bin/python" -m pip install -e . pyinstaller -c packaging/locks/macos-arm64-requirements.txt
+            "$bin/python" packaging/locks.py check packaging/locks/macos-arm64-requirements.txt
           else
-            python -m pip install -e . pyinstaller
+            "$bin/python" -m pip install -e . pyinstaller
           fi
 
       - name: Download the models the build includes
