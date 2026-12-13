@@ -225,7 +225,7 @@ def test_the_split_tool_cuts_a_region_along_the_line_drawn(window):
     assert split.isEnabled() and not split.isChecked()
     assert window.regions_island.tool_buttons["split_region"].text() == "Split"
     split.setChecked(True)
-    assert window.preview.line_tool() and window.brush_kind() is None
+    assert window.preview.line_tool() and window.brushes.brush_kind() is None
     region = _region_of(window, COLORS[0])
     ids = window.current_page.model.region_id_map
     ys, xs = np.nonzero(ids == region)
@@ -244,10 +244,10 @@ def test_the_split_tool_cuts_a_region_along_the_line_drawn(window):
     _settle(window)
     assert "Not made: the line doesn't cut across a region" in window.region_edits.list.item(1).text()
     # The brush turns the line tool off, and the line tool the brush.
-    window.brush_on()
+    window.brushes.brush_on()
     assert not split.isChecked() and not window.preview.line_tool()
     split.setChecked(True)
-    assert window.brush_kind() is None
+    assert window.brushes.brush_kind() is None
 
 
 def test_a_line_is_drawn_by_dragging_and_esc_drops_it(window):
@@ -383,10 +383,10 @@ def test_the_regions_button_turns_the_region_tools_on_and_off(window):
     assert set(island.tool_buttons) == {"recolor_tool", "merge_tool", "split_region", "erase_edits"}
     window.commands["split_region"].setChecked(True)  # one tool at a time
     assert window.region_tool() == "split_region" and window.preview.line_tool() and not window.preview.region_tool()
-    window.brush_on()  # the brush and the region tools take turns
-    assert window.region_tool() is None and island.isHidden() and window.brush_kind() is not None
+    window.brushes.brush_on()  # the brush and the region tools take turns
+    assert window.region_tool() is None and island.isHidden() and window.brushes.brush_kind() is not None
     button.click()
-    assert window.region_tool() == "split_region" and window.brush_kind() is None  # the tool used last
+    assert window.region_tool() == "split_region" and window.brushes.brush_kind() is None  # the tool used last
     island.done_button.click()
     assert window.region_tool() is None and island.isHidden() and not button.isChecked()
     assert not window.preview.region_tool() and not window.preview.line_tool()

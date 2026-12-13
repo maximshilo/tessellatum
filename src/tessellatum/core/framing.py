@@ -218,6 +218,13 @@ class Framing:
             x = w - x
         return np.stack([x / w, y / h], axis=1)
 
+    def kept_on_picture(self, points) -> tuple[tuple[float, float], ...]:
+        """``points``, painted on the framed picture (shares of it), as shares of the picture, where the painter's
+        strokes and edits are kept: on it, a point on the frame's edge exactly on the picture's."""
+        if self.is_identity:
+            return _tuples(points)
+        return _tuples(np.clip(self.to_picture(points), 0.0, 1.0))
+
     def scale(self) -> float:
         """How many times longer the framed picture's long edge is than the picture's, as a share: a stroke's radius,
         a share of the long edge, is this many times smaller in the frame."""

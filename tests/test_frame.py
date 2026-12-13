@@ -283,7 +283,7 @@ def test_the_region_tools_keep_edits_on_the_picture_whatever_the_framing(window)
 def test_the_detail_brush_paints_on_the_picture_whatever_the_framing(window):
     window.set_framing(Framing(size=(W, H), mirrored=True, crop=(0.5, 0.0, 1.0, 1.0)))
     _settle(window)
-    window._on_stroke_painted(MORE, 0.1, [(0.25, 0.5)])
+    window.brushes.stroke_painted(MORE, 0.1, [(0.25, 0.5)])
     (stroke,) = window.controls.strokes()
     assert stroke.points[0] == pytest.approx((0.375, 0.5))  # the crop's left quarter, unmirrored
     assert stroke.radius == pytest.approx(0.1 * H / W)  # the frame's long edge is the picture's height

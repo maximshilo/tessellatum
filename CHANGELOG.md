@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.92] - 2026-12-13
+
+### Changed
+- The detail brush, Keep and Blank move out of the main window into a controller of their own
+  (`gui/brush_controller.py`): which brush is on and how large, the strokes painted, the detail areas shown and the
+  brush commands' states. Where the painter's strokes and edits are kept on a framed picture is now
+  `Framing.kept_on_picture`, beside `to_picture`. The window is 300 lines and 17 methods shorter. Nothing the brush
+  paints or says changes.
+
 ## [2.0.91] - 2026-12-13
 
 ### Changed
