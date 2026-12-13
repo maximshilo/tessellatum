@@ -99,6 +99,8 @@ What has been checked where:
 | | Windows 11 | macOS (CI, Apple silicon) | Linux (CI, X11 under Xvfb) |
 |---|---|---|---|
 | Test suite | every pull request | every pull request | every pull request |
+| Test suite, oldest dependency versions (Python 3.11) | | | every pull request |
+| Test suite, newest dependency versions | every week (**newest**) | | every week (**newest**) |
 | Standalone build and self-test | every release, and every pull request touching the packaging | same | same |
 | Layout at 100-200%, both themes | `check_layout.py`, 1280×720 to 3840×2160 | the **layout** workflow, to 2560×1440 | the **layout** workflow, to 2560×1440 |
 | Pseudo-locale (strings 40% longer) | locally and in CI | in CI | in CI |
@@ -145,8 +147,15 @@ A release build installs the exact versions in its platform's lock file, `packag
 (Python 3.12), into a fresh virtual environment, so two builds of one tag install the same packages;
 `packaging/locks.py check` lists them in the build log and fails the build if the environment has anything else. To refresh the files after `pyproject.toml`'s dependencies
 change, or to move every pin at once, run **lock** (Actions > lock > Run workflow), download its `lock-*` artifacts
-and commit their files in a pull request, whose release builds then check them. The tests install the newest
-versions `pyproject.toml` allows, so they run ahead of the pins.
+and commit their files in a pull request, whose release builds then check them. Dependabot moves pins in between,
+in one pull request a week (`.github/dependabot.yml`, which also keeps the workflows' actions current), and that
+pull request's release builds check them the same way.
+
+The tests run at both ends of what `pyproject.toml` allows. Pull requests test the newest versions, and the Linux
+Python 3.11 job tests the oldest: the oldest release each lower bound allows, resolved with uv. A lower bound is the
+oldest release the whole suite passes with, so raise it when a test needs a newer one. Every Monday the **newest**
+workflow runs the suite against the newest release of everything on Windows and Linux, so a new OpenCV, NumPy, ONNX
+Runtime, Numba or PySide6 that breaks something shows up between pull requests; a failure opens an issue.
 
 ## Keeping the docs current
 

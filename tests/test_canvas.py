@@ -13,7 +13,7 @@ pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt  # noqa: E402
-from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtGui import QFocusEvent, QImage, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QWidget  # noqa: E402
 
@@ -210,7 +210,8 @@ def test_a_space_typed_in_a_text_field_stays_there():
 def test_the_focus_leaving_lets_go_of_space(canvas):
     canvas.setFocus()
     QApplication.sendEvent(canvas, QKeyEvent(QEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, " "))
-    QApplication.sendEvent(canvas, QEvent(QEvent.FocusOut))
+    QApplication.sendEvent(canvas, QFocusEvent(QEvent.FocusOut, Qt.OtherFocusReason))  # what Qt sends; a bare
+    # QEvent crashed PySide6 6.8, which read it as a focus event
     assert not canvas.space_held()
 
 

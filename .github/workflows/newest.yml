@@ -1,0 +1,96 @@
+name: newest
+
+# Once a week, the test suite against the newest release of every dependency, so a new OpenCV, NumPy, ONNX Runtime,
+# Numba or PySide6 that breaks the app shows up before a release does. Release builds install the pinned versions in
+# packaging/locks/, and pull requests' tests install the newest too, but only when one is opened. A scheduled run that
+# fails opens an issue, or comments on the one already open.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"  # Mondays, 05:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/newest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: newest (${{ matrix.name }}, Python 3.12)
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-latest }
+    timeout-minutes: 90
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Qt's system libraries
+        # As in tests.yml.
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          apt_opts="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $apt_opts update
+          sudo apt-get $apt_opts install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Install the newest versions
+        # No pip cache, so nothing older can be reused; the freeze shows in the log what was tested.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-cache-dir --upgrade --upgrade-strategy eager -e ".[dev]"
+          python -m pip freeze --exclude-editable
+
+      - name: Restore the downloaded models
+        id: models
+        uses: actions/cache@v4
+        with:
+          path: src/tessellatum/resources/subject-birefnet-lite-768.onnx
+          key: models-${{ hashFiles('src/tessellatum/resources/models.json') }}
+
+      - name: Download the models
+        if: steps.models.outputs.cache-hit != 'true'
+        run: python -m tessellatum.cli models download --to src/tessellatum/resources
+
+      - name: Test
+        run: python -m pytest tests/ -q
+
+  report:
+    name: Report a failure
+    needs: pytest
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="The weekly test run against the newest dependencies failed"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Failed again: $run"
+          else
+            body="The test suite failed against the newest release of every dependency: $run. Its log lists the"
+            body="$body versions it installed. Adapt the code, or cap the dependency below the breaking version in"
+            body="$body pyproject.toml. Release builds are unaffected: they install the versions pinned in packaging/locks/."
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
