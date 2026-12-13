@@ -275,3 +275,25 @@ def test_strokes_are_named_among_the_changes_and_kept_by_the_document():
     assert hash(after) == hash(before.replace(strokes=(DetailStroke(MORE, 0.05, ((0.5, 0.5),)),)))
     with pytest.raises(ValueError):
         DocumentSettings(strokes=[stroke])
+
+
+def test_a_changed_detail_weight_under_strong_strokes_makes_the_page_as_a_fresh_start_would():
+    # Strong strokes clip at the top and bottom of the range, so where a "more" and a "simpler" stroke overlap, the detail
+    # left depends on where it started: the difficulty's detail weight. Its palette was once kept without it.
+    from dataclasses import replace
+    from pathlib import Path
+
+    image = pipeline.load_image_bgr(Path(__file__).parent / "sample_images" / "l-photo-portrait-nicole-mann.jpg")
+    more = DetailStroke(MORE, 0.35, ((0.5, 0.5),), regions=3)
+    simpler = DetailStroke(SIMPLER, 0.35, ((0.5, 0.5),), regions=3)
+    handling = Handling(strokes=(more, simpler))
+    light, heavy = (replace(params_for_preset("Medium"), detail_weight=weight) for weight in (1, 4))
+    pipeline.clear_cache()
+    before = generate(image, light, 600, handling=handling, collect_analysis=True)
+    warm = generate(image, heavy, 600, handling=handling, collect_analysis=True)
+    pipeline.clear_cache()
+    fresh = generate(image, heavy, 600, handling=handling, collect_analysis=True)
+    assert before.palette_rgb != fresh.palette_rgb  # the weight moves the detail kept, and its palette with it
+    assert warm.palette_rgb == fresh.palette_rgb
+    assert np.array_equal(warm.analysis.region_id_map, fresh.analysis.region_id_map)
+    assert np.array_equal(np.asarray(warm.page), np.asarray(fresh.page))

@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.90] - 2026-12-13
+
+### Changed
+- Making a page is now stages from end to end: the colors, the palette on the look, the regions, the edits and the
+  background's sketch join the detections, the regions' step given a guarded copy of the settings it reads and the
+  cancel check. No stage-cache key is written by hand any more, and a test keeps it so. `_make_page` is the order of
+  its stages (24 lines, from 318). Every page is unchanged.
+
+### Fixed
+- Changing the difficulty's detail weight where strong "more" and "simpler" strokes overlap drew the page from colors
+  chosen at the old weight: the colors were kept without it, though the detail such strokes leave depends on it.
+
 ## [2.0.89] - 2026-12-13
 
 ### Changed
