@@ -44,8 +44,6 @@ from tessellatum import __version__
 from tessellatum.app import errors
 from tessellatum.app import project as projects
 from tessellatum.app.document import Document
-from tessellatum.app.exporting import legend_facts, mix_recipes, printed_facts
-from tessellatum.app import exporting
 from tessellatum.app.history import SETTINGS, History
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
 from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
@@ -55,9 +53,8 @@ from tessellatum.app.jobs import (
 from tessellatum.app.recovery import RecoveryStore, Snapshot
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, export, looks, measures, mixing, models, page_facts, pipeline, subject, swatches, tiling
-from tessellatum.core.difficulty import SCREEN_MEDIUM
-from tessellatum.core.legend import NAME_RECIPE, LegendFacts, render_legend
+from tessellatum.core import difficulty, looks, measures, mixing, models, page_facts, pipeline, subject
+from tessellatum.core.legend import LegendFacts, render_legend
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, GeneratedPage
 from tessellatum.core.strokes import (
@@ -76,7 +73,7 @@ from tessellatum.core.strokes import (
 )
 from tessellatum.gui.brush_island import BrushIsland
 from tessellatum.gui.regions_island import REGION_TOOL_COMMANDS, RegionsIsland
-from tessellatum.core.print_size import MM_PER_INCH, legend_paper, print_scale
+from tessellatum.core.print_size import MM_PER_INCH, print_scale
 from tessellatum.gui import accessibility, freshness, preferences, shortcuts, theme, vision
 from tessellatum.core import settings as registry
 from tessellatum.gui.actions import (
@@ -86,13 +83,13 @@ from tessellatum.gui.actions import (
 from tessellatum.gui.actions import FILE as FILE_MENU
 from tessellatum.gui.welcome import WelcomePage
 from tessellatum.app.presets import PresetStore
-from tessellatum.gui.controls_panel import DPI, PALETTE, ControlsPanel
+from tessellatum.gui.controls_panel import ControlsPanel
 from tessellatum.core import framing as framings
 from tessellatum.gui.frame_dialog import FrameDialog
-from tessellatum.gui.export_dialog import ExportDialog, ExportState, palette_pixmap, pixmap_of, warnings_for
+from tessellatum.gui.export_dialog import ExportDialog
+from tessellatum.gui.export_controller import NOT_MIXED, ExportController
 from tessellatum.gui.notifications import (
-    ERROR, INFO, SUCCESS, WARNING, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
-    show_in_folder,
+    ERROR, INFO, WARNING, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
 )
 from tessellatum.gui.preview_widget import (
     ANNOTATION, BRUSH_COLORS, COMPARE_OFF, DIAGNOSTICS, ERASE_EDITS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL,
@@ -153,7 +150,6 @@ MIN_WINDOW = QSize(720, 480)  # nothing clips at this size: the canvas's toolbar
 SCROLL_RESTORE_MS = 1000  # how long a kept scroll position waits for its page's layout
 DEFAULT_SPLIT = (340, 700, 240)  # the sidebar, the canvas, the inspector
 DEFAULT_ACTIVITY = registry.GENERATION
-_NOT_MIXED = object()  # recipes asked for but not mixed yet (see MainWindow._recipes)
 # The detail brush: its radius at the start, as a share of the picture's long edge (3%, a brush 6% of the picture
 # across), its limits, and the step [ and ] take; how long after the last stroke the page is made again; and how
 # strongly the detail areas and the strokes tint the page.
@@ -297,12 +293,14 @@ class MainWindow(QMainWindow):
         self._store = store  # the preferences read it too (see ``_build_commands``), and the recent projects
         self._recent_kept: dict[str, list[str]] = {}  # the recent projects and pictures, without a store
         self.controls = ControlsPanel(store=store, presets=presets)  # the settings sidebar: its pages scroll on a short window
+        # The export, and the preview's page laid out to print (see ``export_controller``).
+        self.exporter = ExportController(self)
         # The export's options, kept by the panel, shown in the export dialog beside what they will write.
         self.export_dialog = ExportDialog(self.controls.export_options, self)
         self.controls.resolution_readout.hide()  # the dialog's summary says it, and more
-        self.export_dialog.export_requested.connect(self.export_page)
+        self.export_dialog.export_requested.connect(self.exporter.export_page)
         self.controls.export_options_changed.connect(
-            lambda: self.export_dialog.isVisible() and self._show_export_state()  # only while it is shown
+            lambda: self.export_dialog.isVisible() and self.exporter.show_export_state()  # only while it is shown
         )
         self.preview = PreviewWidget()
         self.preview.setObjectName("canvas")  # the theme's canvas surface; the page keeps its own pixels
@@ -475,12 +473,6 @@ class MainWindow(QMainWindow):
 
         self._previewed_image: np.ndarray | None = None  # the picture current_page is of
         self._original_kept: tuple | None = None  # the picture, the long edge and its Original view (_original_view)
-        self._pending_export_path: Path | None = None
-        self._pending_export_format: str | None = None
-        self._pending_export_version: Version | None = None
-        self._pending_export_resolution: tuple[str, int] | None = None  # the PNG's, as the panel asked for it
-        self._pending_export_drawn = False  # whether the export waits for the preview's page drawn at print size
-        self._last_export: tuple | None = None  # the last export's file and options, for Retry
         self._ready_message = ""  # the status of the preview shown
         self._stale = False  # whether the status bar says the preview is out of date
         # How the last preview asked for ended, if it was cancelled or failed and nothing has changed since.
@@ -496,21 +488,17 @@ class MainWindow(QMainWindow):
         self._auto_timer.setSingleShot(True)
         self._auto_timer.timeout.connect(self._auto_generate)
         self._last_full_s: float | None = None  # how long the picture's last page made afresh took (not a redraw)
-        # The preview's page drawn at print size: what the zoom shows past the preview's own pixels, and what the
-        # export saves. Drawn in the background when either first asks for it, and dropped with the preview.
-        self._print_page: GeneratedPage | None = None
 
         self.controls.legend_detail_changed.connect(self._show_legend)
         self.controls.paints_changed.connect(self._show_legend)
-        self._recipes_for: tuple | None = None  # what the recipes kept were mixed for, and them (see _recipes)
         self.version_bar.version_changed.connect(self.preview.show_version)
         self.version_bar.version_changed.connect(self._on_view_changed)
         # Two views side by side move together: each follows the other's zoom and place.
         self.preview.view_moved.connect(lambda: self._sync_views(self.preview, self.compare_view))
         self.compare_view.view_moved.connect(lambda: self._sync_views(self.compare_view, self.preview))
         self.canvas_views.resized.connect(lambda: self._sync_views(self.preview, self.compare_view))
-        self.compare_view.detail_wanted.connect(self._draw_print_page)
-        self.preview.detail_wanted.connect(self._draw_print_page)
+        self.compare_view.detail_wanted.connect(self.exporter.draw_print_page)
+        self.preview.detail_wanted.connect(self.exporter.draw_print_page)
 
         # The document: the picture, its settings and the page made of them. The panel writes its edits into it.
         self.document = Document(self.controls.snapshot(), self)
@@ -638,7 +626,7 @@ class MainWindow(QMainWindow):
         for command_id, method, button in (
             ("open", self.open_image, c.open_button),
             ("generate", self.generate_preview, c.generate_button),
-            ("export", self.open_export_dialog, c.export_button),
+            ("export", self.exporter.open_export_dialog, c.export_button),
             ("frame_picture", self.frame_picture, c.frame_button),
         ):
             commands[command_id].triggered.connect(method)
@@ -1255,7 +1243,7 @@ class MainWindow(QMainWindow):
         """Show the document's picture, just set, in the panel and the status bar."""
         source = self.document.source()
         image, path = (None, None) if source is None else (self.current_image_bgr, source.path)  # framed
-        self._drop_print_page()
+        self.exporter.drop_print_page()
         self.controls.set_export_enabled(False)
         self.version_bar.setEnabled(False)  # the preview left showing is the last picture's, until the next one
         if image is None:
@@ -1446,14 +1434,14 @@ class MainWindow(QMainWindow):
     def _auto_generate(self) -> None:
         """The page made by itself, a second after the last change that makes it again. It supersedes a preview
         being made; it waits for an export to finish (which schedules it again)."""
-        if not self._auto_pending() or self._exporting() or self.jobs.is_running(EXPORT):
+        if not self._auto_pending() or self.exporter.exporting() or self.jobs.is_running(EXPORT):
             return
         self._start_preview(auto=True)
 
     def _redraw(self) -> None:
         """The redraw due: the preview made again with the settings as they are, the stage cache keeping its regions
         (see ``pipeline``). It supersedes a preview being made; it waits for an export to finish."""
-        if not self._redraw_pending() or self._exporting() or self.jobs.is_running(EXPORT):
+        if not self._redraw_pending() or self.exporter.exporting() or self.jobs.is_running(EXPORT):
             return
         self._start_preview(redraw=True)
 
@@ -1571,7 +1559,7 @@ class MainWindow(QMainWindow):
         """Show the page the settings as they are make, if it is kept: at once, with no page made. A preview being
         made with other settings is dropped (as it is when the page shown is already the one they make). Not while an
         export waits for its page or is written: it goes ahead after. True if a page kept was shown."""
-        if self.current_image_bgr is None or self._exporting() or self.jobs.is_running(EXPORT):
+        if self.current_image_bgr is None or self.exporter.exporting() or self.jobs.is_running(EXPORT):
             return False
         now = self.controls.snapshot()
         job = self.jobs.current(PREVIEW)
@@ -1599,7 +1587,7 @@ class MainWindow(QMainWindow):
     def _regenerate_if_made(self) -> None:
         """A state put back that had a page, no longer kept: make it again in the background, the page shown kept
         and labeled out of date meanwhile."""
-        if self.current_image_bgr is None or self._exporting() or self.jobs.is_running(EXPORT):
+        if self.current_image_bgr is None or self.exporter.exporting() or self.jobs.is_running(EXPORT):
             return
         now = self.controls.snapshot()
         job = self.jobs.current(PREVIEW)
@@ -1630,12 +1618,12 @@ class MainWindow(QMainWindow):
     def _on_source_identified(self, _digest: str) -> None:
         """The picture's hash, worked out: a page made before it was is kept now, and a page kept for it shown."""
         if self.current_page is not None:
-            self.results.put(self._result_key(self.document.result_settings()), self.current_page, self._print_page)
+            self.results.put(self._result_key(self.document.result_settings()), self.current_page, self.exporter.print_page)
         self._protect_results()
         self._restore_cached()
 
     def _on_job_finished(self, job: Job) -> None:
-        if job.kind in (EXPORT, SAVE) and not self._exporting() and not self.jobs.is_running(EXPORT):
+        if job.kind in (EXPORT, SAVE) and not self.exporter.exporting() and not self.jobs.is_running(EXPORT):
             self._restore_cached()  # a page kept, asked for while the export was under way
             self._schedule_redraw()
 
@@ -1695,7 +1683,7 @@ class MainWindow(QMainWindow):
         return answer == DISCARD_CHANGES
 
     def _busy_with_file(self) -> bool:
-        if self._exporting():
+        if self.exporter.exporting():
             self.notify(INFO, translate("main_window", "Wait for the export to finish first."))
             return True
         return False
@@ -2108,10 +2096,6 @@ class MainWindow(QMainWindow):
         """Whether a page is being made: a preview, or a page to export made afresh."""
         return self.jobs.is_running(PREVIEW) or self.jobs.is_running(EXPORT)
 
-    def _exporting(self) -> bool:
-        """Whether an export is under way: waiting for its page, or writing its file."""
-        return self._pending_export_path is not None or self.jobs.is_running(SAVE)
-
     def _no_picture(self) -> None:
         self.notify(INFO, translate("main_window", "Open a picture first."),
                     [(translate("main_window", "Open Image…"), self.commands["open"].trigger)])
@@ -2120,7 +2104,7 @@ class MainWindow(QMainWindow):
         if self.current_image_bgr is None:
             self._no_picture()
             return
-        if self._making() or self._exporting():
+        if self._making() or self.exporter.exporting():
             return
         self._start_preview()
 
@@ -2132,7 +2116,7 @@ class MainWindow(QMainWindow):
         self._redraw_timer.stop()
         self._auto_timer.stop()
         self._outcome = None
-        self._drop_print_page()  # the zoom asks for the new page's
+        self.exporter.drop_print_page()  # the zoom asks for the new page's
         self.document.set_settings(self.controls.snapshot())  # as the panel shows them, to the last edit
         settings = self.document.settings()
         self.controls.set_busy(True)
@@ -2169,7 +2153,7 @@ class MainWindow(QMainWindow):
 
     def abort_generation(self) -> None:
         # An export of the preview's page waits for it to be drawn at print size.
-        kind = PRINT_LAYOUT if self._pending_export_drawn else EXPORT if self.jobs.is_running(EXPORT) else PREVIEW
+        kind = PRINT_LAYOUT if self.exporter.waits_for_print_page else EXPORT if self.jobs.is_running(EXPORT) else PREVIEW
         job = self.jobs.current(kind)
         if job is not None and job.cancellable and self.jobs.cancel(kind):
             # It stops at the pipeline's next stage: the button stays off meanwhile, against a second press. Said at
@@ -2187,13 +2171,13 @@ class MainWindow(QMainWindow):
                 self._last_full_s = job.seconds()
             self._on_preview_ready(result, job.settings)
         elif job.kind == EXPORT:
-            self._on_export_ready(result)
+            self.exporter.page_ready(result)
         elif job.kind == PRINT_LAYOUT:
-            self._on_print_page_ready(result)
+            self.exporter.print_page_ready(result)
         elif job.kind == SAVE:
             job.context(result)  # what the file written reports
         elif job.kind == RECIPES:
-            self._recipes_for = (job.context, result)
+            self.exporter.recipes_mixed(job.context, result)
             self._show_legend()
         elif job.kind == WITHOUT_EDITS_JOB:
             self.results.put(job.context, result)  # kept with the results, until they let it go
@@ -2217,7 +2201,7 @@ class MainWindow(QMainWindow):
         """``job``'s failure in words that say what to try (see ``app.errors``)."""
         paper = job.settings.paper if job.settings is not None else registry.DEFAULT_PAPER
         if job.kind == SAVE:
-            path, fmt = (self._last_export[0], self._last_export[1]) if self._last_export else (None, None)
+            path, fmt = self.exporter.last_file()
             return errors.explain(errors.WRITING, job.error_type, job.error, paper, fmt,
                                   path.name if path is not None else "")
         return errors.explain(errors.MAKING, job.error_type, job.error, paper)
@@ -2229,9 +2213,9 @@ class MainWindow(QMainWindow):
         if job.kind in (PREVIEW, EXPORT):
             self._on_worker_failed(text)
         elif job.kind == PRINT_LAYOUT:
-            self._on_print_page_failed(text)
+            self.exporter.print_page_failed(text)
         elif job.kind == SAVE:
-            self._on_export_failed(text)
+            self.exporter.save_failed(text)
         elif job.kind == ANALYSIS_JOB and job.context is self.current_page:
             self.analysis.show_measures(None, empty=translate("main_window", "The page couldn't be measured: "
                                                                              "{_message}").format(_message=_message))
@@ -2246,27 +2230,19 @@ class MainWindow(QMainWindow):
         if job.kind == PREVIEW:
             self._show_freshness()
         elif job.kind == PRINT_LAYOUT:
-            self._on_print_page_cancelled()
+            self.exporter.print_page_cancelled()
 
     def _on_job_dropped(self, job: Job) -> None:
-        # Superseded, or made of a picture since replaced: whatever waited for it alone is over. An export waits for
-        # its page made afresh, or for the preview's laid out to print: either dropped, the export ends with it.
-        waited = job.kind == EXPORT or (job.kind == PRINT_LAYOUT and self._pending_export_drawn)
-        if waited:
-            if self._pending_export_path is not None:
-                self._say(translate("main_window", "Export stopped."), CANCELLED)
-                self.notify(WARNING, translate("main_window", "The export was stopped: another picture was opened "
-                                                              "before its page was ready. "
-                                                              "Export again to write the new picture's page."))
-            self._clear_pending_export()
-        if (job.kind in (PREVIEW, EXPORT) or waited) and not self._making() and not self._exporting():
+        # Superseded, or made of a picture since replaced: whatever waited for it alone is over, an export included.
+        waited = self.exporter.job_dropped(job)
+        if (job.kind in (PREVIEW, EXPORT) or waited) and not self._making() and not self.exporter.exporting():
             self.controls.set_busy(False)
         if job.kind == PREVIEW:
             self._show_freshness()
 
     def _tells_progress(self, job: Job) -> bool:
         # The zoom's drawing tells nothing, unless an export waits for it.
-        return job.kind in (PREVIEW, EXPORT) or (job.kind == PRINT_LAYOUT and self._pending_export_drawn)
+        return job.kind in (PREVIEW, EXPORT) or (job.kind == PRINT_LAYOUT and self.exporter.waits_for_print_page)
 
     def _on_job_started(self, job: Job) -> None:
         if self._tells_progress(job):
@@ -2293,7 +2269,7 @@ class MainWindow(QMainWindow):
 
     def _on_worker_cancelled(self) -> None:
         self.controls.set_busy(False)
-        self._clear_pending_export()
+        self.exporter.clear_pending()
         self._say(translate("main_window", "Cancelled."), CANCELLED)
 
     def _on_preview_ready(self, page: GeneratedPage, made_with: DocumentSettings) -> None:
@@ -2310,7 +2286,7 @@ class MainWindow(QMainWindow):
             self._previous = (self._result_key(before), before)
         elif not same_picture:
             self._previous = None
-        self._drop_print_page()  # any drawn of the last page, for a zoom while this one was made
+        self.exporter.drop_print_page()  # any drawn of the last page, for a zoom while this one was made
         self.document.set_result(page, made_with)
         self._previewed_image = self.current_image_bgr
         self.controls.set_busy(False)
@@ -2324,7 +2300,7 @@ class MainWindow(QMainWindow):
         self._say(self._ready_message, DONE)
         self._show_freshness()  # out of date at once if the settings moved on while it was made
         versions = {version: page.image(version) for version in Version}
-        long_edge = self._print_long_edge()
+        long_edge = self.exporter.print_long_edge()
         original = self._original_view(page, long_edge)
         if original is not None:
             versions[ORIGINAL] = original
@@ -2336,7 +2312,7 @@ class MainWindow(QMainWindow):
         )
         self.version_bar.setEnabled(True)
         if print_page is not None:
-            self._print_page = print_page
+            self.exporter.print_page = print_page
             self.preview.show_detail({version: print_page.image(version) for version in Version})
         self._show_previous_state()
         self._refresh_compare()
@@ -3748,7 +3724,7 @@ class MainWindow(QMainWindow):
         self.analysis.show_facts(facts, paint)
         self.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
         page = self.current_page
-        if page is not None and page.drawing is not None and self._legend_facts(page) != self._legend_facts_shown:
+        if page is not None and page.drawing is not None and self.exporter.legend_facts(page) != self._legend_facts_shown:
             self._show_legend()  # the legend prints the facts, and they changed
 
     # -- The analysis -----------------------------------------------------------------------------------------
@@ -4099,11 +4075,11 @@ class MainWindow(QMainWindow):
         page_px_per_mm = print_scale(page.page.size, paper).px_per_mm
         legend_scale = max(1.0, PREVIEW_LEGEND_PX_PER_MM / page_px_per_mm)
         palette_bgr = np.asarray(page.palette_rgb, dtype=np.uint8).reshape(-1, 3)[:, ::-1]
-        key, recipes = self._recipes(page)
-        if recipes is _NOT_MIXED:
+        key, recipes = self.exporter.recipes(page)
+        if recipes is NOT_MIXED:
             recipes = None
-            self._mix_recipes(key)
-        facts = self._legend_facts(page)
+            self.exporter.mix_recipes(key)
+        facts = self.exporter.legend_facts(page)
         if page is self.current_page:
             self._legend_facts_shown = facts
         legend = render_legend(
@@ -4113,35 +4089,6 @@ class MainWindow(QMainWindow):
         )
         return legend, legend_scale
 
-    def _legend_facts(self, page: GeneratedPage) -> LegendFacts | None:
-        """The page facts ``page``'s legend prints, if Page facts on the legend is on and the page shown is measured
-        (see ``page_facts``); on a screen, no paint."""
-        chosen = self.controls.snapshot()
-        facts = self.page_facts() if chosen.legend_facts and page is self.current_page else None
-        return None if facts is None else legend_facts(facts, page, chosen.medium != difficulty.SCREEN_MEDIUM)
-
-    def _recipes(self, page: GeneratedPage):
-        """What ``page``'s legend recipes are mixed for, and them: (None, None) if the legend shows none; the mixed
-        ones kept, as the legend is drawn again and again; or ``_NOT_MIXED`` if they aren't yet."""
-        chosen = self.controls.snapshot()
-        paints = chosen.recipe_paints()  # in One paint, its paint, white and black
-        if self.controls.get_legend_detail() != NAME_RECIPE or not paints:
-            return None, None
-        key = (tuple(page.palette_rgb), paints, chosen.fewest_paints, chosen.recipe_kept())
-        if self._recipes_for is not None and self._recipes_for[0] == key:
-            return key, self._recipes_for[1]
-        return key, _NOT_MIXED
-
-    def _mix_recipes(self, key: tuple) -> None:
-        """Mix the recipes for ``key`` (the palette and the paints) in the background: up to a second with many
-        paints."""
-        job = self.jobs.current(RECIPES)
-        if job is not None and job.context == key:
-            return
-        palette, paints, fewest, keep = key
-        self.jobs.start(RECIPES, lambda _progress, _should_cancel: mix_recipes(palette, paints, fewest, keep), context=key,
-                        label=translate("main_window", "Recipes from {0} paints").format(len(paints)))
-
     def _show_legend(self, _detail: str = "") -> None:
         """Show the page's legend as the panel now asks for it: the page itself is the same."""
         if self.current_page is not None and self.current_page.drawing is not None:
@@ -4150,145 +4097,10 @@ class MainWindow(QMainWindow):
 
     def _on_worker_failed(self, message: str) -> None:
         self.controls.set_busy(False)
-        self._clear_pending_export()
+        self.exporter.clear_pending()
         self._say(translate("main_window", "Generation failed."), FAILED)
         self.notify(ERROR, message, [self._details()])
         self._show_freshness()
-
-    # -- Export -----------------------------------------------------------
-    def open_export_dialog(self) -> None:
-        """The export's options beside what they will write (see ``export_dialog``); Export there asks for the file."""
-        if self.current_image_bgr is None:
-            self._no_picture()
-            return
-        if self._making() or self.jobs.is_running(SAVE):
-            return
-        self._show_export_state()
-        self.export_dialog.open_for_export()
-
-    def _show_export_state(self) -> None:
-        if hasattr(self, "export_dialog"):
-            self.export_dialog.show_state(self.export_state())
-
-    def export_state(self) -> ExportState:
-        """What the export dialog shows for the options as they are: what will be written, its warnings, whether the
-        preview is out of date, and its thumbnail."""
-        page = self.current_page
-        if page is None or self.current_image_bgr is None:
-            return ExportState(translate("main_window", "Generate a preview first: the export writes the page it "
-                                                        "shows."),
-                               blocked=translate("main_window", "Generate a preview first."))
-        now = self.controls.snapshot()
-        fmt = now.export.format
-        version = now.export.version
-        made_with = self.document.result_settings()
-        changed = () if made_with is None else now.changes_from(made_with)
-        height, width = self.current_image_bgr.shape[:2]
-        paper = self.controls.get_page_style().paper_format
-        width_mm, height_mm = print_scale((width, height), paper).printed_size_mm
-        on_paper = translate("main_window", "{width_mm:.0f} × {height_mm:.0f} mm on {0}").format(
-            difficulty.sheet_name(paper), width_mm=width_mm, height_mm=height_mm
-        )
-        dpi = None
-        if fmt == PALETTE:
-            suffix = now.export.palette_format
-            title = swatches.FORMATS[suffix].split(" (")[0]
-            summary = translate("main_window", "The legend's {0} colors as a {title} palette, named as on the "
-                                               "legend.").format(len(page.palette_rgb), title=title)
-            thumbnail = palette_pixmap(page.palette_rgb)
-        else:
-            what = {
-                Version.PAGE: translate("main_window", "page"),
-                Version.COMPLETED: translate("main_window", "completed"),
-                Version.TINTED: translate("main_window", "tinted"),
-                Version.LINES: translate("main_window", "lines"),
-                Version.VALUES: translate("main_window", "values"),
-            }[version]
-            if fmt == "PNG":
-                dpi = self.controls.get_export_dpi(max(width_mm, height_mm))
-                pixels = tuple(max(1, round(mm * dpi / MM_PER_INCH)) for mm in (width_mm, height_mm))
-                summary = translate(
-                    "main_window",
-                    "A PNG of the {what}: {0:,} × {1:,} px at {dpi:.0f} dpi, "
-                    "printing {on_paper}, with its legend under it.",
-                ).format(pixels[0], pixels[1], what=what, dpi=dpi, on_paper=on_paper)
-                if self.controls.resolution_capped():
-                    summary += " " + translate("main_window", "The most a PNG takes is {0:,} px along a side.").format(
-                        export.MAX_RASTER_LONG_EDGE
-                    )
-
-            elif fmt == "SVG":
-                summary = translate(
-                    "main_window",
-                    "An SVG of the {what}: vector art {on_paper}, with its legend under it and its regions as shapes "
-                    "to color in.",
-                ).format(what=what, on_paper=on_paper)
-            elif now.export.tile is not None:
-                grid = tiling.tile_grid((width_mm, height_mm), tiling.tile_sheet(now.export.tile),
-                                        now.export.overlap_mm)
-                summary = translate(
-                    "main_window",
-                    "A PDF of the {what} over {0} sheets of {sheet}, {columns} × {rows}, joined into vector art "
-                    "{on_paper}; with a map to join them, and its legend on {sheet} paper.",
-                ).format(grid.count, what=what, sheet=grid.sheet.name, columns=grid.columns, rows=grid.rows,
-                         on_paper=on_paper)
-            elif legend_paper(paper) == paper:
-                summary = translate(
-                    "main_window",
-                    "A PDF of the {what}: vector art printing {on_paper}, sharp "
-                    "at any size, with its legend on a sheet of its own.",
-                ).format(what=what, on_paper=on_paper)
-            else:  # a poster's or a canvas's legend, on an ordinary sheet (see ``print_size.legend_paper``)
-                summary = translate(
-                    "main_window",
-                    "A PDF of the {what}: vector art printing {on_paper}, sharp "
-                    "at any size, with its legend on {legend} paper.",
-                ).format(what=what, on_paper=on_paper, legend=legend_paper(paper).name)
-            thumbnail = pixmap_of(page.image(version))
-        warnings = warnings_for(
-            fmt, dpi, now.export.palette_format, len(page.palette_rgb), now.values["min_label_pt"],
-            now.medium == SCREEN_MEDIUM,
-            tiled=None if now.export.tile is None else (now.export.tile, (width_mm, height_mm)),
-        )
-        return ExportState(summary, warnings, changed, thumbnail)
-
-    def export_page(self, previewed: bool = False) -> None:
-        """Ask for the file, and write the page to it with the export's options: the page as previewed if
-        ``previewed``, else made with the settings as they are now (the preview's own page when they are the same)."""
-        if self.current_image_bgr is None:
-            self._no_picture()
-            return
-        if self._making() or self.jobs.is_running(SAVE):
-            return
-
-        fmt = self.controls.get_output_format()
-        version = self.controls.get_export_version()
-        source = self.document.source()
-        stem = Path(source.name).stem if source is not None and source.name else "coloring_page"
-        if fmt == PALETTE:
-            suffix = self.controls.get_palette_format()
-            file_filter = swatches.FORMATS[suffix]
-            name = f"{stem}_palette"
-        else:
-            suffix = {"PNG": ".png", "SVG": ".svg"}.get(fmt, ".pdf")
-            file_filter = {
-                "PNG": translate("main_window", "PNG image (*.png)"),
-                "SVG": translate("main_window", "SVG drawing (*.svg)"),
-            }.get(fmt) or translate("main_window", "PDF document (*.pdf)")
-            name = f"{stem}_page" if version is Version.PAGE else f"{stem}_{version.value.lower()}"
-        start = f"{name}{suffix}"
-        folder = self._folder()
-        if folder:
-            start = str(Path(folder) / start)  # beside the project, or the picture
-        path_str, _ = QFileDialog.getSaveFileName(
-            self, translate("main_window", "Export Coloring Page"), start, file_filter
-        )
-        if not path_str:
-            return
-        path = Path(path_str)
-        if path.suffix.lower() != suffix:
-            path = path.with_suffix(suffix)
-        self._start_export(path, fmt, version, self.controls.get_export_resolution(), previewed)
 
     def _confirm_reset(self) -> bool:
         answer = QMessageBox.question(
@@ -4300,7 +4112,13 @@ class MainWindow(QMainWindow):
         )
         return answer == QMessageBox.Reset
 
-    def _confirm_replace(self, paths: list[Path]) -> bool:
+    # -- What the export asks (see ``export_controller``) --------------------
+    def ask_export_path(self, start: str, file_filter: str) -> str:
+        """The file to export to, asked for in the save dialog from ``start``; empty if none was chosen."""
+        path, _ = QFileDialog.getSaveFileName(self, translate("main_window", "Export Coloring Page"), start, file_filter)
+        return path
+
+    def confirm_replace(self, paths: list[Path]) -> bool:
         names = "\n".join(path.name for path in paths)
         answer = QMessageBox.question(
             self, translate("main_window", "Replace Files"),
@@ -4311,245 +4129,6 @@ class MainWindow(QMainWindow):
             QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel,
         )
         return answer == QMessageBox.Yes
-
-    def retry_export(self) -> None:
-        """The last export again, to the same file with the same options."""
-        if self._last_export is not None and not (self._making() or self.jobs.is_running(SAVE)):
-            self._start_export(*self._last_export)
-
-    def _start_export(self, path: Path, fmt: str, version: Version, resolution: tuple[str, int],
-                      previewed: bool) -> None:
-        self._last_export = (path, fmt, version, resolution, previewed)
-        self._pending_export_path = path
-        self._pending_export_format = fmt
-        self._pending_export_version = version
-        self._pending_export_resolution = resolution
-        self.controls.set_busy(True)
-        self._say(translate("main_window", "Rendering the {fmt} at print resolution…").format(fmt=fmt), BUSY)
-
-        # Every export is drawn from the page's print layout: the preview's page laid out at 300 dpi on its paper, its
-        # numbers placed once, as small as the style asks (see ``pipeline.draw_page``), drawn once for the zoom and
-        # the export alike; made first if the settings changed since, unless the page as previewed was asked for.
-        # The PDF draws it as vectors, the PNG draws the same vectors in pixels.
-        if previewed and self.current_page is not None and self.current_page.model is not None:
-            preview = self.current_page
-        else:
-            long_edge = pipeline.export_long_edge(self.current_image_bgr, self.controls.get_page_style().paper_format)
-            preview = self._preview_to_draw(long_edge)
-        if preview is not None and fmt == PALETTE:
-            self._on_export_ready(preview)  # the preview's legend: nothing to draw
-            return
-        if preview is not None:
-            if self._print_page is not None:
-                self._on_export_ready(self._print_page)
-            else:
-                self._pending_export_drawn = True
-                self._draw_print_page()  # saved once drawn (see _on_print_page_ready)
-            return
-        settings = self.controls.snapshot()
-        long_edge = pipeline.export_long_edge(self.current_image_bgr, settings.page_style().paper_format)
-        self.jobs.start(
-            EXPORT, page_task(
-                self.current_image_bgr, settings.difficulty_params(), long_edge, settings.page_style(),
-                settings.handling(), vector=True,
-            ),
-            label=translate("main_window", "Page to export at {long_edge} px").format(long_edge=long_edge),
-        )
-
-    def _on_export_ready(self, page: GeneratedPage) -> None:
-        path = self._pending_export_path
-        fmt = self._pending_export_format
-        version = self._pending_export_version
-        resolution = self._pending_export_resolution
-        self._clear_pending_export()
-        if path is None or fmt is None or version is None:
-            self.controls.set_busy(False)
-            return
-        # The legend as the panel asks for it now: changing it doesn't make the page again (see _preview_to_draw).
-        drawing = page.drawing
-        style = dataclasses.replace(drawing.style, legend_detail=self.controls.get_legend_detail())
-        page = dataclasses.replace(page, drawing=dataclasses.replace(drawing, style=style))
-        # Its recipes, as kept, or mixed as the file is written, off the GUI thread.
-        key, recipes = self._recipes(page)
-
-        def legend_recipes():
-            return mix_recipes(*key) if recipes is _NOT_MIXED else recipes
-
-        # The page facts, if the legend prints them: worked out for the page written, as the file is.
-        chosen = self.controls.snapshot()
-
-        def legend_page_facts():
-            return printed_facts(page, chosen.facts_settings(), chosen.medium)
-
-        # A palette written as several files: the save dialog asked about the name chosen, not about the others. Asked
-        # here, of the page written: made again with the settings now, it can have more colors than the one shown.
-        if fmt == PALETTE:
-            others = [p for p in swatches.palette_files(path, len(page.palette_rgb)) if p != path and p.exists()]
-            if others and not self._confirm_replace(others):
-                self.controls.set_busy(False)
-                self._say(translate("main_window", "Not exported: no file was replaced."), CANCELLED)
-                return
-        # Written in the background, and not stopped once started: at 600 dpi on A2 the PNG takes seconds.
-        self.controls.set_busy(True, cancellable=False)
-        if fmt == PALETTE:
-            self._say(translate("main_window", "Writing the palette…"), BUSY)
-            self.jobs.start(
-                SAVE,
-                lambda _p, _c: exporting.write_palette(page, path),
-                cancellable=False,
-                context=self._on_palette_saved,
-                label=translate("main_window", "Palette {0}").format(path.name),
-            )
-            return
-        if fmt in ("PDF", "SVG"):
-            self._say(translate("main_window", "Writing the {0}…").format(fmt), BUSY)
-            write = exporting.write_pdf if fmt == "PDF" else exporting.write_svg
-
-            options = self.controls.snapshot().export
-            tiled = {"tile": options.tile, "overlap_mm": options.overlap_mm} if fmt == "PDF" and options.tile else {}
-
-            def save_vector(_progress, _should_cancel):
-                return write(page, path, version, recipes=legend_recipes(), facts=legend_page_facts(), **tiled)
-
-            self.jobs.start(
-                SAVE, save_vector, cancellable=False, label=f"{fmt} {path.name}",
-                context=lambda size: self._on_export_saved(page, path, size),
-            )
-            return
-
-        # The vector page drawn in pixels, as the PDF prints it (see ``export.rasterize``), at the resolution asked
-        # for.
-        unit, value = resolution
-        dpi = value if unit == DPI else exporting.dpi_for_pixels(page, value)
-        self._say(translate("main_window", "Drawing the PNG at {dpi:.0f} dpi…").format(dpi=dpi), BUSY)
-        self.jobs.start(
-            SAVE,
-            lambda _p, _c: exporting.write_png(
-                page, path, dpi, version, recipes=legend_recipes(), facts=legend_page_facts(),
-            ),
-            cancellable=False, label=translate("main_window", "PNG {0} at {dpi:.0f} dpi").format(path.name, dpi=dpi),
-            context=lambda size: self._on_export_saved(page, path, size),
-        )
-
-    def _on_export_saved(self, page: GeneratedPage, path: Path, size: tuple[int, int]) -> None:
-        self.controls.set_busy(False)
-        if self.preview.wants_detail():
-            self._draw_print_page()  # asked for by a zoom while the export was made
-        paper = page.drawing.style.paper_format
-        width, height = size
-        dpi = print_scale(size, paper).dpi
-        printed = translate("main_window", "{width:,} × {height:,} px, {dpi:.0f} dpi on {0}").format(
-            paper.name, width=width, height=height, dpi=dpi
-        )
-        self._say(translate("main_window", "Exported to {path} ({printed})").format(path=path, printed=printed), DONE)
-        self.notify(
-            SUCCESS,
-            translate("main_window", "Exported {0}: {printed}.").format(path.name, printed=printed),
-            [(translate("main_window", "Show in Folder"), lambda: show_in_folder(path))],
-        )
-
-    def _on_palette_saved(self, written: list[Path]) -> None:
-        self.controls.set_busy(False)
-        if self.preview.wants_detail():
-            self._draw_print_page()  # asked for by a zoom while the export was made
-        note = (
-            translate("main_window", "{0} palettes of at most {1} colors").format(
-                len(written), swatches.PROCREATE_MAX_SWATCHES
-            )
-            if len(written) > 1
-            else ""
-        )
-        self._say(
-            translate("main_window", "Exported the palette to {0}").format(written[0]) + (f" ({note})" if note else ""),
-            DONE,
-        )
-        names = ", ".join(path.name for path in written)
-        self.notify(
-            SUCCESS,
-            translate("main_window", "Exported {names}").format(names=names) + (f": {note}." if note else "."),
-            [(translate("main_window", "Show in Folder"), lambda: show_in_folder(written[0]))],
-        )
-
-    def _on_export_failed(self, message: str) -> None:
-        self.controls.set_busy(False)
-        self._say(translate("main_window", "Export failed."), FAILED)
-        self.notify(ERROR, message, [(translate("main_window", "Retry"), self.retry_export), self._details()])
-
-    def _clear_pending_export(self) -> None:
-        self._pending_export_path = None
-        self._pending_export_format = None
-        self._pending_export_version = None
-        self._pending_export_resolution = None
-        self._pending_export_drawn = False
-
-    def _preview_to_draw(self, long_edge: int) -> GeneratedPage | None:
-        """The page previewed, if an export at ``long_edge`` is drawn from it, or is it: it is no larger, and made with
-        the panel's settings as they are now. None if not, and the export is made of the picture itself."""
-        page = self.current_page
-        if page is None or page.model is None or long_edge < max(page.page.size):
-            return None
-        model = page.model
-        # What the legend writes doesn't change the page: the export writes the panel's (see _on_export_ready).
-        style = dataclasses.replace(self.controls.get_page_style(), legend_detail=model.style.legend_detail)
-        current = (self.controls.get_difficulty_params(), style, self.controls.get_handling())
-        return page if (model.params, model.style, model.handling) == current else None
-
-    # -- The preview's page at print size -------------------------------------
-    def _print_long_edge(self) -> int | None:
-        """The long edge the preview's page is laid out at to print (see ``pipeline.export_long_edge``); None if there
-        is no page."""
-        page = self.current_page
-        if page is None or page.model is None or self._previewed_image is None:
-            return None
-        return max(pipeline.export_long_edge(self._previewed_image, page.drawing.style.paper_format), *page.page.size)
-
-    def _draw_print_page(self) -> None:
-        """Lay the preview's page out to print, in the background, unless it is drawn or being drawn: for the zoom,
-        which shows it past the preview's own pixels, and for the export, which draws it. Not while a page is being
-        made: a preview, which will replace this one, or an export with other settings."""
-        long_edge = self._print_long_edge()
-        if long_edge is None or self._print_page is not None or self.jobs.is_running(PRINT_LAYOUT) or self._making():
-            return
-        page = self.current_page
-        model = page.model
-        self.jobs.start(
-            PRINT_LAYOUT,
-            page_task(self._previewed_image, model.params, long_edge, model.style, model.handling,
-                      versions=tuple(Version), drawn_from=page, vector=True),
-            accept=lambda _job, page=page: self.current_page is page,  # not of a preview since replaced
-            label=translate("main_window", "Print layout at {long_edge} px").format(long_edge=long_edge),
-        )
-        if self._pending_export_path is None:
-            self._say(translate("main_window", "Drawing the page as it prints, for the zoom…"), BUSY)
-
-    def _drop_print_page(self) -> None:
-        """Forget the preview's page at print size, and stop drawing it: the preview is about to change."""
-        self._print_page = None
-        self.jobs.drop(PRINT_LAYOUT)
-
-    # Each of these is the export's, if it waits for the page; else the zoom's alone, telling nothing over an export
-    # with other settings that may be under way.
-    def _on_print_page_ready(self, drawn: GeneratedPage) -> None:
-        self._print_page = drawn
-        self.results.attach_print_page(self._result_key(self.document.result_settings()), self.current_page, drawn)
-        self.preview.show_detail({version: drawn.image(version) for version in Version})
-        self._refresh_compare()
-        if self._pending_export_drawn:
-            self._on_export_ready(drawn)
-        elif self._pending_export_path is None:
-            self._say(self._ready_message, DONE)
-
-    def _on_print_page_failed(self, message: str) -> None:
-        if self._pending_export_drawn:
-            self._on_worker_failed(message)
-        elif self._pending_export_path is None:
-            self._say(message, FAILED)
-
-    def _on_print_page_cancelled(self) -> None:
-        if self._pending_export_drawn:
-            self._on_worker_cancelled()
-        elif self._pending_export_path is None:
-            self._say(self._ready_message, DONE)
 
     def closeEvent(self, event) -> None:
         if not self._settle_unsaved():

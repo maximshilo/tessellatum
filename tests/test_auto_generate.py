@@ -17,7 +17,10 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.app.jobs import PREVIEW, PRINT_LAYOUT, SAVE, Job  # noqa: E402
 from tessellatum.core import pipeline  # noqa: E402
+from tessellatum.core.painting import Version  # noqa: E402
 from tessellatum.gui import freshness, preferences  # noqa: E402
+from tessellatum.gui.controls_panel import DPI  # noqa: E402
+from tessellatum.gui.export_controller import PendingExport  # noqa: E402
 from test_results import _Window  # noqa: E402  (the counting window)
 
 _app = QApplication.instance() or QApplication([])
@@ -150,11 +153,12 @@ def test_it_supersedes_a_page_being_made_and_the_last_page_is_current(win):
 def test_it_waits_for_an_export_and_goes_ahead_after(win, monkeypatch):
     win.mode(preferences.ALWAYS)
     win.preview()
-    monkeypatch.setattr(win.window, "_pending_export_path", Path("page.png"))  # an export waiting for its page
+    waiting = PendingExport(Path("page.png"), "PNG", Version.PAGE, (DPI, 300))  # an export waiting for its page
+    monkeypatch.setattr(win.window.exporter, "pending", waiting)
     win.colors(-3)
     win.settle(AFTER_S + 0.3)
     assert win.made == 1
-    monkeypatch.setattr(win.window, "_pending_export_path", None)
+    monkeypatch.setattr(win.window.exporter, "pending", None)
     win.window._on_job_finished(Job(SAVE, lambda *_: None))  # the export written
     assert win.window._auto_timer.isActive()
     win.settle(AFTER_S + 0.2)

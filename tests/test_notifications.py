@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.app import jobs  # noqa: E402
 from tessellatum.core import pipeline  # noqa: E402
-from tessellatum.gui import main_window, notifications, status  # noqa: E402
+from tessellatum.gui import export_controller, main_window, notifications, status  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 from tessellatum.gui.notifications import ERROR, INFO, SUCCESS, WARNING, DiagnosticsPanel, NotificationBar  # noqa: E402
 
@@ -115,7 +115,7 @@ def test_a_notification_never_takes_the_keyboard_focus_from_a_text_field(window)
 # -- The window's feedback -------------------------------------------------------------------
 def test_an_export_tells_what_it_wrote_and_can_show_it(window, tmp_path, monkeypatch):
     shown = []
-    monkeypatch.setattr(main_window, "show_in_folder", shown.append)
+    monkeypatch.setattr(export_controller, "show_in_folder", shown.append)
     monkeypatch.setattr(
         main_window.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(tmp_path / "page.png"), ""))
     )
@@ -129,7 +129,7 @@ def test_an_export_tells_what_it_wrote_and_can_show_it(window, tmp_path, monkeyp
     assert f"{page.num_colors_used} colors" in window.status.page_label.text()
     assert "mm on A4" in window.status.size_label.text() and window.status.zoom_label.text().endswith("%")
 
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     assert window.notification.level == SUCCESS and window.notification.text.text().startswith("Exported page.png: ")
     window.notification.trigger("Show in Folder")

@@ -91,7 +91,7 @@ CHECKS = {
     "FP-30": lambda w: callable(w.controls.set_paints),
     "FP-31": lambda w: _items(w.controls.tone_combo)[:3] == ["Light", "Medium", "Dark"],
     "FP-32": lambda w: w.controls.legend_combo.count() == 4,
-    "FP-33": lambda w: hasattr(w, "_recipes_for"),
+    "FP-33": lambda w: hasattr(w.exporter, "_recipes_for"),
     "FP-34": lambda w: all(c is not None for c in (w.controls.line_art_check, w.controls.detail_check,
                                                    w.controls.text_check)),
     "FP-35": lambda w: callable(getattr(w.controls, "_save", None) or getattr(w.controls, "save", None)),

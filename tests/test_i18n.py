@@ -339,7 +339,7 @@ def test_files_with_any_characters_in_their_paths(monkeypatch, tmp_path):
             if radio is window.controls.palette_radio:
                 window.controls.palette_combo.setCurrentIndex(window.controls.palette_combo.findData(".gpl"))
             _save_to(monkeypatch, folder / name)
-            window.export_page()
+            window.exporter.export_page()
             _wait(window)
             assert (folder / name).stat().st_size > 0, name
         project = folder / f"Projekt ö 猫{projects.SUFFIX}"
@@ -377,7 +377,7 @@ def test_right_to_left_the_artwork_s_coordinates_are_the_same(monkeypatch, tmp_p
             assert window.region_at(got[-1]) == window.region_at(point)
             window.controls.png_radio.setChecked(True)
             _save_to(monkeypatch, tmp_path / f"{direction.name}.png")
-            window.export_page()
+            window.exporter.export_page()
             _wait(window)
             exported[direction] = (tmp_path / f"{direction.name}.png").read_bytes()
         finally:

@@ -351,7 +351,7 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
                 controls.palette_combo.setCurrentIndex(controls.palette_combo.findData(".gpl"))
             radio.setChecked(True)
             asked["path"] = str(tmp_path / name)
-            window.export_page()
+            window.exporter.export_page()
             settle()
             exports[name] = (tmp_path / name).read_bytes()
         # Tiled: the page over sheets of A3, overlapping by 12 mm.
@@ -359,7 +359,7 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
         controls.tile_combo.setCurrentIndex(controls.tile_combo.findData("A3"))
         controls.overlap_spin.setValue(12)
         asked["path"] = str(tmp_path / "window-tiled.pdf")
-        window.export_page()
+        window.exporter.export_page()
         settle()
         exports["window-tiled.pdf"] = (tmp_path / "window-tiled.pdf").read_bytes()
         settings = controls.snapshot()
