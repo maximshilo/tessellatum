@@ -86,7 +86,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
 - Interactive speed: Numba-compiled kernels and multithreading, a preview in about 1–4 seconds.
 - Print output: a purpose-built vector PDF writer, and PNGs at any resolution rendered from the same vector page
   (QtPdf).
-- Quality assurance: 2,500+ automated tests, including pixel-exact equivalence tests, and a benchmark harness that
+- Quality assurance: 2,500+ automated tests, including pixel-exact equivalence tests and property-based tests
+  (Hypothesis), and a benchmark harness that
   scores every version on speed and image quality (ΔE00, SSIM, OCR error rate, edge F1); its paintability measures
   are also the app's live analysis of each page. The interface has its own benchmark (latency percentiles and
   memory, driven through the real window) and a screenshot regression check across themes and screen sizes.
