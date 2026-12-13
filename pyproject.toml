@@ -1,6 +1,6 @@
 [project]
 name = "tessellatum"
-version = "2.0.84"
+version = "2.0.85"
 description = "Turn any picture into a paint-by-numbers (color-by-number) page for paints, pencils, markers or digital art, with computer vision and on-device neural networks."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -45,6 +45,11 @@ dev = [
     "rapidocr==3.9.2",
     # Renders the SVG export in its tests, to compare it with the PDF's page; the app never renders SVG.
     "resvg_py==0.5.0",
+    # Property tests: the page's rules checked on generated pictures.
+    "hypothesis>=6.100",
+    # Code-health reports, never run by the app: dead code (vulture) and what the tests reach (coverage).
+    "vulture>=2.11",
+    "coverage[toml]>=7.5",
 ]
 
 [project.scripts]
@@ -60,6 +65,14 @@ Issues = "https://github.com/maximshilo/tessellatum/issues"
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
+
+[tool.coverage.run]
+source = ["tessellatum"]
+branch = true
+
+[tool.vulture]
+paths = ["src/tessellatum"]
+min_confidence = 80
 
 [tool.setuptools.packages.find]
 where = ["src"]

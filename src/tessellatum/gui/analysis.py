@@ -299,11 +299,6 @@ class AnalysisPanel(QWidget):
                 group.addChild(more)
             self.issues.addTopLevelItem(group)
 
-    def issue_regions(self, row: int) -> list[int]:
-        group = self.issues.topLevelItem(row)
-        return [group.child(i).data(0, REGION_ROLE) for i in range(group.childCount())
-                if group.child(i).data(0, REGION_ROLE) is not None]
-
     def chosen_issue(self) -> list[int] | None:
         """The region ids of the issue chosen, or of the issue the region chosen is under; None."""
         item = self.issues.currentItem()

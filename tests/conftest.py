@@ -76,8 +76,8 @@ def _top_level_widgets() -> dict:
     """The application's top-level widgets by their C++ object (a Python wrapper can be made anew each time)."""
     widgets = sys.modules.get("PySide6.QtWidgets")
     app = widgets.QApplication.instance() if widgets is not None else None
-    if app is None:
-        return {}
+    if not isinstance(app, widgets.QApplication if widgets is not None else ()):
+        return {}  # none, or a QGuiApplication (the self-test's), which has no widgets
     import shiboken6
 
     return {shiboken6.getCppPointer(w)[0]: w for w in app.topLevelWidgets()}

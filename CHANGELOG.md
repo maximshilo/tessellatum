@@ -4,6 +4,24 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.85] - 2026-12-13
+
+### Removed
+- Code nothing used, found by a dead-code audit and each checked against the whole repository: a job's unused
+  queue time and cancel query, the US paper list, an issue list's region lookup, an old name for the settings
+  fields, two lists of mode names, a recent-files setter, and theme tokens the stylesheet never applied (the type
+  scale, a control height, two font weights, the accent's name).
+
+### Changed
+- The stylesheet takes its strong font weight from the theme's tokens instead of repeating the number; the
+  stylesheet itself is unchanged.
+- Development: Hypothesis, vulture and coverage join the `dev` extras, with vulture's and coverage's settings in
+  `pyproject.toml`.
+
+### Fixed
+- Tests: the self-test's tests pass when run on their own. The cleanup after each test asked the application for its
+  windows, which a plain GUI application (the self-test's) doesn't have.
+
 ## [2.0.84] - 2026-12-12
 
 ### Changed

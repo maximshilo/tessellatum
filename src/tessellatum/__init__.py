@@ -1,3 +1,3 @@
 """Tessellatum: generate paint-by-numbers coloring pages from any image."""
 
-__version__ = "2.0.84"
+__version__ = "2.0.85"

@@ -194,7 +194,7 @@ never draws the page again, and none of them but the artwork from the page's own
 `gui/theme/` gives the interface its look, separately from what it shows:
 
 - **Tokens** (`tokens.py`): every color, size and duration, as a light and a dark set of the same names (surfaces,
-  text, borders, the Viridian accent, states, status colors), plus the type scale, spacing, radii, icon sizes and
+  text, borders, the Viridian accent, states, status colors), plus the font and its weights, spacing, radii, icon sizes and
   motion durations. `CONTRAST_PAIRS` lists every text/surface and boundary/surface pairing the interface draws, and
   a test checks each against WCAG AA (4.5:1 for text, 3:1 for boundaries) in both schemes.
 - **Style** (`style.py`): a `QPalette` and one application stylesheet built from the tokens, on Qt's Fusion style

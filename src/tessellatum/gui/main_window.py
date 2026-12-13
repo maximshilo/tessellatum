@@ -1915,9 +1915,6 @@ class MainWindow(QMainWindow):
         """The pictures opened last, the latest first (whether or not they are still there)."""
         return self._recent(RECENT_PICTURES_KEY)
 
-    def _set_recent(self, paths: list[Path]) -> None:
-        self._set_recent_list(RECENT_KEY, paths)
-
     def _remember_recent(self, path: Path, key: str = RECENT_KEY) -> None:
         path = Path(path).absolute()
         self._set_recent_list(key, [path] + [p for p in self._recent(key) if p != path])

@@ -55,8 +55,7 @@ def _blend(a: str, b: str, t: float) -> str:
     return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(ca, cb))
 
 
-ACCENT_NAME = "Viridian"
-_ACCENT = {LIGHT: "#0D7468", DARK: "#43B9A9"}
+_ACCENT = {LIGHT: "#0D7468", DARK: "#43B9A9"}  # Viridian
 
 
 def _colors(scheme: str) -> Colors:
@@ -86,18 +85,17 @@ def _colors(scheme: str) -> Colors:
 
 COLORS = {scheme: _colors(scheme) for scheme in SCHEMES}
 
-# Type: Inter, in three weights; sizes relative to the platform's own UI size, so a user's text scaling carries.
+# Type: Inter, in three weights, at the platform's own UI size, so a user's text scaling carries; titles and the
+# main button in the strong one.
 FONT_FAMILY = "Inter"
 FONT_FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf")
-WEIGHT_REGULAR, WEIGHT_MEDIUM, WEIGHT_STRONG = 400, 500, 600
-TYPE_SCALE = {"caption": 0.9, "body": 1.0, "heading": 1.0, "title": 1.25}  # times the platform's UI point size
+WEIGHT_STRONG = 600
 
 # Space, corners and icons, in device-independent pixels.
 SPACING = {"xs": 2, "s": 4, "m": 8, "l": 12, "xl": 16, "xxl": 24}
 RADIUS = {"s": 3, "m": 4, "l": 8}
 ICON_SIZE = {"s": 16, "m": 20, "l": 24}
 ICON_STROKE = 1.5  # Lucide's 2 is heavy beside 9 pt text at 16 px
-CONTROL_HEIGHT = 26  # buttons, fields and combo boxes, so rows line up
 
 # Motion, in milliseconds; all 0 when the system or the user asks for reduced motion (see ``motion``).
 MOTION_MS = {"fast": 120, "normal": 200, "slow": 320}

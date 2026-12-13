@@ -52,7 +52,6 @@ GRAB_PX = 10  # how near a corner or an edge a press grabs it, on screen
 ANGLE_STEPS = 10  # the slider's steps per degree
 
 FREE, ORIGINAL, PAPER = "free", "original", "paper"
-SHAPES = (FREE, ORIGINAL, PAPER)
 
 
 def _crop_turned(crop, clockwise: bool):
