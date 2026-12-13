@@ -139,7 +139,7 @@ class BrushController:
         self.host.brush_island.setVisible(kind is not None)
         self.host.brush_island.set_kind(kind)
         self.host.brush_island.set_radius(self._brush_radius)
-        if kind is None and hasattr(self.host, "regions_island") and self.host.region_tool() == "erase_edits":
+        if kind is None and hasattr(self.host, "regions_island") and self.host.edits.region_tool() == "erase_edits":
             kind = ERASE_EDITS  # the region tools' eraser, a brush on the canvas as the detail brush is
         for view in (self.host.preview, self.host.compare_view):
             view.set_brush(kind, self._brush_radius)
@@ -185,7 +185,7 @@ class BrushController:
         """The detail brush ``factor`` times as large, within its limits."""
         self._brush_radius = min(max(self._brush_radius * factor, MIN_BRUSH_RADIUS), MAX_BRUSH_RADIUS)
         self.show_brush()
-        if self.brush_kind() is None and self.host.region_tool() == "erase_edits":
+        if self.brush_kind() is None and self.host.edits.region_tool() == "erase_edits":
             size = translate("main_window", "Eraser: {size:.1f}% of the picture across.").format(
                 size=200 * self._brush_radius)
         else:
@@ -203,7 +203,7 @@ class BrushController:
 
     def stroke_painted(self, kind: str, radius: float, points) -> None:
         if kind == ERASE_EDITS:
-            self.host.erase_edits(points, radius)
+            self.host.edits.erase_edits(points, radius)
             return
         regions, smoothing = self._strengths
         if kind in (MORE, SIMPLER) and regions == smoothing == 0:
@@ -249,7 +249,7 @@ class BrushController:
         model = page.model if page is not None else None
         if model is None or not model.drawn_from_colors:
             return None
-        strokes = self.host._page_strokes()
+        strokes = self.host.edits.page_strokes()
         if strokes == tuple(model.handling.strokes):
             return model.smoothing_areas
         h, w = model.region_id_map.shape
@@ -265,7 +265,7 @@ class BrushController:
             return None
         if not (self.host.commands["detail_areas"].isChecked() or self.brush_kind() is not None):
             return None
-        strokes = self.host._page_strokes()
+        strokes = self.host.edits.page_strokes()
         if strokes == tuple(model.handling.strokes):
             return model.detail_areas
         h, w = model.region_id_map.shape

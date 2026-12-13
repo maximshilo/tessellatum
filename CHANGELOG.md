@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.93] - 2026-12-14
+
+### Changed
+- The region tools and the palette's edits move out of the main window into a controller of their own
+  (`gui/edit_controller.py`): recoloring, merging and splitting regions, a color changed or merged everywhere,
+  painting over regions, the edits' marks and list, the page without its edits, and the edit commands' states. The
+  images drawn over the page (highlights, diagnostics, leader lines) move to `gui/overlays.py`, shared by the window
+  and the controllers. The window is about 1,230 lines and 87 methods shorter. Nothing an edit does or says changes.
+
 ## [2.0.92] - 2026-12-13
 
 ### Changed

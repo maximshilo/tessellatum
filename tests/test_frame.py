@@ -24,6 +24,7 @@ from tessellatum.core.strokes import MORE  # noqa: E402
 from tessellatum.gui import frame_dialog, main_window  # noqa: E402
 from tessellatum.gui.frame_dialog import FREE, ORIGINAL, PAPER, FrameDialog, level_angle  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
+from tessellatum.gui.region_edits import reason_text  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -258,9 +259,9 @@ def test_the_region_tools_keep_edits_on_the_picture_whatever_the_framing(window)
     window.set_framing(Framing(size=(W, H), quarter_turns=2))  # upside down
     _settle(window)
     # The first block, red, is at the bottom right once turned: recolor it there.
-    region = window._region_at_point((0.9, 0.9))
+    region = window.edits.region_at_point((0.9, 0.9))
     window.select_region(region)
-    window.recolor_region((10, 10, 10))
+    window.edits.recolor_region((10, 10, 10))
     _settle(window)
     (edit,) = window.controls.edits()
     x, y = edit.points[0]
@@ -275,9 +276,9 @@ def test_the_region_tools_keep_edits_on_the_picture_whatever_the_framing(window)
     _settle(window)
     assert window.current_page.model.edit_outcomes[0].reason == OUTSIDE_FRAME
     assert window.controls.edits() == (edit,)
-    (row,) = window.edit_rows()
+    (row,) = window.edits.edit_rows()
     assert row.applied is False and row.reason == OUTSIDE_FRAME
-    assert "frame" in main_window.region_reason_text(OUTSIDE_FRAME)
+    assert "frame" in reason_text(OUTSIDE_FRAME)
 
 
 def test_the_detail_brush_paints_on_the_picture_whatever_the_framing(window):
@@ -288,7 +289,7 @@ def test_the_detail_brush_paints_on_the_picture_whatever_the_framing(window):
     assert stroke.points[0] == pytest.approx((0.375, 0.5))  # the crop's left quarter, unmirrored
     assert stroke.radius == pytest.approx(0.1 * H / W)  # the frame's long edge is the picture's height
     # On the page, where it was painted.
-    (on_page,) = window._page_strokes()
+    (on_page,) = window.edits.page_strokes()
     assert on_page.points[0] == pytest.approx((0.25, 0.5), abs=1e-9)
 
 

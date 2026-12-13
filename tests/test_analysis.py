@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QFormLayout  # noqa: E402
 
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB  # noqa: E402
 from tessellatum.core import difficulty, measures, page_facts, pipeline, print_size  # noqa: E402
-from tessellatum.gui import analysis, main_window  # noqa: E402
+from tessellatum.gui import analysis, main_window, overlays  # noqa: E402
 from tessellatum.gui.actions import ANALYSIS  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 from tessellatum.gui.preview_widget import DIAGNOSTICS  # noqa: E402
@@ -306,10 +306,10 @@ def test_an_issue_picks_its_region_and_the_overlays_are_off_until_asked(window):
 def test_the_overlays_draw_what_they_say():
     mask = np.zeros((10, 12), dtype=bool)
     mask[2:5, 3:9] = True
-    image = main_window.diagnostic_image(mask, "#B8322A", 150)
+    image = overlays.diagnostic_image(mask, "#B8322A", 150)
     assert image.pixelColor(4, 3).alpha() == 150 and image.pixelColor(4, 3).red() == 0xB8
     assert image.pixelColor(0, 0).alpha() == 0
-    leaders = main_window.leader_image((40, 40), [(((2, 2), (30, 30)), (0, 0, 4, 4))], "#0D7468")
+    leaders = overlays.leader_image((40, 40), [(((2, 2), (30, 30)), (0, 0, 4, 4))], "#0D7468")
     assert leaders.pixelColor(16, 16).alpha() > 0 and leaders.pixelColor(35, 5).alpha() == 0
 
 
