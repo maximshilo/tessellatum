@@ -15,23 +15,32 @@ so a release is never published without notes.
 
 rewrites a published release's notes (saved to ``notes.md``) once its macOS build is attached
 (``.github/workflows/release-macos.yml``): their macOS line then says how to download and open it.
+
+With ``--since``, the notes also list the packages whose pinned versions changed since that release: the lock files
+in ``packaging/locks/`` now against the previous release's tag (``git show``), so the repository's history is needed.
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
-CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # packaging/locks.py, also when loaded by path (the tests)
+import locks  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+CHANGELOG = ROOT / "CHANGELOG.md"
 
 # A version's section: its heading, ``## [1.2.3] - date``, and what follows up to the next heading or link list.
 SECTION = re.compile(r"^## \[([^\]]+)\]([^\n]*)\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", re.M | re.S)
 
 
-def notes(version: str, text: str, since: str | None = None) -> str:
+def notes(version: str, text: str, since: str | None = None, dependencies: str = "") -> str:
     """The release notes for ``version`` from the changelog ``text``: its section, or with ``since``, the sections
-    of every version after ``since`` up to ``version``; then the downloads (see ``downloads``)."""
+    of every version after ``since`` up to ``version``; then ``dependencies`` (see ``dependency_changes``), if any;
+    then the downloads (see ``downloads``)."""
     sections = {m.group(1): (m.group(2).strip(" -"), m.group(3).strip()) for m in SECTION.finditer(text)}
     if version not in sections:
         raise SystemExit(f"CHANGELOG.md has no section for {version}")
@@ -47,7 +56,62 @@ def notes(version: str, text: str, since: str | None = None) -> str:
             date = sections[v][0]
             parts.append(f"## {v}" + (f" ({date})" if date else "") + "\n\n" + unwrapped(sections[v][1]))
         body = "\n\n".join(parts)
+    if dependencies:
+        body = f"{body}\n\n{dependencies}"
     return f"{body}\n\n{downloads(version)}\n"
+
+
+def dependency_changes(old: dict[str, str | None], new: dict[str, str], since: str) -> str:
+    """The notes' Dependencies section: the packages whose pinned versions the lock files ``new`` (platform -> the
+    file's text) changed since the release ``since``, whose lock files were ``old`` (platform -> text, or None where
+    it had none). A change on only some platforms names them. Empty if nothing changed."""
+    compared = [platform for platform in new if old.get(platform) is not None]
+    if new and not compared:
+        return (
+            "## Dependencies\n\nRelease builds now install exact versions, pinned for each platform in "
+            "`packaging/locks/`."
+        )
+    changes: dict[tuple[str, str | None, str | None], list[str]] = {}
+    for platform in compared:
+        before, after = locks.pins(old[platform]), locks.pins(new[platform])
+        for key in before.keys() | after.keys():
+            was, now = before.get(key), after.get(key)
+            if was and now and was[1] == now[1]:
+                continue
+            change = ((now or was)[0], was[1] if was else None, now[1] if now else None)
+            changes.setdefault(change, []).append(platform)
+    if not changes:
+        return ""
+    lines = []
+    order = list(locks.PLATFORMS)
+    by_name = sorted(changes.items(), key=lambda c: (c[0][0].lower(), c[0][1] or "", c[0][2] or ""))
+    for (name, was, now), platforms in by_name:
+        notes = [] if was and now else ["added"] if now else ["removed"]
+        if len(platforms) < len(compared):
+            notes.append(", ".join(locks.PLATFORMS[p] for p in sorted(platforms, key=order.index)))
+        versions = f"{was} → {now}" if was and now else now or was
+        lines.append(f"- {name} {versions}" + (f" ({'; '.join(notes)})" if notes else ""))
+    return f"## Dependencies\n\nThe pinned packages that changed since {since}:\n\n" + "\n".join(lines)
+
+
+def lock_files(ref: str | None = None) -> dict[str, str | None]:
+    """Each platform's lock file (platform -> its text, or None if there is none): the working tree's, or with
+    ``ref``, that commit's."""
+    out: dict[str, str | None] = {}
+    for platform in locks.PLATFORMS:
+        path = locks.lock_path(platform)
+        if ref is None:
+            out[platform] = path.read_text(encoding="utf-8") if path.exists() else None
+            continue
+        run = subprocess.run(
+            ["git", "show", f"{ref}:{path.relative_to(ROOT).as_posix()}"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        out[platform] = run.stdout if run.returncode == 0 else None
+    return out
 
 
 def downloads(version: str) -> str:
@@ -133,7 +197,11 @@ if __name__ == "__main__":
         args = args[:at] + args[at + 2 :]
     if len(args) not in (1, 2):
         raise SystemExit("usage: release_notes.py VERSION [OUTPUT_FILE] [--since PREVIOUS_VERSION]")
-    text = notes(args[0], CHANGELOG.read_text(encoding="utf-8"), since)
+    dependencies = ""
+    if since is not None:
+        now = {platform: text for platform, text in lock_files().items() if text is not None}
+        dependencies = dependency_changes(lock_files(f"v{since}"), now, since)
+    text = notes(args[0], CHANGELOG.read_text(encoding="utf-8"), since, dependencies)
     if len(args) == 2:
         Path(args[1]).write_text(text, encoding="utf-8")
     else:

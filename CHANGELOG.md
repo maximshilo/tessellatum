@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.87] - 2026-12-13
+
+### Added
+- Release builds install exact versions: one lock file per platform in `packaging/locks/`, made in a fresh
+  environment on each release platform by a new **lock** workflow, so two builds of one tag install the same
+  packages. After installing, a release build lists its packages in the log and fails if it has any the lock file
+  doesn't pin, at another version, or lacks one it pins.
+- The release notes list the pinned packages that changed since the previous release.
+
 ## [2.0.86] - 2026-12-13
 
 ### Added

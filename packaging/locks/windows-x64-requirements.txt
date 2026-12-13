@@ -1,0 +1,26 @@
+# Every package a Windows release build installs (windows-x64, Python 3.12), pinned.
+# Made by .github/workflows/lock.yml (pip install -e . pyinstaller in a fresh environment, then pip freeze);
+# updated by running that workflow again. The release build fails if it installs anything else
+# (packaging/locks.py check).
+altgraph==0.17.5
+certifi==2026.11.20
+flatbuffers==26.12.11
+llvmlite==0.50.0
+numba==0.68.1
+numpy==2.5.5
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+packaging==26.4
+pefile==2024.8.26
+pillow==13.0.0
+protobuf==7.37.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+PySide6==6.12.1
+PySide6_Addons==6.12.1
+PySide6_Essentials==6.12.1
+PySide6_Pdf==6.12.1.140
+PySide6_WebEngine==6.12.1.140
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+shiboken6==6.12.1
