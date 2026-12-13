@@ -109,7 +109,7 @@ def _blocks(size=(400, 300)) -> np.ndarray:
 
 def _previewed(window: MainWindow) -> None:
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
 
 
@@ -331,7 +331,7 @@ def test_files_with_any_characters_in_their_paths(monkeypatch, tmp_path):
         window.files.open_path(picture)
         _app.processEvents()
         assert window.current_image_bgr is not None and window.document.source().name == picture.name
-        window.generate_preview()
+        window.pages.generate_preview()
         _wait(window)
         for radio, name in ((window.controls.png_radio, "Seite ü.png"), (window.controls.pdf_radio, "Seite 画.pdf"),
                             (window.controls.palette_radio, "Palette é.gpl")):

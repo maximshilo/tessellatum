@@ -105,7 +105,7 @@ def window(monkeypatch, tmp_path):
     window.show()
     _app.processEvents()
     window.files.open_path(_picture_file(tmp_path / "blocks.png"))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -205,7 +205,7 @@ def test_the_pick_survives_a_page_with_the_same_regions_only(window):
     window.controls.controls["num_colors"].step(-3)  # another page, its regions drawn otherwise
     _app.processEvents()
     window._record_settings()
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     old = window._region_page.model.region_id_map
     same = np.array_equal(old, window.current_page.model.region_id_map)

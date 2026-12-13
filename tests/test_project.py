@@ -388,7 +388,7 @@ class _Window:
     def settle(self) -> None:
         deadline = time.monotonic() + TIMEOUT_S
         window = self.window
-        while not window.jobs.is_idle() or window._redraw_timer.isActive():
+        while not window.jobs.is_idle() or window.pages._redraw_timer.isActive():
             _app.processEvents()
             assert time.monotonic() < deadline
             time.sleep(0.003)
@@ -416,7 +416,7 @@ def win(monkeypatch, tmp_path):
 def test_save_then_open_gives_the_settings_the_picture_and_its_page_back(win):
     win.open(win.picture)
     win.edit()
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     win.settle()
     saved = win.window.controls.snapshot()
     path = win.tmp / "cub.tessellatum"
@@ -499,7 +499,7 @@ def test_opening_a_project_asks_about_unsaved_changes_and_cancelling_keeps_the_w
 
 def test_a_damaged_project_says_why_and_leaves_the_work_as_it_was(win):
     win.open(win.picture)
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     win.settle()
     page, before = win.window.current_page, win.window.controls.snapshot()
     path = win.tmp / "damaged.tessellatum"

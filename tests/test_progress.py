@@ -172,7 +172,7 @@ def test_the_status_bar_says_each_stage_as_the_page_is_made(drive):
     window.jobs.stage.connect(lambda job, event: not event.done and said.append(window.status.text()))
     window.current_image_bgr = _blocks((300, 200))
     pipeline.clear_cache()
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     labels = [text.split("…")[0] for text in said]
     assert labels[:3] == ["Sizing the picture", "Looking for line art", "Finding faces and the subject"]
@@ -197,10 +197,10 @@ def test_cancelling_is_said_at_once_with_the_step_it_waits_for(drive, monkeypatc
 
     monkeypatch.setattr(pipeline, "generate", held_in_quantize)
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     assert reached.wait(TIMEOUT_S)
     _until(lambda: window.status.text().startswith("Choosing the colors"))
-    window.abort_generation()
+    window.pages.abort_generation()
     # In the same turn of the event loop: nothing processed in between.
     assert window.status.text() == "Cancelling: it stops after the current step (choosing the colors)…"
     drive.wait()
@@ -213,7 +213,7 @@ def test_the_diagnostics_give_each_stage_s_time_and_say_which_were_kept(drive):
     window = drive.window
     window.current_image_bgr = _blocks((300, 200))
     pipeline.clear_cache()
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     first = [e for e in window.diagnostics.entries if e.text.startswith("Preview at")][-1]
     assert "Building the regions: " in first.details and "kept from before" not in first.text
@@ -232,7 +232,7 @@ def test_a_page_too_large_for_memory_says_to_try_a_smaller_paper(drive, monkeypa
     window = drive.window
     window.controls.paper_combo.setCurrentText("A2")
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     level, text = drive.dialogs[-1]
     assert level == ERROR and "enough memory" in text and "A3" in text
@@ -251,7 +251,7 @@ def test_a_png_is_written_with_a_busy_bar_that_doesn_t_pretend_to_measure_and_a_
 
     monkeypatch.setattr(export, "export_png", held_png)
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     drive.save_path = str(tmp_path / "page.png")
     window.exporter.export_page(previewed=True)

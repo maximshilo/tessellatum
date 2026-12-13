@@ -339,7 +339,7 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
         controls.preset_combo.setCurrentText("Beginner")
         controls.set_paints(PAINTS)
         controls.legend_combo.setCurrentText("Name and recipe")
-        window.generate_preview()
+        window.pages.generate_preview()
         settle()
         window.set_framing(Framing(size=(W, H), mirrored=True, crop=(0.05, 0.0, 0.95, 1.0)))
         settle()

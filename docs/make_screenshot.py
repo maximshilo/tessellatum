@@ -78,7 +78,7 @@ def readme() -> None:
     height, width = window.current_image_bgr.shape[:2]
     window.controls.set_picture_size((width, height), PICTURE.name)
     window.version_bar.buttons[Version.PAGE].setChecked(True)
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(app, window)
     _settle(app, 50)
     out = ROOT / "docs" / "assets" / "screenshot.png"
@@ -120,7 +120,7 @@ def screenshot_set(out: Path) -> None:
 
     each("welcome", window.grab)
     window.files.open_path(PICTURE)
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(app, window)
     window.show_activity("Generation")
     each("generation", window.grab)

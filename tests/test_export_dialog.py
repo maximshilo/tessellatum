@@ -19,7 +19,7 @@ from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from tessellatum.core import difficulty, export, pipeline, swatches  # noqa: E402
-from tessellatum.gui import main_window, vision  # noqa: E402
+from tessellatum.gui import main_window, preview_widget, vision  # noqa: E402
 from tessellatum.gui.export_dialog import LOW_DPI, ExportDialog, ExportState, warnings_for  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 
@@ -65,7 +65,7 @@ def _wait(window: MainWindow) -> None:
 
 def _previewed(window: MainWindow) -> None:
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
 
 
@@ -187,7 +187,7 @@ def test_what_the_canvas_shows_around_the_page_never_reaches_a_file(window, tmp_
     for check in window.analysis.overlay_checks.values():
         check.setChecked(True)
     for key in main_window.analysis.OVERLAYS:
-        assert window.preview.overlay(main_window.DIAGNOSTICS, key) is not None
+        assert window.preview.overlay(preview_widget.DIAGNOSTICS, key) is not None
     window.select_region(int(window.current_page.model.region_id_map[0, 0]), center=True)
     window.set_vision(vision.DEUTERANOPIA)  # the canvas as seen with another color vision
     _app.processEvents()
@@ -204,7 +204,7 @@ def test_it_is_named_for_the_picture_and_put_beside_it(window, tmp_path, monkeyp
     Image.fromarray(_blocks()[:, :, ::-1]).save(picture)
     monkeypatch.setattr(main_window.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(picture), "")))
     window.commands["open"].trigger()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
     asked = []
     _save_to(monkeypatch, tmp_path / "out.png", asked)
@@ -220,7 +220,7 @@ def test_a_palette_s_other_files_are_replaced_only_when_confirmed(window, tmp_pa
     window.controls.controls["num_colors"].type_text("40")
     picture = np.random.default_rng(1).integers(0, 255, (200, 300, 3), dtype=np.uint8)
     window.current_image_bgr = np.repeat(np.repeat(picture[::10, ::10], 10, 0), 10, 1).copy()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
     colors = len(window.current_page.palette_rgb)
     assert colors > swatches.PROCREATE_MAX_SWATCHES
@@ -244,7 +244,7 @@ def test_the_files_asked_about_are_those_of_the_palette_written_not_of_the_page_
     window.controls.controls["num_colors"].type_text("20")
     picture = np.random.default_rng(1).integers(0, 255, (200, 300, 3), dtype=np.uint8)
     window.current_image_bgr = np.repeat(np.repeat(picture[::10, ::10], 10, 0), 10, 1).copy()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
     assert len(window.current_page.palette_rgb) <= swatches.PROCREATE_MAX_SWATCHES  # one file, for the page shown
     window.controls.controls["num_colors"].type_text("40")  # the export makes the page again, with more colors

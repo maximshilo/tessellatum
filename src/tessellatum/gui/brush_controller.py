@@ -49,7 +49,7 @@ class BrushController:
         self._stroke_timer = QTimer(host)
         self._stroke_timer.setSingleShot(True)
         self._stroke_timer.setInterval(STROKE_DELAY_MS)
-        self._stroke_timer.timeout.connect(host._generate_after_stroke)
+        self._stroke_timer.timeout.connect(host.pages.generate_after_stroke)
 
     def wire(self, commands) -> None:
         """Connect the brush's commands and its island (built by the window, over the canvas) to the brush."""

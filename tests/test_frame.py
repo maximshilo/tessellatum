@@ -61,7 +61,7 @@ def window(monkeypatch, tmp_path):
     path = tmp_path / "blocks.png"
     Image.fromarray(_blocks()).save(path)
     window.files.open_path(path)
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -184,7 +184,7 @@ def test_framing_makes_the_page_of_the_picture_framed_and_undo_takes_it_back(win
     _settle(window)
     assert window.controls.framing() == IDENTITY
     assert window.controls.picture_label.text().endswith(f"{W:,} × {H:,} px")
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert window.current_page.page.size == before
 

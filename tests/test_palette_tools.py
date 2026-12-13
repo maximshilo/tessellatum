@@ -46,7 +46,7 @@ def _open(window, tmp_path, seed: int) -> None:
     path = tmp_path / f"picture-{seed}.png"
     Image.fromarray(_picture(seed)).save(path)
     window.files.open_path(path)
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
 
 
@@ -211,7 +211,7 @@ def test_a_color_changed_is_another_on_the_page_its_number_kept_and_undone_in_on
     assert np.array_equal(page.model.region_id_map, before.model.region_id_map)
     window.undo()
     _settle(window)
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert tuple(window.current_page.palette_rgb[1]) == tuple(before.palette_rgb[1])
 

@@ -143,7 +143,7 @@ def test_the_clean_state(window):
 
 def test_the_view_is_never_in_the_history(window):
     window.current_image_bgr = np.full((300, 400, 3), 128, np.uint8)
-    window.generate_preview()
+    window.pages.generate_preview()
     deadline = time.monotonic() + 60
     while not window.jobs.is_idle() or window.current_page is None:
         _app.processEvents()
@@ -170,7 +170,7 @@ def test_restoring_settings_the_preview_wasn_t_made_with_says_it_is_out_of_date(
     window.current_image_bgr = np.full((300, 400, 3), 128, np.uint8)
     window.controls.controls["min_width_mm"].step(2)
     _settle()
-    window.generate_preview()
+    window.pages.generate_preview()
     deadline = time.monotonic() + 60
     while not window.jobs.is_idle() or window.current_page is None:
         _app.processEvents()
@@ -269,7 +269,7 @@ def test_a_history_torn_down_with_changes_in_it_raises_nothing(monkeypatch):
 
 def test_an_edit_says_the_preview_is_out_of_date_and_putting_it_back_says_it_is_ready(window):
     window.current_image_bgr = np.full((300, 400, 3), 128, np.uint8)
-    window.generate_preview()
+    window.pages.generate_preview()
     deadline = time.monotonic() + 60
     while not window.jobs.is_idle() or window.current_page is None:
         _app.processEvents()
