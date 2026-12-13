@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.86] - 2026-12-13
+
+### Added
+- Tests: the page's rules checked on pictures Hypothesis generates (shapes, gradients, noise, text, line art and
+  mixes, on every preset): touching regions differ in color, every region is numbered and in one piece, the legend's
+  colors stay apart, the brush reaches into every region of a plain picture, and the same picture makes the same
+  page. The pictures are derandomized, so every run tests the same ones.
+
+### Changed
+- CI: the test jobs may run for 90 minutes instead of 60. A slow Windows runner reached its hour 85% of the way
+  through a passing suite.
+
 ## [2.0.85] - 2026-12-13
 
 ### Removed

@@ -24,6 +24,10 @@ region enclosed and numbered, no number on ink), the vector PDF against the rast
 Qt's offscreen platform) and the benchmark harness itself. The region and rendering stages are checked for
 pixel-identical output against the original implementations kept in `tests/reference_impl.py` and
 `tests/reference_line_art.py`; a change meant to alter their output updates the reference deliberately.
+`tests/test_page_properties.py` checks the page's rules on pictures Hypothesis generates (shapes, gradients, noise,
+text, line art and mixes, on every preset): touching regions differ, every region is numbered and in one piece, the
+legend's colors stay apart, the brush reaches into every region of a plain picture, and the same picture makes the
+same page. It is derandomized (`derandomize=True`), so every run tests the same pictures and a failure reproduces.
 
 **The subject model.** Leave blank's cut-out (91 MB) isn't in the repository: fetch it once into the checkout with
 `.venv\Scripts\python -m tessellatum.cli models download --to src\tessellatum\resources` (git ignores it there), or
