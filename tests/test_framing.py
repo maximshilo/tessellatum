@@ -52,6 +52,18 @@ def test_the_identity_frames_any_picture_as_it_is():
     assert IDENTITY.framed_strokes(strokes) is strokes
 
 
+def test_the_painters_work_is_kept_on_the_picture_where_it_was_painted_and_never_off_it():
+    # A point painted on the framed picture, kept on the picture as plain floats: on the identity as it is; through a
+    # framing, where to_picture puts it; a point on the frame's edge, a hair off by rounding, exactly on the picture.
+    assert IDENTITY.kept_on_picture(np.array([[0.2, 0.3]])) == ((0.2, 0.3),)
+    framing = Framing(size=(W, H), mirrored=True, quarter_turns=1, angle=7.0, crop=(0.1, 0.2, 0.7, 0.9))
+    points = [(0.25, 0.5), (0.0, 0.0), (1.0, 1.0)]
+    kept = framing.kept_on_picture(points)
+    assert all(type(v) is float and 0.0 <= v <= 1.0 for point in kept for v in point)
+    assert np.allclose(kept[0], framing.to_picture(points)[0])
+    assert np.allclose(np.clip(framing.to_picture(points), 0.0, 1.0), kept)
+
+
 def test_mirroring_turning_and_cropping_move_the_pixels_as_they_are():
     image = _picture()
     assert np.array_equal(Framing(size=(W, H), mirrored=True).apply(image), image[:, ::-1])
