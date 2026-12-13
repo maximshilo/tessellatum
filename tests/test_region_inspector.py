@@ -104,7 +104,7 @@ def window(monkeypatch, tmp_path):
     window.resize(1400, 860)
     window.show()
     _app.processEvents()
-    window.open_path(_picture_file(tmp_path / "blocks.png"))
+    window.files.open_path(_picture_file(tmp_path / "blocks.png"))
     window.generate_preview()
     _settle(window)
     yield window

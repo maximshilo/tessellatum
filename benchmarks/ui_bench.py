@@ -127,7 +127,7 @@ class Bench:
         self.window.preview.viewport().repaint()
 
     def open(self, name: str) -> None:
-        self.window.open_path(SAMPLES / IMAGES[name])
+        self.window.files.open_path(SAMPLES / IMAGES[name])
         self.idle()
 
     def clear_caches(self, stages: bool = True) -> None:
@@ -385,7 +385,7 @@ class Bench:
             steps.append(time.perf_counter() - start)
             self.idle()
             moved.append(memory_mb())
-        window.close_document()
+        window.files.close_document()
         self.idle()
         self.clear_caches()
         self.app.processEvents()

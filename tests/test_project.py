@@ -424,7 +424,7 @@ def test_save_then_open_gives_the_settings_the_picture_and_its_page_back(win):
     assert path.exists() and win.window.history.is_clean() and not win.window.isWindowModified()
     assert win.window.windowTitle() == "cub.tessellatum[*] — Tessellatum"
     assert win.window.document.project_path() == path
-    win.window.close_document()
+    win.window.files.close_document()
     assert win.window.current_image_bgr is None and win.window.current_page is None
     win.window.controls.controls["num_colors"].step(5)  # the settings move on meanwhile
     made = win.made
@@ -444,7 +444,7 @@ def test_save_writes_to_the_project_it_is_in(win):
     assert win.window.isWindowModified()
     win.monkeypatch.setattr(main_window.QFileDialog, "getSaveFileName",
                             staticmethod(lambda *a, **k: pytest.fail("Save asked where")))
-    assert win.window.save_project()
+    assert win.window.files.save_project()
     assert projects.read_project(path).settings == win.window.controls.snapshot()
     assert not win.window.isWindowModified()
 
@@ -462,14 +462,14 @@ def test_a_picture_from_no_file_is_saved_as_png(win):
 ])
 def test_closing_with_unsaved_changes_asks_first(win, answer, closed):
     win.open(win.picture)
-    win.window.close_document()
+    win.window.files.close_document()
     assert win.asked == []  # nothing changed since it was opened: nothing asked
     win.open(win.picture)
     win.edit()
     win.answer = answer
     path = win.tmp / "asked.tessellatum"
     win.monkeypatch.setattr(main_window.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(path), "")))
-    assert win.window.close_document() is closed
+    assert win.window.files.close_document() is closed
     assert win.asked == ["lion cub.png"]
     assert (win.window.current_image_bgr is None) is closed
     assert path.exists() is (answer == main_window.SAVE_CHANGES)
@@ -526,17 +526,17 @@ def test_recent_projects(win):
     win.open(win.picture)
     win.save_as(first)
     win.save_as(second)
-    assert win.window.recent_projects()[:2] == [second.absolute(), first.absolute()]
+    assert win.window.files.recent_projects()[:2] == [second.absolute(), first.absolute()]
     first.unlink()
-    win.window._show_recent()
+    win.window.files.show_recent()
     shown = [a.text() for a in win.window.recent_menu.actions() if not a.isSeparator()]
     assert shown == ["second.tessellatum", "lion cub.png", "&Clear Recent"]  # the project gone isn't shown
-    assert first.absolute() in win.window.recent_projects()  # but kept: the welcome page greys it, with Remove
+    assert first.absolute() in win.window.files.recent_projects()  # but kept: the welcome page greys it, with Remove
     win.window.recent_menu.actions()[0].trigger()
     win.settle()
     assert win.window.document.project_path() == second
     win.window.recent_menu.actions()[-1].trigger()
-    assert win.window.recent_projects() == [] and win.window.recent_pictures() == []
+    assert win.window.files.recent_projects() == [] and win.window.files.recent_pictures() == []
 
 
 def test_save_and_close_wait_for_a_picture(win):

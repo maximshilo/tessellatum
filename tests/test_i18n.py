@@ -328,7 +328,7 @@ def test_files_with_any_characters_in_their_paths(monkeypatch, tmp_path):
     assert image.save(str(picture))
     window = _window(monkeypatch)
     try:
-        window.open_path(picture)
+        window.files.open_path(picture)
         _app.processEvents()
         assert window.current_image_bgr is not None and window.document.source().name == picture.name
         window.generate_preview()
@@ -343,8 +343,8 @@ def test_files_with_any_characters_in_their_paths(monkeypatch, tmp_path):
             _wait(window)
             assert (folder / name).stat().st_size > 0, name
         project = folder / f"Projekt ö 猫{projects.SUFFIX}"
-        assert window._write_project(project)
-        assert window.open_project(project) and window.document.source().name == picture.name
+        assert window.files._write_project(project)
+        assert window.files.open_project(project) and window.document.source().name == picture.name
     finally:
         _close(window)
     store = RecoveryStore(folder / "Wiederherstellung ä")

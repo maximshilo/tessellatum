@@ -131,7 +131,7 @@ def test_a_preview_is_made_at_its_paper_s_working_size(drive, tmp_path):
     # T3a: a larger sheet makes the page at more pixels, as many as its brush asks for there.
     Image.fromarray(_blocks((2400, 1600))[:, :, ::-1]).save(tmp_path / "blocks.png")
     drive.open_path = str(tmp_path / "blocks.png")
-    drive.window.open_image()
+    drive.window.files.open_image()
     controls = drive.window.controls
     controls.preset_combo.setCurrentText("Beginner")
     controls.paper_combo.setCurrentText("A2")
@@ -146,7 +146,7 @@ def test_a_preview_is_made_at_its_paper_s_working_size(drive, tmp_path):
 def test_an_opened_picture_is_previewed_with_the_panel_s_settings(drive, tmp_path):
     Image.fromarray(_blocks((600, 400))[:, :, ::-1]).save(tmp_path / "blocks.png")
     drive.open_path = str(tmp_path / "blocks.png")
-    drive.window.open_image()
+    drive.window.files.open_image()
     assert drive.window.current_image_bgr.shape == (400, 600, 3)
     assert "blocks.png" in drive.status()
 
@@ -456,7 +456,7 @@ def test_opening_another_picture_leaves_the_last_one_s_versions_out_of_reach(dri
 
     Image.fromarray(_blocks((300, 200))[:, :, ::-1]).save(tmp_path / "other.png")
     drive.open_path = str(tmp_path / "other.png")
-    window.open_image()
+    window.files.open_image()
 
     assert not window.version_bar.isEnabled() and not window.controls.export_button.isEnabled()
 
@@ -1070,7 +1070,7 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     commands = window.commands
     assert not commands["brush_more"].isEnabled()  # no page to paint over yet
     window.generate_preview()
@@ -1121,7 +1121,7 @@ def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     island, button = window.brush_island, window.brush_button
     assert not button.isEnabled() and island.isHidden()  # no page to paint over yet
     window.generate_preview()
@@ -1171,7 +1171,7 @@ def test_the_island_s_strengths_go_into_the_strokes_and_are_named_for_the_brush(
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.generate_preview()
     drive.wait()
     island = window.brush_island
@@ -1206,7 +1206,7 @@ def test_the_parts_at_the_most_and_the_least_detail_are_marked(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.generate_preview()
     drive.wait()
     window.brushes.brush_on()
@@ -1232,7 +1232,7 @@ def test_the_canvas_says_the_detail_under_the_resting_pointer(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.generate_preview()
     drive.wait()
     window.brushes.brush_on()
@@ -1257,12 +1257,12 @@ def test_a_new_picture_takes_the_last_one_s_strokes_away(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.5, 0.5),)))
     _app.processEvents()
     Image.fromarray(_photo((600, 800))[:, :, ::-1]).save(tmp_path / "other.png")
     drive.open_path = str(tmp_path / "other.png")
-    window.open_image()
+    window.files.open_image()
     _app.processEvents()
     assert window.controls.strokes() == ()
     window.undo()  # the Open
@@ -1279,7 +1279,7 @@ def test_region_edits_undo_and_a_new_picture_takes_them_away(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     edit = RegionEdit(RECOLOR, ((0.5, 0.5),), (255, 0, 255))
     window.controls.add_edit(edit, "Recolor Region")
     _app.processEvents()
@@ -1293,7 +1293,7 @@ def test_region_edits_undo_and_a_new_picture_takes_them_away(drive, tmp_path):
     assert window.controls.edits() == (edit,)
     Image.fromarray(_photo((600, 800))[:, :, ::-1]).save(tmp_path / "other.png")
     drive.open_path = str(tmp_path / "other.png")
-    window.open_image()
+    window.files.open_image()
     _app.processEvents()
     assert window.controls.edits() == ()
     window.undo()  # the Open
@@ -1312,7 +1312,7 @@ def test_the_detail_brush_is_off_on_line_art(drive, tmp_path):
     Image.fromarray(drawing[:, :, ::-1]).save(tmp_path / "drawing.png")
     drive.open_path = str(tmp_path / "drawing.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.generate_preview()
     drive.wait()
     assert not window.current_page.model.drawn_from_colors
@@ -1327,7 +1327,7 @@ def test_keep_and_blank_wait_for_leave_blank(drive, tmp_path, monkeypatch):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.generate_preview()
     drive.wait()
     commands = window.commands
@@ -1364,7 +1364,7 @@ def test_the_lock_keeper_s_cut_is_fixed_with_two_blank_strokes_painted_on_the_ca
 
     drive.open_path = str(samples / f"{name}.jpg")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
     window.generate_preview()
     drive.wait()
@@ -1396,7 +1396,7 @@ def test_a_page_that_can_t_leave_its_background_blank_says_why_once_and_offers_t
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
     window.generate_preview()
     drive.wait()
@@ -1422,7 +1422,7 @@ def test_a_page_that_can_t_leave_its_background_blank_says_why_once_and_offers_t
     calls = len(drive.calls)
     button = window.notification._buttons.itemAt(0).widget()
     button.click()  # downloads at once, then makes the page again
-    _until(lambda: window.model_dialog is None and len(drive.calls) > calls)
+    _until(lambda: window.files.model_dialog is None and len(drive.calls) > calls)
     drive.wait()
     assert window.current_page.notice is None and window.current_page.model.left_blank
 
@@ -1439,3 +1439,36 @@ def test_leave_blank_s_model_is_let_go_when_another_background_is_chosen(drive, 
     controls.background_combo.setCurrentText(pipeline.SIMPLER)
     _app.processEvents()
     assert released
+
+
+def test_what_the_app_calls_on_its_window_as_it_starts_is_there(monkeypatch):
+    """``main`` makes the window and calls into it (``window.files.offer_recovery``, say); no test starts the app, so a
+    name the window no longer has (moved to a controller) would only fail as a real user starts it. Every
+    ``window.x.y`` that ``main`` names is looked up on a window made here."""
+    import ast
+    import inspect
+
+    from tessellatum import main
+
+    monkeypatch.setattr(main_window, "_warm_up_pipeline", lambda: None)
+    chains = set()
+    for node in ast.walk(ast.parse(inspect.getsource(main))):
+        if isinstance(node, ast.Attribute):  # window.x.y, and its prefix window.x
+            names, inner = [], node
+            while isinstance(inner, ast.Attribute):
+                names.insert(0, inner.attr)
+                inner = inner.value
+            if isinstance(inner, ast.Name) and inner.id == "window":
+                chains.add(tuple(names))
+    assert ("show",) in chains  # the walk finds what main calls
+    window = MainWindow()
+    try:
+        for chain in sorted(chains):
+            found = window
+            for name in chain:
+                assert hasattr(found, name), f"main calls window.{'.'.join(chain)}, which the window doesn't have"
+                found = getattr(found, name)
+    finally:
+        window.close()
+        window.deleteLater()
+        _app.processEvents()

@@ -169,7 +169,7 @@ def test_an_open_that_fails_is_told_not_shown_in_a_dialog(window, tmp_path, monk
     bad = tmp_path / "broken.png"
     bad.write_bytes(b"not a picture")
     monkeypatch.setattr(main_window.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(bad), "")))
-    window.open_image()
+    window.files.open_image()
     assert window.notification.level == ERROR and "broken.png" in window.notification.text.text()
     assert window.diagnostics.counts() == (0, 1) and window.status.state() == status.FAILED
 

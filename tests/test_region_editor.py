@@ -54,7 +54,7 @@ def window(monkeypatch, tmp_path):
     window.resize(1400, 860)
     window.show()
     _app.processEvents()
-    window.open_path(_picture_file(tmp_path / "blocks.png"))
+    window.files.open_path(_picture_file(tmp_path / "blocks.png"))
     window.generate_preview()
     _settle(window)
     yield window
@@ -282,7 +282,7 @@ def test_a_region_the_analysis_flags_is_offered_its_fix(monkeypatch, tmp_path):
     try:
         window.resize(1400, 860)
         window.show()
-        window.open_path(tmp_path / "patches.png")
+        window.files.open_path(tmp_path / "patches.png")
         window.generate_preview()
         _settle(window)
         window.show_activity(ANALYSIS)
@@ -720,7 +720,7 @@ def _open_repeated(window, tmp_path):
         picture[y: y + 60, x: x + 60] = color
     path = tmp_path / "repeated.png"
     Image.fromarray(picture).save(path)
-    window.open_path(path)
+    window.files.open_path(path)
     window.generate_preview()
     _settle(window)
     return [((column + 0.5) / 3, (row + 0.5) / 2) for row in range(2) for column in range(3)]  # each block's middle

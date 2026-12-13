@@ -85,7 +85,7 @@ IMAGE_FORMATS = {
     "WEBP",
     "TIFF",
     "GIF",
-}  # what Open Image reads (``gui.main_window.image_filter``)
+}  # what Open Image reads (``gui.file_controller.image_filter``)
 
 _CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background", "look")  # the text choices
 # The most detail strokes a project holds, and points in all of them: far more than a painter paints, and bounded, so

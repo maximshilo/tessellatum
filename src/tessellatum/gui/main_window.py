@@ -9,7 +9,6 @@ and then the sidebar fold away by themselves. The arrangement is kept between ru
 
 from __future__ import annotations
 
-import io
 import logging
 import math
 import threading
@@ -19,28 +18,15 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QObject, QRectF, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QImage, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QImage, QPalette, QPixmap
 from PySide6.QtWidgets import (
-    QApplication,
-    QDialog,
-    QFileDialog,
-    QHBoxLayout,
-    QMainWindow,
-    QMenu,
-    QMessageBox,
-    QStackedWidget,
-    QSizePolicy,
-    QSplitter,
-    QToolBar,
-    QToolButton,
-    QVBoxLayout,
-    QWidget,
+    QDialog, QFileDialog, QHBoxLayout, QMainWindow, QMenu, QMessageBox, QStackedWidget, QSizePolicy, QSplitter,
+    QToolBar, QToolButton, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
 
 from tessellatum import __version__
 from tessellatum.app import errors
-from tessellatum.app import project as projects
 from tessellatum.app.document import Document
 from tessellatum.app.history import SETTINGS, History
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
@@ -48,7 +34,7 @@ from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
 from tessellatum.app.jobs import (
     EXPORT, INSPECTION, PREVIEW, PRINT_LAYOUT, RECIPES, SAVE, Job, JobManager, page_task,
 )
-from tessellatum.app.recovery import RecoveryStore, Snapshot
+from tessellatum.app.recovery import RecoveryStore
 from tessellatum.app.results import ResultCache, ResultKey
 from tessellatum.app.snapshot import DocumentSettings
 from tessellatum.core import difficulty, measures, mixing, models, page_facts, pipeline, subject
@@ -75,6 +61,7 @@ from tessellatum.gui.export_dialog import ExportDialog
 from tessellatum.gui.brush_controller import BRUSH_STEP, MAX_BRUSH_RADIUS, MIN_BRUSH_RADIUS, BrushController
 from tessellatum.gui.edit_controller import EditController
 from tessellatum.gui.export_controller import NOT_MIXED, ExportController
+from tessellatum.gui.file_controller import DISCARD_CHANGES, KEEP_WORKING, SAVE_CHANGES, FileController
 from tessellatum.gui.overlays import REGION_ALPHA, diagnostic_image, highlight_image, leader_image
 from tessellatum.gui.notifications import (
     ERROR, INFO, WARNING, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
@@ -92,32 +79,8 @@ from tessellatum.gui.region_inspector import RegionInspector, region_info
 from tessellatum.gui.region_edits import RegionEdits
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
 from tessellatum.gui.i18n import term, translate
-from tessellatum.gui.model_download import ModelDownloadDialog
-
-IMAGE_PATTERNS = "*.png *.jpg *.jpeg *.bmp *.webp *.tiff *.gif"
 
 
-def image_filter() -> str:
-    """The file dialogs' filters, in the interface's language."""
-    return translate("main_window", "Images ({patterns})").format(patterns=IMAGE_PATTERNS)
-
-
-def project_filter() -> str:
-    return translate("main_window", "Tessellatum projects ({patterns})").format(patterns=f"*{projects.SUFFIX}")
-
-
-def open_filter() -> str:
-    both = translate("main_window", "Pictures and projects ({patterns})").format(
-        patterns=f"*{projects.SUFFIX} {IMAGE_PATTERNS}")
-    return f"{both};;{image_filter()};;{project_filter()}"
-
-
-RECENT_KEY = "recent/projects"
-RECENT_PICTURES_KEY = "recent/pictures"
-PASTED_NAME = "Pasted picture.png"
-PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tiff", ".tif", ".gif")
-RECENT_MAX = 10
-SAVE_CHANGES, DISCARD_CHANGES, KEEP_WORKING = "save", "discard", "cancel"  # unsaved work (see _settle_unsaved)
 # The preview's legend is drawn at least this many pixels a millimeter on paper (300 dpi), finer than a preview's
 # page, so that its names and codes stay sharp zoomed in.
 PREVIEW_LEGEND_PX_PER_MM = 300 / MM_PER_INCH
@@ -149,14 +112,14 @@ class MainWindow(QMainWindow):
         ``recovery``, where unsaved work is kept to be recovered after a crash (see ``app.recovery``)."""
         super().__init__()
         self.recovery = recovery
-        self._recovery_revision: int | None = None  # the document's revision the last snapshot was of
+        # Opening, saving and closing the document, recovery and the recent lists (see ``file_controller``).
+        self.files = FileController(self)
         self._recovery_timer = QTimer(self)
-        self._recovery_timer.timeout.connect(self._keep_for_recovery)
+        self._recovery_timer.timeout.connect(self.files.keep_for_recovery)
         self.setWindowTitle(translate("main_window", "Tessellatum"))
 
         self._layout = LayoutStore(store)
         self._store = store  # the preferences read it too (see ``_build_commands``), and the recent projects
-        self._recent_kept: dict[str, list[str]] = {}  # the recent projects and pictures, without a store
         self.controls = ControlsPanel(store=store, presets=presets)  # the settings sidebar: its pages scroll on a short window
         # The export, and the preview's page laid out to print (see ``export_controller``).
         self.exporter = ExportController(self)
@@ -434,11 +397,11 @@ class MainWindow(QMainWindow):
         self.document.source_changed.connect(self._on_source_changed_for_preview)
         self.document.source_identified.connect(self._on_source_identified)
         # The window's title: the project's name (or the picture's), and whether it has unsaved changes.
-        self.document.source_changed.connect(self._show_title)
+        self.document.source_changed.connect(self.files.show_title)
         self.document.source_changed.connect(self._show_canvas)
         self.document.source_changed.connect(self._sync_commands)  # Save and Close need a picture
-        self.document.project_changed.connect(self._show_title)
-        self.history.changed.connect(self._show_title)
+        self.document.project_changed.connect(self.files.show_title)
+        self.history.changed.connect(self.files.show_title)
         # The page shown and the ones undo and redo go to next are kept whatever the cache's budget.
         self.document.result_changed.connect(self._protect_results)
         self.history.changed.connect(self._protect_results)
@@ -481,10 +444,10 @@ class MainWindow(QMainWindow):
         file_menu = self.menus[FILE_MENU]
         after_open = file_menu.actions()[file_menu.actions().index(self.commands["open"]) + 1]
         file_menu.insertMenu(after_open, self.recent_menu)
-        self.recent_menu.aboutToShow.connect(self._show_recent)
+        self.recent_menu.aboutToShow.connect(self.files.show_recent)
         c, commands = self.controls, self.commands
         for command_id, method, button in (
-            ("open", self.open_image, c.open_button),
+            ("open", self.files.open_image, c.open_button),
             ("generate", self.generate_preview, c.generate_button),
             ("export", self.exporter.open_export_dialog, c.export_button),
             ("frame_picture", self.frame_picture, c.frame_button),
@@ -511,15 +474,15 @@ class MainWindow(QMainWindow):
         self.history.changed.connect(self._show_history)
         self._show_history()
         commands["quit"].triggered.connect(self.close)
-        commands["save"].triggered.connect(self.save_project)
-        commands["save_as"].triggered.connect(self.save_project_as)
-        commands["close"].triggered.connect(self.close_document)
-        commands["paste"].triggered.connect(self.paste)
-        self.welcome.open_picture_requested.connect(self.open_picture_dialog)
-        self.welcome.open_project_requested.connect(self.open_project_dialog)
-        self.welcome.open_requested.connect(self.open_path)
-        self.welcome.example_requested.connect(self.open_example)
-        self.welcome.remove_requested.connect(self.forget_recent)
+        commands["save"].triggered.connect(self.files.save_project)
+        commands["save_as"].triggered.connect(self.files.save_project_as)
+        commands["close"].triggered.connect(self.files.close_document)
+        commands["paste"].triggered.connect(self.files.paste)
+        self.welcome.open_picture_requested.connect(self.files.open_picture_dialog)
+        self.welcome.open_project_requested.connect(self.files.open_project_dialog)
+        self.welcome.open_requested.connect(self.files.open_path)
+        self.welcome.example_requested.connect(self.files.open_example)
+        self.welcome.remove_requested.connect(self.files.forget_recent)
         commands["about"].triggered.connect(self.show_about)
         commands["shortcuts"].triggered.connect(self.open_shortcuts)
         self.shortcuts_dialog: shortcuts.ShortcutsDialog | None = None
@@ -572,7 +535,6 @@ class MainWindow(QMainWindow):
         # blank, told once a picture (see ``_tell_notice``).
         self.controls.settings_changed.connect(lambda _settings: self._let_go_of_the_cutout())
         self._told_notice: tuple | None = None
-        self.model_dialog: ModelDownloadDialog | None = None
         commands["detail_areas"].toggled.connect(lambda _shown: self.brushes.show_detail_areas())
         for view in (self.preview, self.compare_view):
             view.level_text = self.brushes.detail_level_text
@@ -979,42 +941,6 @@ class MainWindow(QMainWindow):
         QMessageBox.about(self, translate("main_window", "About Tessellatum"), about_text())
 
     # -- Open -----------------------------------------------------------
-    def open_image(self) -> None:
-        """File > Open: a picture, or a project saved before."""
-        path_str, _ = QFileDialog.getOpenFileName(self, translate("main_window", "Open"), self._folder(),
-                                                  open_filter())
-        if path_str:
-            self.open_path(Path(path_str))
-
-    def open_path(self, path: Path) -> None:
-        """Open ``path``: a project (``.tessellatum``) in place of the document, or a picture into it, as one step
-        to undo. A file that can't be read says why and leaves the work as it was."""
-        path = Path(path)
-        if path.suffix.lower() == projects.SUFFIX:
-            self.open_project(path)
-            return
-        if path.suffix.lower() not in PICTURE_SUFFIXES:
-            self._open_failed(path, ValueError("Tessellatum opens pictures (PNG, JPEG, BMP, WebP, TIFF, GIF) and "
-                                               f"projects ({projects.SUFFIX})"))
-            return
-        try:
-            if path.stat().st_size > projects.MAX_SOURCE:  # refused before it is read
-                raise projects.ProjectError("it is larger than Tessellatum opens")
-            data = path.read_bytes()
-            # As from the file itself, its bytes kept for a project, and checked as a project's picture is: whatever
-            # opens can be saved and recovered.
-            image = projects.decode_image(data, "it")
-        except Exception as exc:  # noqa: BLE001
-            self._open_failed(path, exc)
-            return
-        self._open_picture(image, path, data, None)
-        self._remember_recent(path, RECENT_PICTURES_KEY)
-
-    def _open_failed(self, path: Path, exc: Exception) -> None:
-        text = translate("main_window", "Could not open {0}: {exc}").format(path.name, exc=exc)
-        self.diagnostics.add(ERROR, text)
-        self._say(text, FAILED)
-        self.notify(ERROR, text)
 
     def _show_source(self, image: np.ndarray | None, path: Path | None, data: bytes | None = None,
                      name: str | None = None) -> None:
@@ -1422,28 +1348,6 @@ class MainWindow(QMainWindow):
                                  if history.can_redo() else translate("actions", "&Redo"))
 
     # -- Projects (see ``app.project``) ---------------------------------------------------
-    def _folder(self) -> str:
-        """Where a file dialog starts: the project's folder, else the picture's; empty for the dialog's own."""
-        project = self.document.project_path()
-        source = self.document.source()
-        if project is not None:
-            return str(project.parent)
-        if source is not None and source.path is not None:
-            return str(source.path.parent)
-        return ""
-
-    def has_unsaved_work(self) -> bool:
-        """Whether closing the picture would lose changes: it changed since it was opened or saved."""
-        if self._record_scheduled:
-            self._record_settings()
-        return self.current_image_bgr is not None and not self.history.is_clean()
-
-    def _document_name(self) -> str:
-        project = self.document.project_path()
-        if project is not None:
-            return project.name
-        source = self.document.source()
-        return source.name if source is not None and source.name else translate("main_window", "Untitled")
 
     def _ask_unsaved(self, name: str) -> str:
         """Ask what to do with the unsaved changes to ``name``: ``SAVE_CHANGES``, ``DISCARD_CHANGES`` or
@@ -1456,271 +1360,12 @@ class MainWindow(QMainWindow):
         )
         return {QMessageBox.Save: SAVE_CHANGES, QMessageBox.Discard: DISCARD_CHANGES}.get(answer, KEEP_WORKING)
 
-    def _settle_unsaved(self) -> bool:
-        """Before the work is replaced or closed: True if it may be (nothing unsaved, saved now, or let go), False if
-        the user cancelled or the save didn't happen."""
-        if not self.has_unsaved_work():
-            return True
-        answer = self._ask_unsaved(self._document_name())
-        if answer == SAVE_CHANGES:
-            return self.save_project()
-        return answer == DISCARD_CHANGES
-
-    def _busy_with_file(self) -> bool:
-        if self.exporter.exporting():
-            self.notify(INFO, translate("main_window", "Wait for the export to finish first."))
-            return True
-        return False
-
-    def open_project(self, path: Path) -> bool:
-        """Open the project at ``path`` in place of the document (asking first about unsaved changes) and make its
-        page. A project that can't be read says why and leaves the work as it was. True if it was opened."""
-        path = Path(path)
-        if self._busy_with_file() or not self._settle_unsaved():
-            return False
-        try:
-            loaded = projects.read_project(path)
-        except (projects.ProjectError, OSError) as exc:
-            self._open_failed(path, exc)
-            return False
-        self._load_project(loaded, path)
-        self._remember_recent(path)
-        self._say(translate("main_window", "Opened {0}.").format(path.name))
-        self.generate_preview()  # its page, made again: projects keep the picture and the settings, not pages
-        return True
-
-    def _load_project(self, loaded: projects.Project, path: Path | None) -> None:
-        """Make ``loaded`` the work, saved in ``path``: its settings shown, its picture open, nothing to undo."""
-        self._restoring = True
-        try:
-            self.controls.show_settings(loaded.settings)
-        finally:
-            self._restoring = False
-        self.controls.edit_label = None
-        self._show_source(loaded.image, None, loaded.source_bytes, loaded.source_name)
-        self.preview.clear_page()
-        self._original_kept = None
-        self._previous = None
-        self._show_previous_state()
-        self._refresh_compare()
-        self._recorded = self.controls.snapshot()
-        self.history.clear()
-        self.history.set_clean()
-        self.document.mark_saved()
-        self.document.set_project_path(path)
-        if self.recovery is not None:
-            self.recovery.clear()  # the work now is what the project holds
-
-    def save_project(self) -> bool:
-        """Save the document in its project, or ask where (Save As) if it has none. True if it was saved."""
-        path = self.document.project_path()
-        if path is None:
-            return self.save_project_as()
-        return self._write_project(path)
-
-    def save_project_as(self) -> bool:
-        """Ask where, and save the document there as a project; the one it was in stays as it is."""
-        if self.current_image_bgr is None:
-            self._no_picture()
-            return False
-        stem = Path(self._document_name()).stem
-        start = f"{stem}{projects.SUFFIX}"
-        if self._folder():
-            start = str(Path(self._folder()) / start)
-        path_str, _ = QFileDialog.getSaveFileName(self, translate("main_window", "Save Project"), start,
-                                                  project_filter())
-        if not path_str:
-            return False
-        path = Path(path_str)
-        if path.suffix.lower() != projects.SUFFIX:
-            path = path.with_name(path.name + projects.SUFFIX)
-        return self._write_project(path)
-
-    def _write_project(self, path: Path) -> bool:
-        source = self.document.source()
-        if source is None:
-            self._no_picture()
-            return False
-        if self._record_scheduled:
-            self._record_settings()
-        _keep_bytes(source)
-        try:
-            projects.save_project(path, self.controls.snapshot(), source.name or "picture.png", source.data,
-                                  source.image)
-        except (OSError, projects.ProjectError) as exc:
-            text = errors.explain(errors.WRITING, type(exc), str(exc), file_name=path.name)
-            self.diagnostics.add(
-                ERROR, translate("main_window", "Saving {path} failed: {exc}").format(path=path, exc=exc)
-            )
-            self._say(translate("main_window", "Couldn't save {0}.").format(path.name), FAILED)
-            self.notify(
-                ERROR, text, [(translate("main_window", "Retry"), lambda: self._write_project(path)), self._details()]
-            )
-            return False
-        self.history.set_clean()
-        self.document.mark_saved()
-        self.document.set_project_path(path)
-        self._remember_recent(path)
-        if self.recovery is not None:
-            self.recovery.clear()  # saved: nothing to recover
-        self._say(translate("main_window", "Saved {0}.").format(path.name), DONE)
-        return True
-
-    def close_document(self) -> bool:
-        """Close the picture and its project (asking first about unsaved changes): the window as it starts, the
-        settings kept. True if it was closed."""
-        if self._busy_with_file() or not self._settle_unsaved():
-            return False
-        self.jobs.drop(PREVIEW)
-        self._show_source(None, None)
-        self.preview.clear_page()
-        self._original_kept = None
-        self._previous = None
-        self._show_previous_state()
-        self._refresh_compare()
-        self.history.clear()
-        self.history.set_clean()
-        self._recorded = self.controls.snapshot()
-        self.document.mark_saved()
-        self.document.set_project_path(None)
-        self.controls.set_busy(False)
-        if self.recovery is not None:
-            self.recovery.clear()  # closed: let go
-        return True
-
     # -- Recovery (see ``app.recovery``) -------------------------------------------------------------
-    def _keep_for_recovery(self, force: bool = False) -> bool:
-        """Write the work's snapshot if it has unsaved changes not kept yet (or with ``force``); remove it once there
-        are none. True if one was written."""
-        if self.recovery is None:
-            return False
-        if not self.has_unsaved_work():
-            if self.recovery.has_snapshot():
-                self.recovery.clear()
-            self._recovery_revision = None
-            return False
-        revision = self.document.revision()
-        if revision == self._recovery_revision and not force:
-            return False
-        source = self.document.source()
-        _keep_bytes(source)
-        try:
-            self.recovery.write(self.controls.snapshot(), source.name or "picture.png", source.data, source.image,
-                                self._document_name(), self.document.project_path())
-        except OSError as exc:
-            log.warning("keeping the work for recovery failed: %s", exc)
-            return False
-        self._recovery_revision = revision
-        return True
 
     def _run_recovery_dialog(self, dialog) -> bool:
         return dialog.exec() == dialog.DialogCode.Accepted
 
-    def offer_recovery(self) -> None:
-        """As the app starts: the work a crash left, if any, offered back (see ``gui.recovery_dialog``)."""
-        if self.recovery is None:
-            return
-        self.recovery.prune()
-        pending = self.recovery.pending()
-        if not pending:
-            return
-        from tessellatum.gui.recovery_dialog import RecoveryDialog
-
-        dialog = RecoveryDialog(pending, self.recovery, self)
-        if self._run_recovery_dialog(dialog) and dialog.chosen is not None:
-            self.restore_snapshot(dialog.chosen)
-
-    def restore_snapshot(self, snapshot: Snapshot) -> bool:
-        """Make ``snapshot`` the work: unsaved, saying where it came from, kept again as this session's before the
-        snapshot is let go. True if it was restored."""
-        if self._busy_with_file() or not self._settle_unsaved():
-            return False
-        try:
-            loaded = projects.read_project(snapshot.path)
-        except (projects.ProjectError, OSError) as exc:
-            self._open_failed(snapshot.path, exc)
-            return False
-        self._load_project(loaded, snapshot.project)
-        self.history.mark_unsaved()
-        self._keep_for_recovery(force=True)
-        self.recovery.discard(snapshot)
-        from tessellatum.gui.recovery_dialog import when
-
-        text = translate("main_window", "Recovered {0} as it was {1}. It isn't saved: Save Project keeps it.").format(
-            snapshot.name, when(snapshot.saved_at)
-        )
-        self._say(text)
-        self.notify(INFO, text)
-        self.generate_preview()
-        return True
-
-    def _show_title(self) -> None:
-        if self.current_image_bgr is None and self.document.project_path() is None:
-            self.setWindowTitle(translate("main_window", "Tessellatum"))
-            self.setWindowModified(False)
-            return
-        self.setWindowTitle(translate("main_window", "{0}[*] — Tessellatum").format(self._document_name()))
-        self.setWindowModified(self.current_image_bgr is not None and not self.history.is_clean())
-
     # -- Recent projects and pictures ------------------------------------------------------
-    def _recent(self, key: str) -> list[Path]:
-        if self._store is None:
-            kept = self._recent_kept.get(key, [])
-        else:
-            kept = self._store.value(key, [])
-            kept = [kept] if isinstance(kept, str) else list(kept or [])
-        return [Path(p) for p in kept if isinstance(p, str) and p]
-
-    def _set_recent_list(self, key: str, paths: list[Path]) -> None:
-        kept = [str(p) for p in paths[:RECENT_MAX]]
-        if self._store is None:
-            self._recent_kept[key] = kept
-        else:
-            self._store.setValue(key, kept)
-        self._show_welcome_recent()
-
-    def recent_projects(self) -> list[Path]:
-        """The projects opened or saved last, the latest first (whether or not they are still there)."""
-        return self._recent(RECENT_KEY)
-
-    def recent_pictures(self) -> list[Path]:
-        """The pictures opened last, the latest first (whether or not they are still there)."""
-        return self._recent(RECENT_PICTURES_KEY)
-
-    def _remember_recent(self, path: Path, key: str = RECENT_KEY) -> None:
-        path = Path(path).absolute()
-        self._set_recent_list(key, [path] + [p for p in self._recent(key) if p != path])
-
-    def forget_recent(self, path: Path) -> None:
-        """Take ``path`` off the recent lists (Remove, on the welcome page)."""
-        for key in (RECENT_KEY, RECENT_PICTURES_KEY):
-            self._set_recent_list(key, [p for p in self._recent(key) if p != path])
-
-    def clear_recent(self) -> None:
-        for key in (RECENT_KEY, RECENT_PICTURES_KEY):
-            self._set_recent_list(key, [])
-
-    def _show_recent(self) -> None:
-        """File > Open Recent as it opens: the recent projects, then the pictures, still there; and Clear."""
-        menu = self.recent_menu
-        menu.clear()
-        shown = 0
-        for paths, open_one in ((self.recent_projects(), self.open_project), (self.recent_pictures(), self.open_path)):
-            there = [p for p in paths if p.is_file()]
-            if there and shown:
-                menu.addSeparator()
-            for path in there:
-                action = menu.addAction(path.name)
-                action.setToolTip(str(path))
-                action.setStatusTip(str(path))
-                action.triggered.connect(lambda _checked=False, p=path, o=open_one: o(p))
-            shown += len(there)
-        if not shown:
-            menu.addAction(translate("main_window", "No recent files")).setEnabled(False)
-        menu.addSeparator()
-        clear = menu.addAction(translate("main_window", "&Clear Recent"))
-        clear.setEnabled(bool(self.recent_projects() or self.recent_pictures()))
-        clear.triggered.connect(self.clear_recent)
 
     # -- The welcome page, drag and drop, paste ----------------------------------------------------
     def _show_canvas(self) -> None:
@@ -1730,7 +1375,7 @@ class MainWindow(QMainWindow):
         self.canvas_footer.setVisible(not welcome)
         self.tools_bar.setVisible(not welcome)
         if welcome:
-            self._show_welcome_recent()
+            self.files.show_welcome_recent()
 
     def _show_tool_icons(self, _scheme: str | None = None) -> None:
         """The tools bar's icons in the theme's colors (Frame's is its command's)."""
@@ -1741,124 +1386,8 @@ class MainWindow(QMainWindow):
         self.brush_button.setIcon(icons.icon("brush", colors))
         self.regions_button.setIcon(icons.icon("regions", colors))
 
-    def _show_welcome_recent(self) -> None:
-        if getattr(self, "welcome", None) is not None:
-            self.welcome.set_recent(self.recent_projects(), self.recent_pictures())
-
-    def open_picture_dialog(self) -> None:
-        path_str, _ = QFileDialog.getOpenFileName(self, translate("main_window", "Open Picture"), self._folder(),
-                                                  image_filter())
-        if path_str:
-            self.open_path(Path(path_str))
-
-    def open_project_dialog(self) -> None:
-        path_str, _ = QFileDialog.getOpenFileName(self, translate("main_window", "Open Project"), self._folder(),
-                                                  project_filter())
-        if path_str:
-            self.open_project(Path(path_str))
-
-    def open_example(self, path: Path) -> bool:
-        """Open the example picture ``path`` (``gui.welcome``) and make its page: as a picture from no folder, so
-        that saving and exporting never suggest the app's own."""
-        try:
-            data = Path(path).read_bytes()
-            image = projects.decode_image(data)
-        except (OSError, projects.ProjectError) as exc:
-            self._open_failed(Path(path), exc)
-            return False
-        self._open_picture(image, None, data, Path(path).name)
-        self.generate_preview()
-        return True
-
-    def _open_picture(self, image: np.ndarray, path: Path | None, data: bytes | None, name: str | None) -> None:
-        """Make ``image`` the picture: into the work open as one step to undo, the settings kept."""
-        old = self.document.source()
-        if self.controls.strokes():
-            # The strokes were painted on the last picture: they mean nothing on this one. Taken away first, so that
-            # undoing the Open shows the last picture with them gone, and undoing again brings them back.
-            self.controls.set_strokes((), translate("main_window", "Clear Detail Strokes"))
-            if self._record_scheduled:
-                self._record_settings()
-        if self.controls.edits():
-            # Likewise the region edits, which name the last picture's parts.
-            self.controls.set_edits((), translate("main_window", "Clear Region Edits"))
-            if self._record_scheduled:
-                self._record_settings()
-        # And the framing, made for the last picture: this one is framed as its camera held it (its EXIF tag).
-        height, width = image.shape[:2]
-        upright = framings.from_exif(framings.exif_orientation(data), (width, height)) if data else framings.IDENTITY
-        if self.controls.framing() != upright:
-            self.controls.set_framing(upright, translate("main_window", "Frame Picture"))
-            if self._record_scheduled:
-                self._record_settings()
-        self._show_source(image, path, data, name)
-        if not upright.is_identity:
-            self._say(translate("main_window", "Loaded {name}, turned as its camera held it. Click \"Generate "
-                                               "Preview\".").format(name=name or translate("main_window", "the picture")))
-        if old is not None:  # a picture replaced in an open document: undoable, the loads kept with their hashes
-            self.history.record_source(
-                old, self.document.source(), translate("main_window", "Open {0}").format(self.document.source().name)
-            )
-
-    def open_image_data(self, image: QImage, name: str = PASTED_NAME) -> bool:
-        """Open a picture handed over as an image (pasted, or dropped from another app): on white where it is
-        transparent, kept as a PNG. True if it was opened."""
-        if image.isNull() or image.width() * image.height() > projects.MAX_PIXELS:
-            self.notify(ERROR, translate("main_window", "That picture can't be opened: it is empty, or larger "
-                                                        "than Tessellatum opens."))
-            return False
-        flat = QImage(image.size(), QImage.Format_RGB888)
-        flat.fill(Qt.white)
-        painter = QPainter(flat)
-        painter.drawImage(0, 0, image)
-        painter.end()
-        width, height, line = flat.width(), flat.height(), flat.bytesPerLine()
-        rows = np.frombuffer(flat.constBits(), np.uint8, count=line * height).reshape(height, line)
-        rgb = rows[:, : width * 3].reshape(height, width, 3)
-        out = io.BytesIO()
-        Image.fromarray(rgb).save(out, "PNG")
-        self._open_picture(np.ascontiguousarray(rgb[:, :, ::-1]), None, out.getvalue(), name)
-        return True
-
-    @staticmethod
-    def _handed_over(mime, text_paths: bool = False):
-        """What a drop or the clipboard holds: ("file", path), ("image", QImage), or None. A file named in text counts
-        only with ``text_paths`` (a path copied as text, then pasted)."""
-        for url in mime.urls() if mime.hasUrls() else ():
-            if url.isLocalFile():
-                return "file", Path(url.toLocalFile())
-        if mime.hasImage():
-            image = mime.imageData()
-            if isinstance(image, QImage) and not image.isNull():
-                return "image", image
-            if isinstance(image, QPixmap) and not image.isNull():
-                return "image", image.toImage()
-        if text_paths and mime.hasText():
-            text = mime.text().strip().strip('"').strip("'")
-            if text and "\n" not in text:
-                path = Path(text[7:] if text.startswith("file://") else text)
-                if path.is_file():
-                    return "file", path
-        return None
-
-    def _take(self, handed) -> None:
-        kind, value = handed
-        if kind == "file":
-            self.open_path(value)
-        else:
-            self.open_image_data(value)
-
-    def paste(self) -> None:
-        """Edit > Paste Picture: the picture copied, or the picture or project whose file (or path) was copied."""
-        handed = self._handed_over(QApplication.clipboard().mimeData(), text_paths=True)
-        if handed is None:
-            self.notify(INFO, translate("main_window", "There's no picture to paste: copy a picture, or a "
-                                                       "picture's file, then paste."))
-            return
-        self._take(handed)
-
     def dragEnterEvent(self, event) -> None:
-        if self._handed_over(event.mimeData()) is not None:
+        if self.files.handed_over(event.mimeData()) is not None:
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -1867,13 +1396,13 @@ class MainWindow(QMainWindow):
         self.dragEnterEvent(event)
 
     def dropEvent(self, event) -> None:
-        handed = self._handed_over(event.mimeData())
+        handed = self.files.handed_over(event.mimeData())
         if handed is None:
             event.ignore()
             return
         event.acceptProposedAction()
         # After the drop has returned to the system: a project may ask about unsaved work in a dialog.
-        QTimer.singleShot(0, lambda: self._take(handed))
+        QTimer.singleShot(0, lambda: self.files.take(handed))
 
     # -- Preview ----------------------------------------------------------
     def _making(self) -> bool:
@@ -2119,32 +1648,8 @@ class MainWindow(QMainWindow):
         if notice in (MODEL_MISSING, IN_COLOR + MODEL_MISSING):
             size = models.model(subject.CUTOUT_MODEL).size_mb
             actions.append((translate("main_window", "Download ({size} MB)").format(size=size),
-                            lambda: self.download_subject_model(start=True)))
+                            lambda: self.files.download_subject_model(start=True)))
         self.notify(WARNING, translate("main_window", NOTICES[notice]), actions)
-
-    def download_subject_model(self, start: bool = False) -> None:
-        """Offer the subject model's download (see ``ModelDownloadDialog``), started at once with ``start``; once it is
-        here, the page is made again."""
-        if self.model_dialog is not None:
-            self.model_dialog.raise_()
-            return
-        dialog = ModelDownloadDialog(subject.CUTOUT_MODEL, translate("main_window", "Leaving the background blank"),
-                                     self)
-        self.model_dialog = dialog
-
-        def done(result: int) -> None:
-            self.model_dialog = None
-            dialog.deleteLater()
-            if result == QDialog.Accepted:
-                self._told_notice = None
-                self._say(translate("main_window", "The subject model is downloaded."), DONE)
-                if self.current_image_bgr is not None:
-                    self.generate_preview()
-
-        dialog.finished.connect(done)
-        dialog.open()
-        if start:
-            dialog.start()
 
     def _let_go_of_the_cutout(self) -> None:
         """The subject model's memory let go while Background isn't Leave blank (see ``subject.release_cutout``)."""
@@ -2632,7 +2137,17 @@ class MainWindow(QMainWindow):
         )
         return answer == QMessageBox.Reset
 
-    # -- What the export asks (see ``export_controller``) --------------------
+    # -- What the export and the files ask (see ``export_controller``, ``file_controller``) -----
+    def ask_open_path(self, caption: str, start: str, file_filter: str) -> str:
+        """A file to open, asked for in the open dialog from ``start``; empty if none was chosen."""
+        path, _ = QFileDialog.getOpenFileName(self, caption, start, file_filter)
+        return path
+
+    def ask_save_path(self, caption: str, start: str, file_filter: str) -> str:
+        """A file to save to, asked for in the save dialog from ``start``; empty if none was chosen."""
+        path, _ = QFileDialog.getSaveFileName(self, caption, start, file_filter)
+        return path
+
     def ask_export_path(self, start: str, file_filter: str) -> str:
         """The file to export to, asked for in the save dialog from ``start``; empty if none was chosen."""
         path, _ = QFileDialog.getSaveFileName(self, translate("main_window", "Export Coloring Page"), start, file_filter)
@@ -2651,7 +2166,7 @@ class MainWindow(QMainWindow):
         return answer == QMessageBox.Yes
 
     def closeEvent(self, event) -> None:
-        if not self._settle_unsaved():
+        if not self.files.settle_unsaved():
             event.ignore()
             return
         self._recovery_timer.stop()
@@ -2700,15 +2215,6 @@ def _warm_up_pipeline() -> None:
             log.warning("warming up the pipeline failed", exc_info=True)
     except Exception:  # noqa: BLE001 - best effort; a real failure resurfaces on Generate
         log.warning("warming up the pipeline failed", exc_info=True)
-
-
-def _keep_bytes(source) -> None:
-    """Give a picture that came from no file (pasted, say) bytes to keep in a project: a PNG, lossless."""
-    if source.data is None:
-        out = io.BytesIO()
-        Image.fromarray(np.ascontiguousarray(source.image[:, :, ::-1])).save(out, "PNG")
-        source.data = out.getvalue()
-        source.name = f"{Path(source.name or 'picture').stem}.png"
 
 
 def _bgr_to_pixmap(image_bgr: np.ndarray) -> QPixmap:
