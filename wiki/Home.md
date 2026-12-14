@@ -18,6 +18,7 @@ four small detection networks.
 - **[How it works](How-It-Works)**: the pipeline, stage by stage, and why each stage is there.
 - **[Techniques](Techniques)**: the machine-learning and image-analysis methods, by family.
 - **[Architecture](Architecture)**: code organization, data model, threads and caching.
+- **[Design decisions](Design-Decisions)**: why it works the way it does, and the ideas it tried and left out.
 - **[Quality and performance](Quality-and-Performance)**: what a good page is, how it is measured, how fast it is.
 - **[Development](Development)**: tests, benchmarks, versioning, releases and keeping these pages current.
 

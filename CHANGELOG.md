@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.102] - 2026-12-14
+
+### Added
+- The wiki's Design decisions page: why Tessellatum works the way it does (models find what matters and rules build
+  the page, limits set in millimeters at print size, everything on your computer, every change measured, edits kept
+  as places), and the ideas it tried and left out, each with the evidence behind it. Linked from the wiki's home
+  page and sidebar.
+
 ## [2.0.101] - 2026-12-14
 
 ### Added
