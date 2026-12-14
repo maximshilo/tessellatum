@@ -22,8 +22,10 @@ flowchart TB
     AN & RG & DR --> K
 ```
 
-The core (`src/tessellatum/core/`) never imports the GUI or Qt: the pipeline is a plain function of an image and three
-settings objects, which is what lets the tests and the benchmark harness call it directly. All work runs off the UI
+The core (`src/tessellatum/core/`) never imports the GUI, and imports Qt only where a PNG is drawn (`export.py`
+renders the page's PDF with QtPdf, loaded when it's called), so the pipeline is a plain function of an image and three
+settings objects, which is what lets the tests and the benchmark harness call it directly. `tests/test_layers.py`
+checks that the layers stay apart. All work runs off the UI
 thread. The application layer (`src/tessellatum/app/`) holds what the user edits, apart from any widget, so it is
 tested without a window.
 
