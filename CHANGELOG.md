@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.106] - 2026-12-14
+
+### Fixed
+- The wiki's Architecture page said the core never imports Qt; it does where a PNG is drawn (`export.py` renders the
+  page's PDF with QtPdf, loaded when it's called). The page now says so, and names the test that keeps the layers
+  apart.
+
 ## [2.0.105] - 2026-12-14
 
 ### Added
