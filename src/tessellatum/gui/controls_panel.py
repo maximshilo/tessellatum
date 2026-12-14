@@ -319,7 +319,48 @@ class ControlsPanel(QWidget):
         self._loading = False
         self._announced: DocumentSettings | None = None  # the settings last sent with settings_changed
         self.edit_label: str | None = None  # what the edit under way is called, when its changes don't say (a reset)
+        self._paints: tuple = ()
+        # The painter's detail strokes (``core.strokes``), painted on the canvas: the document's, as the settings are,
+        # but never kept in the store, since they belong to one picture.
+        self._strokes: tuple = ()
+        # The painter's region edits (``core.edits``), likewise the document's and the picture's alone.
+        self._edits: tuple = ()
+        # How the picture is framed (``core.framing``), likewise the picture's alone.
+        self._framing = NO_FRAMING
+        self._build_picture()
+        preset_row = self._build_presets()
 
+        # One slider per setting, by the field's name; placed in its section by _lay_out.
+        self.controls: dict[str, SettingField] = {s.name: SettingField(s) for s in settings.SETTINGS}
+        self._base_preset = difficulty.DEFAULT_PRESET
+        self._base_tone = DEFAULT_TONE
+        colors_from_row = self._build_page_choices()
+        self._build_switches()
+        self._build_export_options()
+        self._build_actions()
+
+        # Each of the registry's choices, by name, and the control that edits it.
+        self.choice_widgets: dict[str, QWidget] = {
+            "preset": self.preset_combo, "paper": self.paper_combo, "medium": self.medium_combo,
+            "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
+            "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
+            "fewest_paints": self.fewest_check,
+            **self._switches,
+            "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
+            "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
+        }
+        self._lay_out(preset_row, colors_from_row)
+        self._connect()
+
+        self._show_preset(difficulty.DEFAULT_PRESET)
+        self._show_resolution()
+        self._show_paints()  # the mixing settings stand aside until the colors come from the paints
+        self._load()
+        self._show_references()  # the markers, the sections' resets and the difficulty's description, from the start
+        self._announced = self.snapshot()
+
+    def _build_picture(self) -> None:
+        """The picture's own controls: open and frame it, its thumbnail, and what it reads as."""
         self.open_button = QPushButton(translate("controls_panel", "Open Image…"))
         # Frame Picture (see ``gui.frame_dialog``): the window's command, which this button triggers.
         self.frame_button = QPushButton(translate("controls_panel", "Frame Picture…"))
@@ -342,6 +383,8 @@ class ControlsPanel(QWidget):
         self.preset_description.setProperty("role", "hint")
         self.preset_description.setWordWrap(True)
 
+    def _build_presets(self) -> Reflow:
+        """The difficulty's presets, the presets' menu and Reset; returns the row they share."""
         self.preset_combo = ChoiceCombo()
         self.preset_combo.setAccessibleName(translate("controls_panel", "Difficulty"))
         self._fill_presets(difficulty.DEFAULT_PRESET)
@@ -371,12 +414,11 @@ class ControlsPanel(QWidget):
         preset_row.addWidget(self.preset_combo, 1)
         preset_row.addWidget(self.preset_menu_button)
         preset_row.addWidget(self.reset_button)
+        return preset_row
 
-        # One slider per setting, by the field's name; placed in its section by _lay_out.
-        self.controls: dict[str, SettingField] = {s.name: SettingField(s) for s in settings.SETTINGS}
-        self._base_preset = difficulty.DEFAULT_PRESET
-        self._base_tone = DEFAULT_TONE
-
+    def _build_page_choices(self) -> Reflow:
+        """The page's choices beyond the sliders: tone, legend, paper, medium, the look and where the colors come
+        from; returns the row Colors from shares with Paints…."""
         self.tone_combo = SegmentedControl()
         self.tone_combo.addItems([*TONES, CUSTOM_TONE])
         for index, name in enumerate(TONES):
@@ -407,14 +449,6 @@ class ControlsPanel(QWidget):
             self.medium_combo.setItemData(index, term(MEDIUM_TOOLTIPS[name]), Qt.ToolTipRole)
         self.medium_combo.setCurrentText(difficulty.DEFAULT_MEDIUM)
         self.medium_combo.setToolTip(term(MEDIUM_TOOLTIP))
-        self._paints: tuple = ()
-        # The painter's detail strokes (``core.strokes``), painted on the canvas: the document's, as the settings are,
-        # but never kept in the store, since they belong to one picture.
-        self._strokes: tuple = ()
-        # The painter's region edits (``core.edits``), likewise the document's and the picture's alone.
-        self._edits: tuple = ()
-        # How the picture is framed (``core.framing``), likewise the picture's alone.
-        self._framing = NO_FRAMING
         self.look_combo = SegmentedControl()
         self.look_combo.addItems(list(looks.LOOKS))
         for index, name in enumerate(looks.LOOKS):
@@ -449,7 +483,14 @@ class ControlsPanel(QWidget):
         self.always_use_button = QPushButton()
         self.always_use_button.setAccessibleName(translate("controls_panel", "The colors the page always has"))
         self.always_use_button.setToolTip(term(settings.ALWAYS_USE_TOOLTIP))
+        self.medium_hint = QLabel(translate("controls_panel", SCREEN_HINT))  # on the Colors page too, with Screen
+        self.medium_hint.setWordWrap(True)
+        self.medium_hint.setProperty("role", "hint")
+        self.medium_hint.setVisible(False)
+        return colors_from_row
 
+    def _build_switches(self) -> None:
+        """The pipeline's switches and the background's choice."""
         # The pipeline's switches (``settings.SWITCHES``), each a checkbox made, placed, kept and read from the registry.
         self._switches: dict[str, QCheckBox] = {}
         for name in settings.SWITCHES:
@@ -467,6 +508,31 @@ class ControlsPanel(QWidget):
         self.background_combo.setCurrentText(AS_IS)
         self.background_combo.setToolTip(term(BACKGROUND_TOOLTIP))
 
+    def _build_export_options(self) -> None:
+        """What the export dialog shows (see ``gui.export_dialog``): version, format, sheets, palette, resolution."""
+        format_row = self._build_formats()
+        tile_row = self._build_tiles()
+        resolution_row, presets_row = self._build_resolution()
+        export_form = QFormLayout()
+        export_form.addRow(translate("controls_panel", "Version"), self.version_combo)
+        export_form.addRow(translate("controls_panel", "Format"), format_row)
+        export_form.addRow(translate("controls_panel", "Print on"), tile_row)
+        export_form.labelForField(tile_row).setToolTip(translate("controls_panel", PRINT_ON_TOOLTIP))
+        export_form.addRow(translate("controls_panel", "Palette"), self.palette_combo)
+        export_form.labelForField(self.palette_combo).setToolTip(translate("controls_panel", PALETTE_TOOLTIP))
+        export_form.addRow(self.screen_hint)
+        export_form.addRow(translate("controls_panel", "Resolution"), resolution_row)
+        export_form.addRow("", presets_row)
+        export_form.addRow(self.resolution_readout)
+        export_form.labelForField(resolution_row).setToolTip(translate("controls_panel", RESOLUTION_TOOLTIP))
+        export_form.setContentsMargins(0, 0, 0, 0)
+        export_box = QWidget()
+        export_box.setObjectName("exportOptions")
+        export_box.setLayout(export_form)
+        self.export_options = export_box  # shown in the export dialog (see ``gui.export_dialog``)
+
+    def _build_formats(self) -> QWidget:
+        """The version to export and its format; returns the row of formats."""
         self.version_combo = ChoiceCombo()
         for index, version in enumerate(Version):
             self.version_combo.addItem(version.value, version)
@@ -495,6 +561,10 @@ class ControlsPanel(QWidget):
         format_layout.addWidget(self.pdf_radio)
         format_layout.addWidget(self.svg_radio)
         format_layout.addWidget(self.palette_radio)
+        return format_row
+
+    def _build_tiles(self) -> QWidget:
+        """The sheets to print on and their overlap; returns their row."""
         self.tile_combo = ChoiceCombo()
         self.tile_combo.addItem(translate("controls_panel", "Its paper"), None)
         for name in tiling.TILE_SHEETS:
@@ -518,6 +588,10 @@ class ControlsPanel(QWidget):
         tile_layout.addWidget(self.tile_combo, 1)
         tile_layout.addWidget(self.overlap_label)
         tile_layout.addWidget(self.overlap_spin)
+        return tile_row
+
+    def _build_resolution(self) -> tuple[QWidget, QWidget]:
+        """The PNG's resolution, in dots per inch or pixels; returns its row and the row of dpi presets."""
         self._picture_size: tuple[int, int] | None = None
         self.resolution_spin = QSpinBox()
         self.resolution_spin.setGroupSeparatorShown(True)
@@ -554,28 +628,10 @@ class ControlsPanel(QWidget):
         # Each mode's value, the one not shown kept for it: dots per inch, and pixels along the long edge (None until
         # first shown, then what the dpi came to).
         self._dpi, self._pixels = DEFAULT_DPI, None
-        export_form = QFormLayout()
-        export_form.addRow(translate("controls_panel", "Version"), self.version_combo)
-        export_form.addRow(translate("controls_panel", "Format"), format_row)
-        export_form.addRow(translate("controls_panel", "Print on"), tile_row)
-        export_form.labelForField(tile_row).setToolTip(translate("controls_panel", PRINT_ON_TOOLTIP))
-        export_form.addRow(translate("controls_panel", "Palette"), self.palette_combo)
-        export_form.labelForField(self.palette_combo).setToolTip(translate("controls_panel", PALETTE_TOOLTIP))
-        export_form.addRow(self.screen_hint)
-        export_form.addRow(translate("controls_panel", "Resolution"), resolution_row)
-        export_form.addRow("", presets_row)
-        export_form.addRow(self.resolution_readout)
-        export_form.labelForField(resolution_row).setToolTip(translate("controls_panel", RESOLUTION_TOOLTIP))
-        export_form.setContentsMargins(0, 0, 0, 0)
-        export_box = QWidget()
-        export_box.setObjectName("exportOptions")
-        export_box.setLayout(export_form)
-        self.export_options = export_box  # shown in the export dialog (see ``gui.export_dialog``)
-        self.medium_hint = QLabel(translate("controls_panel", SCREEN_HINT))  # on the Colors page too, with Screen
-        self.medium_hint.setWordWrap(True)
-        self.medium_hint.setProperty("role", "hint")
-        self.medium_hint.setVisible(False)
+        return resolution_row, presets_row
 
+    def _build_actions(self) -> None:
+        """Generate Preview and Export…, and the progress row shown while a page is made."""
         self.generate_button = QPushButton(translate("controls_panel", "Generate Preview"))
         self.generate_button.setProperty("primary", True)  # the one primary action
         self.export_button = QPushButton(translate("controls_panel", "Export…"))
@@ -604,18 +660,8 @@ class ControlsPanel(QWidget):
         progress_row_layout.addWidget(self.abort_button)
         self.progress_row.setVisible(False)
 
-        # Each of the registry's choices, by name, and the control that edits it.
-        self.choice_widgets: dict[str, QWidget] = {
-            "preset": self.preset_combo, "paper": self.paper_combo, "medium": self.medium_combo,
-            "colors_from": self.colors_from_combo, "paints": self.paints_button, "mix_paints": self.mix_check,
-            "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
-            "fewest_paints": self.fewest_check,
-            **self._switches,
-            "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
-            "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
-        }
-        self._lay_out(preset_row, colors_from_row)
-
+    def _connect(self) -> None:
+        """Each control's signal to what it changes."""
         self.open_button.clicked.connect(self.open_image_requested)
         self.generate_button.clicked.connect(self.generate_requested)
         self.export_button.clicked.connect(self.export_requested)
@@ -651,13 +697,6 @@ class ControlsPanel(QWidget):
             check.toggled.connect(lambda _checked: self._on_switch_changed())
         self.background_combo.currentTextChanged.connect(lambda _name: self._save())
         self.look_combo.currentTextChanged.connect(lambda _name: self._on_look_changed())
-
-        self._show_preset(difficulty.DEFAULT_PRESET)
-        self._show_resolution()
-        self._show_paints()  # the mixing settings stand aside until the colors come from the paints
-        self._load()
-        self._show_references()  # the markers, the sections' resets and the difficulty's description, from the start
-        self._announced = self.snapshot()
 
     # -- Layout ----------------------------------------------------------
     def _lay_out(self, preset_row: QWidget, colors_from_row: QWidget) -> None:
@@ -746,23 +785,30 @@ class ControlsPanel(QWidget):
                 width = max(label.sizeHint().width() + indent for label, indent in labels)
                 for label, indent in labels:
                     label.setMinimumWidth(width - indent)
-            scroll = accessibility.no_tab_stop(QScrollArea())
-            scroll.setObjectName("sidebarScroll")
-            scroll.setWidget(page)
-            scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QFrame.NoFrame)
-            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            # As wide as the page needs with the scroll bar beside it, so that nothing is cut off when it shows: its
-            # rows of choices and buttons one under another, if need be. It starts as wide as they need side by side.
-            bar = scroll.verticalScrollBar().sizeHint().width()
-            scroll.setMinimumWidth(page.minimumSizeHint().width() + bar)
-            self._row_widths[category] = fields.preferred_width(page) + bar
-            self.pages[category] = page
-            self.scrolls[category] = scroll
-            self.stack.addWidget(scroll)
+            self._add_page(category, page)
         for key, section in self.sections.items():
             section.reset_requested.connect(lambda key=key: self.reset_section(key))
+        self._lay_out_panel()
 
+    def _add_page(self, category: str, page: QWidget) -> None:
+        """``page`` into its scroll area, on the stack."""
+        scroll = accessibility.no_tab_stop(QScrollArea())
+        scroll.setObjectName("sidebarScroll")
+        scroll.setWidget(page)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # As wide as the page needs with the scroll bar beside it, so that nothing is cut off when it shows: its
+        # rows of choices and buttons one under another, if need be. It starts as wide as they need side by side.
+        bar = scroll.verticalScrollBar().sizeHint().width()
+        scroll.setMinimumWidth(page.minimumSizeHint().width() + bar)
+        self._row_widths[category] = fields.preferred_width(page) + bar
+        self.pages[category] = page
+        self.scrolls[category] = scroll
+        self.stack.addWidget(scroll)
+
+    def _lay_out_panel(self) -> None:
+        """The panel around the pages: settings search and the title over them, the footer under them."""
         self.title = QLabel()
         self.title.setObjectName("sidebarTitle")
         footer = QWidget()

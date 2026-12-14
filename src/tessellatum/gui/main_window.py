@@ -182,6 +182,16 @@ class MainWindow(QMainWindow):
         self._build_commands()
 
         self.resize(1280, 840)
+        self._connect_document()
+        self._restore_layout()
+
+        # Get one-time costs (loading/compiling the compiled kernels, first
+        # OpenCV/Pillow calls) out of the way while the user picks an image,
+        # so the first preview is as fast as later ones.
+        threading.Thread(target=_warm_up_pipeline, name="pipeline-warm-up", daemon=True).start()
+
+    def _connect_document(self) -> None:
+        """The document's and the history's changes, and the inspectors' picks, to what shows them."""
         self.document.result_changed.connect(self._inspect_page)
         self.document.result_changed.connect(self.pages.analyze_page)
         self.analysis.region_activated.connect(lambda region: self.select_region(region, center=True))
@@ -214,12 +224,6 @@ class MainWindow(QMainWindow):
         # The page shown and the ones undo and redo go to next are kept whatever the cache's budget.
         self.document.result_changed.connect(self.pages.protect_results)
         self.history.changed.connect(self.pages.protect_results)
-        self._restore_layout()
-
-        # Get one-time costs (loading/compiling the compiled kernels, first
-        # OpenCV/Pillow calls) out of the way while the user picks an image,
-        # so the first preview is as fast as later ones.
-        threading.Thread(target=_warm_up_pipeline, name="pipeline-warm-up", daemon=True).start()
 
     def _build_canvas(self) -> None:
         """The canvas: the page's two views, the bars above and under them (views, comparison, freshness, tools,
@@ -261,39 +265,7 @@ class MainWindow(QMainWindow):
         gap = QWidget()
         gap.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.canvas_bar.addWidget(gap)
-        # The tools that change the page, on a bar of their own under the views, each an icon and its name, and room
-        # for more: Frame Picture (its dialog: the window's command, see ``frame_picture``), the detail brush and the
-        # region tools. The brush and the region tools are modes, one at a time, pressed while on; their own tools
-        # float over the canvas, just under this bar, while they are (``gui.brush_island``, ``gui.regions_island``).
-        self.tools_bar = QToolBar(translate("main_window", "Tools"))
-        self.tools_bar.setObjectName("toolsToolbar")
-        self.tools_bar.setMovable(False)
-        self.tools_bar.setIconSize(QSize(18, 18))
-        self.frame_tool_button = QToolButton()  # its command, its text and icon: ``_build_commands``
-        self.frame_tool_button.setObjectName("frameButton")
-        self.frame_tool_button.setAccessibleName(translate("main_window", "Frame Picture"))
-        # The detail brush (see ``core.strokes``): one button that turns the brush on and off.
-        self.brush_button = QToolButton()
-        self.brush_button.setObjectName("brushButton")
-        self.brush_button.setText(translate("main_window", "Brush"))
-        self.brush_button.setAccessibleName(translate("main_window", "Detail brush"))
-        self._brush_button_tip = translate("main_window", "Paint where the page should have more detail, or be "
-                                                          "simpler: the brush's tools show over the canvas")
-        self.brush_button.setToolTip(self._brush_button_tip)
-        self.brush_button.setCheckable(True)
-        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off.
-        self.regions_button = QToolButton()
-        self.regions_button.setObjectName("regionsButton")
-        self.regions_button.setText(translate("main_window", "Regions"))
-        self.regions_button.setAccessibleName(translate("main_window", "Region tools"))
-        self._regions_button_tip = translate("main_window", "Recolor or split the page's regions by hand: the region "
-                                                            "tools show over the canvas")
-        self.regions_button.setToolTip(self._regions_button_tip)
-        self.regions_button.setCheckable(True)
-        for button in (self.frame_tool_button, self.brush_button, self.regions_button):
-            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-            self.tools_bar.addWidget(button)
-        self._show_tool_icons()
+        self._build_tools_bar()
         # The zoom, under the page: the bar above it keeps the views, the comparison and the page's freshness, which fit
         # on the default window with both panels open, and the zoom has the canvas's whole width.
         self.canvas_footer = QToolBar(translate("main_window", "Zoom"))
@@ -339,6 +311,41 @@ class MainWindow(QMainWindow):
         for view in (self.preview, self.compare_view):
             view.setAcceptDrops(False)
             view.viewport().setAcceptDrops(False)
+
+    def _build_tools_bar(self) -> None:
+        """The tools that change the page, on a bar of their own under the views, each an icon and its name, and room
+        for more: Frame Picture (its dialog: the window's command, see ``frame_picture``), the detail brush and the
+        region tools. The brush and the region tools are modes, one at a time, pressed while on; their own tools
+        float over the canvas, just under this bar, while they are (``gui.brush_island``, ``gui.regions_island``)."""
+        self.tools_bar = QToolBar(translate("main_window", "Tools"))
+        self.tools_bar.setObjectName("toolsToolbar")
+        self.tools_bar.setMovable(False)
+        self.tools_bar.setIconSize(QSize(18, 18))
+        self.frame_tool_button = QToolButton()  # its command, its text and icon: ``_build_commands``
+        self.frame_tool_button.setObjectName("frameButton")
+        self.frame_tool_button.setAccessibleName(translate("main_window", "Frame Picture"))
+        # The detail brush (see ``core.strokes``): one button that turns the brush on and off.
+        self.brush_button = QToolButton()
+        self.brush_button.setObjectName("brushButton")
+        self.brush_button.setText(translate("main_window", "Brush"))
+        self.brush_button.setAccessibleName(translate("main_window", "Detail brush"))
+        self._brush_button_tip = translate("main_window", "Paint where the page should have more detail, or be "
+                                                          "simpler: the brush's tools show over the canvas")
+        self.brush_button.setToolTip(self._brush_button_tip)
+        self.brush_button.setCheckable(True)
+        # The region tools (see ``core.edits``): one button, as Brush is, that turns them on and off.
+        self.regions_button = QToolButton()
+        self.regions_button.setObjectName("regionsButton")
+        self.regions_button.setText(translate("main_window", "Regions"))
+        self.regions_button.setAccessibleName(translate("main_window", "Region tools"))
+        self._regions_button_tip = translate("main_window", "Recolor or split the page's regions by hand: the region "
+                                                            "tools show over the canvas")
+        self.regions_button.setToolTip(self._regions_button_tip)
+        self.regions_button.setCheckable(True)
+        for button in (self.frame_tool_button, self.brush_button, self.regions_button):
+            button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            self.tools_bar.addWidget(button)
+        self._show_tool_icons()
 
     def _build_panels(self) -> None:
         """Around the canvas: the inspector and its sections, the activity bar, the splitter that holds the panel,

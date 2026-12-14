@@ -27,7 +27,7 @@ def window_icon():
 
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--self-test":  # a check of a build (see ``selftest``), no window
-        from tessellatum import selftest
+        from tessellatum import selftest  # imported here: it imports this module, and only a build's check needs it
 
         sys.exit(selftest.run(Path(sys.argv[2])))
 

@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.100] - 2026-12-14
+
+### Changed
+- The window's longest functions are split by part, their lines moved as they were: the settings panel's
+  construction (353 lines) into a builder for each section and one that connects its controls, and its layout's
+  scroll areas and footer; the Preferences dialog's into one per page; the canvas's into its scene and its tools; the
+  palette inspector's color pane; the frame dialog's layout and connections; the main window's tools bar and what the
+  document's changes connect to. 12 functions are over 100 lines now, down from 20, all in the pipeline.
+- Each import made inside a function to break a cycle says so (`cli` and `convert`, `main` and `selftest`); the
+  theme's stylesheet imports its icons' module rather than the package, which imports it.
+
 ## [2.0.99] - 2026-12-14
 
 ### Changed
