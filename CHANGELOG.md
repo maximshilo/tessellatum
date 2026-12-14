@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.103] - 2026-12-14
+
+### Changed
+- The wiki's Quality and performance page has its numbers measured afresh: 0.1.17 against 2.0.101 in one session on
+  an idle machine, on the 22 benchmark images and the 10 holdout images apart (at Max, the setting both share, 395 → 20
+  target misses on the benchmark images and 188 → 39 on the holdout), with what carries over to pictures nothing was
+  tuned on and what doesn't; the preview times over all 32 images (median 0.9 s at Beginner to 4.8 s at Realistic).
+  The page also describes `--holdout` and `--stability`. The README and the wiki's home page say a preview takes
+  about 1–5 s.
+
 ## [2.0.102] - 2026-12-14
 
 ### Added

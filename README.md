@@ -83,7 +83,7 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
 - Boundary extraction on the pixel-crack graph, constrained smoothing and supersampled anti-aliasing.
 
 **Engineering**
-- Interactive speed: Numba-compiled kernels and multithreading, a preview in about 1–4 seconds.
+- Interactive speed: Numba-compiled kernels and multithreading, a preview in about 1–5 seconds.
 - Print output: a purpose-built vector PDF writer, and PNGs at any resolution rendered from the same vector page
   (QtPdf).
 - Quality assurance: 2,500+ automated tests, including pixel-exact equivalence tests and property-based tests
