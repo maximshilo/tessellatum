@@ -429,6 +429,13 @@ METRICS = (
     Metric("labels_on_text", "labels on text ↓", "{:d}", "clean drawing", "lower", sigma=1.3, sigma_export=2.7, target=Target(0)),
     Metric("undersized_regions", "undersized ↓", "{:d}", "paintable", "lower", sigma=0.0, sigma_export=0.0),
     Metric("ink_fraction", "ink", "{:.1%}"),
+    # Stability (foundations C2, `run --stability`): how much the page of a picture changed a little differs from its
+    # page, over seven small changes. Measured to know where the pipeline stands; it informs only, until a decision to
+    # improve it gives it tolerances and targets.
+    Metric("stability_boundary_f1", "stability F1", "{:.3f}"),
+    Metric("stability_boundary_f1_min", "stability F1 least", "{:.3f}"),
+    Metric("stability_regions_change", "stability Δ regions", "{:.1%}"),
+    Metric("stability_colors_kept", "stability colors kept", "{:.1%}"),
 )
 METRICS_BY_KEY = {metric.key: metric for metric in METRICS}
 JUDGED = tuple(metric for metric in METRICS if metric.sigma is not None)
@@ -902,7 +909,12 @@ def _quality_section(
         "source (how much OCR reads there at all), the page and the painting (0 = read exactly, 1 = nothing read). "
         "**labels on text**: numbers overlapping a text box. "
         "**undersized**: regions left below the merge threshold that had a neighbor to merge into. **ink**: share of "
-        "the page in ink, lines, numbers and printed ink alike.",
+        "the page in ink, lines, numbers and printed ink alike. "
+        "**stability** (with `run --stability`): the page made again from the picture changed a little (L* ±2 and ±5, "
+        "a JPEG re-encode at quality 85, a 1 px shift, a 0.97 scale), set against the case's page: **F1** the boundary "
+        f"F1 within {bm.BOUNDARY_TOLERANCE_PX:g} px, mean and **least** over the changes; **Δ regions** the mean share "
+        "by which the number of regions moved; **colors kept** the mean share of legend colors the changed page has one "
+        f"within {bm.STABILITY_KEPT_DE00:g} ΔE00 of (lightness added).",
         "",
         f"Millimeters and points are at print size on {papers} (see `benchmarks/README.md`). **targets missed**: the "
         "scorecard's "

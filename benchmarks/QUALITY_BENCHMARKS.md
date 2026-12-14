@@ -338,6 +338,28 @@ preview's page drawn at print size, or the preview itself where it is made at th
 | labels on text 0 | the comic at every level (5 to 57 numbers), Times Square at Easy (1) and Realistic (3) |
 | text CER page | Times Square's preview at Max (made at 1100 px, as before) and its preview and export at Medium; the comic's from Easy on (at 1100 px from Medium on, its export from Hard) |
 
+## Stability
+
+A page should depend on the picture, not on its exact pixels: the same picture saved again as a JPEG, a shade lighter
+or darker, moved by a pixel or a little smaller should give nearly the same page, its lines where they were and its
+legend's colors the same. Otherwise the page a painter gets is partly chance, and a setting moved a notch can change
+more than the setting.
+
+`bench.py run --stability` (from 2.0.97) measures it on seven such changes: lightness L* ±2 and ±5, a JPEG re-encode at
+quality 85, a 1 px shift and a 0.97 scale. For each, the changed picture's page is set against the page, through the
+shift and the scale: **stability F1**, how many of the region boundaries are where they were (within 2 px), as the
+mean over the changes and the least; **Δ regions**, the share by which the number of regions moved; and **colors
+kept**, the share of the legend's colors the changed page has within 2 ΔE00 of (lightness added). See the benchmark
+[`README.md`](README.md#stability).
+
+No target yet: the metric was added to know where the pages stand (foundations C2), and whether to make them steadier
+is a decision of its own.
+
+Where they stand (2.0.96's pages at Medium, preview size): steady on bold lines and flat color, not on photographs
+and paintings. A bold-line cartoon keeps 97-98% of its boundaries and 92-95% of its legend's colors; a photograph's
+page, at the median, 64% of its boundaries and half its colors, the same whichever of the seven changes is made, a
+change of 2 in lightness as much as one of 5.
+
 ## Not measured
 
 - **Printable colors.** The palette is 8-bit sRGB, so it always displays. Which of its colors paper and ink can

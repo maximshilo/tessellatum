@@ -19,6 +19,9 @@ began is in [`REPORT.md`](REPORT.md).
 .venv\Scripts\python benchmarks\bench.py compare main-<commit> worktree-<commit>-dirty
 ```
 
+Add `--stability` to `run` to also score how much a page changes with small changes to its picture (see
+"Stability" below).
+
 Result sets land in `benchmarks/results/<label>/` (git-ignored). Labels default
 to `<ref>-<commit>` or `worktree-<commit>[-dirty]`; name your own with
 `TARGET=LABEL`, e.g. `run WORKTREE=try-smaller-kernel`.
@@ -952,6 +955,43 @@ saved `page.png`, `painted.png` and `regions.npz` of each case):
 | same partition | whether both produced exactly the same regions |
 | boundary F1 | how well region outlines line up, within 2 px (1 = same) |
 | painting ΔE00 | mean color difference between the two finished paintings |
+
+### Stability
+
+`run --stability` (from 2.0.97) asks how much a page depends on the exact pixels of its picture. Besides the case's
+page, it makes a page from each of seven small changes to the picture (`bench_metrics.PERTURBATIONS`), the kind a
+camera, an editor or saving it again makes, with the case's settings, untimed, and sets each against the case's page:
+
+| change | how |
+|---|---|
+| L* +2, −2, +5, −5 | every pixel's CIELAB lightness moved by that much, clipped to 0-100 |
+| JPEG 85 | saved as a JPEG of quality 85 and read back |
+| shift 1 px | the top row and the left column cut off: the picture moved up and left by a pixel |
+| scale 0.97 | resized to 97% (area averaging) |
+
+| metric (`case.json`) | meaning |
+|---|---|
+| stability F1 (`stability_boundary_f1`) | mean boundary F1 over the changes: the changed page's region map set on the case page's pixels (through the crop and the scale, so a moved picture lines up), both cut 3 px in from the edges (`STABILITY_MARGIN_PX`), and their boundaries matched within 2 px, as the agreement metric above. 1 = every line where it was |
+| stability F1 least (`stability_boundary_f1_min`) | the lowest of those |
+| stability Δ regions (`stability_regions_change`) | mean share by which the number of regions moved, either way |
+| stability colors kept (`stability_colors_kept`) | mean share of the legend's colors the changed page's legend has a color within 2 ΔE00 of (`STABILITY_KEPT_DE00`), each paired once, closest pairs first; for a change of lightness, the legend's colors are expected that much lighter or darker |
+
+`case.json` also has each change's own values, under `stability`. The metrics only inform: no tolerance or target
+judges them until a decision to make pages steadier gives them one. A case takes two to three times as long. A
+version without the analysis payload (before 0.1.10) can't be scored for it.
+
+The baseline (2.0.96's pages, unchanged since; the 22 images at Medium, preview size, `c2-stability-baseline`), by
+the images' primary category, median and range over the images:
+
+| images | stability F1 | stability F1 least, lowest | Δ regions | colors kept |
+|---|---|---|---|---|
+| 15 photographs | 0.64 (0.47-0.79) | 0.33 | 8.5% | 50% (32-66%) |
+| 2 paintings (faces) | 0.65 (0.61-0.69) | 0.45 | 8.6% | 55% (54-55%) |
+| 4 cartoons and comics | 0.90 (0.77-0.98) | 0.60 | 4.5% | 80% (68-95%) |
+| the flat scene | 0.99 | 0.92 | 34% (of 8 regions) | 98% |
+
+Each of the seven changes moves a page about as much as any other (median F1 0.64-0.68 for every one), a change of
+2 in lightness as much as one of 5: a photograph's page tips over at the smallest change rather than following it.
 
 ## Scorecard and verdict
 

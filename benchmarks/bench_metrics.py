@@ -1945,3 +1945,143 @@ def partition_identical(map_a: np.ndarray, map_b: np.ndarray) -> bool:
     b = map_b.ravel().astype(np.int64) + 1
     pairs = np.unique(a * (int(b.max()) + 1) + b)
     return len(pairs) == len(np.unique(a)) == len(np.unique(b))
+
+
+# Stability (foundations C2): the same picture changed a little, as a camera, an editor or saving it again might change
+# it, made into a page again and set against the first page. Measured to know where the pipeline stands; it informs and
+# isn't judged (no tolerance or target).
+STABILITY_KEPT_DE00 = 2.0  # a legend color with a counterpart this close in the other legend is kept
+STABILITY_MARGIN_PX = 3  # page pixels along the edges left out of the boundary match, where the two pictures differ
+
+
+@dataclass(frozen=True)
+class Perturbation:
+    """One change made to a picture: its lightness, a JPEG re-encode, a crop or a resize."""
+
+    name: str
+    lightness: float = 0.0  # L* added to every pixel
+    jpeg_quality: int | None = None  # saved as a JPEG of this quality and read back
+    crop_px: int = 0  # pixels cut off the top and the left: the picture moved up and left by as many
+    scale: float = 1.0  # the picture resized by this
+
+
+PERTURBATIONS = (
+    Perturbation("L*+2", lightness=2.0),
+    Perturbation("L*-2", lightness=-2.0),
+    Perturbation("L*+5", lightness=5.0),
+    Perturbation("L*-5", lightness=-5.0),
+    Perturbation("JPEG 85", jpeg_quality=85),
+    Perturbation("shift 1 px", crop_px=1),
+    Perturbation("scale 0.97", scale=0.97),
+)
+
+
+def perturb(image_bgr: np.ndarray, change: Perturbation) -> np.ndarray:
+    """The picture (uint8 BGR) with ``change`` made to it."""
+    image = image_bgr
+    if change.lightness:
+        lab = cv2.cvtColor(image.astype(np.float32) / 255, cv2.COLOR_BGR2Lab)
+        lab[..., 0] = np.clip(lab[..., 0] + change.lightness, 0, 100)
+        image = np.clip(np.rint(cv2.cvtColor(lab, cv2.COLOR_Lab2BGR) * 255), 0, 255).astype(np.uint8)
+    if change.jpeg_quality is not None:
+        _ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, change.jpeg_quality])
+        image = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+    if change.crop_px:
+        image = image[change.crop_px :, change.crop_px :]
+    if change.scale != 1.0:
+        h, w = image.shape[:2]
+        image = cv2.resize(image, (round(w * change.scale), round(h * change.scale)), interpolation=cv2.INTER_AREA)
+    return np.ascontiguousarray(image)
+
+
+def _onto(page: int, source: int, other_page: int, other_source: int, crop_px: int) -> np.ndarray:
+    """For each pixel along one side of a page, the pixel of the other page showing the same point of the picture, the
+    other page made from the picture cropped by ``crop_px`` at its start and resized to ``other_source`` pixels.
+    Coordinates are continuous, a pixel covering [i, i + 1); an index outside the other page has no counterpart."""
+    at = (np.arange(page) + 0.5) * source / page - crop_px  # on the cropped picture
+    at = at * other_source / (source - crop_px)  # on the other picture
+    return np.floor(at * other_page / other_source).astype(np.int64)
+
+
+def page_onto_page(
+    region_id_map: np.ndarray,
+    source_shape: tuple[int, int],
+    other_map: np.ndarray,
+    other_source_shape: tuple[int, int],
+    crop_px: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Two pages' region maps on the first page's pixels, the second made from its picture changed by ``crop_px`` and
+    resized to ``other_source_shape``: both cut to where each shows the picture, ``STABILITY_MARGIN_PX`` in from it."""
+    sides = []
+    for axis in (0, 1):
+        index = _onto(region_id_map.shape[axis], source_shape[axis], other_map.shape[axis], other_source_shape[axis], crop_px)
+        inside = np.flatnonzero((index >= 0) & (index < other_map.shape[axis]))
+        inside = inside[STABILITY_MARGIN_PX : len(inside) - STABILITY_MARGIN_PX]
+        sides.append((inside, index[inside]))
+    (rows, other_rows), (cols, other_cols) = sides
+    return region_id_map[np.ix_(rows, cols)], other_map[np.ix_(other_rows, other_cols)]
+
+
+def colors_kept(
+    legend_bgr: np.ndarray, other_legend_bgr: np.ndarray, lightness: float = 0.0, within: float = STABILITY_KEPT_DE00
+) -> float | None:
+    """Share of a legend's colors the other legend has a color of its own for, within ``within`` ΔE00, each color paired
+    once and the closest pairs first. ``lightness`` is the L* the picture was changed by, added to the first legend's
+    colors before they are compared; None for an empty legend."""
+    first = np.asarray(legend_bgr, dtype=np.uint8).reshape(-1, 3)
+    other = np.asarray(other_legend_bgr, dtype=np.uint8).reshape(-1, 3)
+    if not len(first):
+        return None
+    if not len(other):
+        return 0.0
+    lab = bgr_to_lab_exact(first)
+    lab[:, 0] = np.clip(lab[:, 0] + lightness, 0, 100)
+    distance = ciede2000(lab[:, None, :], bgr_to_lab_exact(other)[None, :, :])
+    paired_first, paired_other = set(), set()
+    for flat in np.argsort(distance, axis=None, kind="stable"):
+        i, j = divmod(int(flat), len(other))
+        if distance[i, j] > within:
+            break
+        if i not in paired_first and j not in paired_other:
+            paired_first.add(i)
+            paired_other.add(j)
+    return len(paired_first) / len(first)
+
+
+def stability_change(
+    region_id_map: np.ndarray,
+    source_shape: tuple[int, int],
+    regions: int,
+    legend_bgr: np.ndarray,
+    other_map: np.ndarray,
+    other_source_shape: tuple[int, int],
+    other_regions: int,
+    other_legend_bgr: np.ndarray,
+    change: Perturbation,
+) -> dict:
+    """How a page made from a picture changed by ``change`` differs from the page made from the picture: where their
+    boundaries lie (boundary F1), how many more or fewer regions it has (a share), and the legend colors it keeps."""
+    first, other = page_onto_page(region_id_map, source_shape, other_map, other_source_shape, change.crop_px)
+    return {
+        "change": change.name,
+        "boundary_f1": boundary_f1(first, other),
+        "regions": int(other_regions),
+        "regions_change": (other_regions - regions) / regions if regions else None,
+        "colors_kept": colors_kept(legend_bgr, other_legend_bgr, change.lightness),
+    }
+
+
+def stability_scores(changes: list[dict]) -> dict[str, float | None]:
+    """The case's stability over its changed pictures (``stability_change``): the mean and the least boundary F1, the
+    mean share by which the number of regions moved either way, and the mean share of legend colors kept."""
+
+    def values(key: str) -> list[float]:
+        return [change[key] for change in changes if change.get(key) is not None]
+
+    f1, moved, kept = values("boundary_f1"), [abs(v) for v in values("regions_change")], values("colors_kept")
+    return {
+        "stability_boundary_f1": float(np.mean(f1)) if f1 else None,
+        "stability_boundary_f1_min": float(min(f1)) if f1 else None,
+        "stability_regions_change": float(np.mean(moved)) if moved else None,
+        "stability_colors_kept": float(np.mean(kept)) if kept else None,
+    }
