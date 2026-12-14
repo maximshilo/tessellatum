@@ -96,7 +96,7 @@ def test_the_page_s_colors_become_the_paints_and_the_next_page_takes_only_them(w
 def test_using_the_colors_is_one_step_to_undo(window, tmp_path):
     _open(window, tmp_path, 0)
     before = window.controls.snapshot()
-    window.use_colors_as_paints()
+    window.edits.use_colors_as_paints()
     _app.processEvents()
     assert window.history.undo_text().endswith("Use These Colors as My Paints")
     window.undo()
@@ -107,7 +107,7 @@ def test_using_the_colors_is_one_step_to_undo(window, tmp_path):
 
 def test_the_paints_are_named_as_the_legend_names_them(window, tmp_path):
     _open(window, tmp_path, 0)
-    paints = window.page_colors_as_paints()
+    paints = window.edits.page_colors_as_paints()
     names = [name for name, _rgb in paints]
     assert len(set(names)) == len(names)  # a name the legend gives twice is told apart by its hex
     page = window.current_page
@@ -203,7 +203,7 @@ def test_a_color_changed_is_another_on_the_page_its_number_kept_and_undone_in_on
     before = window.current_page
     window.inspector.select(1)
     _app.processEvents()
-    window.change_color((255, 0, 255))
+    window.edits.change_color((255, 0, 255))
     _settle(window)
     page = window.current_page
     assert window.controls.edits()[-1].kind == CHANGE_COLOR
@@ -221,9 +221,9 @@ def test_a_color_merged_into_another_leaves_the_legend_a_color_shorter(window, t
     before = window.current_page
     window.inspector.select(0)
     _app.processEvents()
-    window._fill_merge_color_menu()
+    window.edits._fill_merge_color_menu()
     assert len(window.merge_color_menu.actions()) == len(before.palette_rgb) - 1  # every other color
-    window.merge_color(2)
+    window.edits.merge_color(2)
     _settle(window)
     assert window.controls.edits()[-1].kind == MERGE_COLORS
     assert len(window.current_page.palette_rgb) == len(before.palette_rgb) - 1
@@ -234,7 +234,7 @@ def test_a_project_keeps_a_changed_color(window, tmp_path):
     _open(window, tmp_path, 0)
     window.inspector.select(1)
     _app.processEvents()
-    window.change_color((255, 0, 255))
+    window.edits.change_color((255, 0, 255))
     _settle(window)
     path = tmp_path / "colors.tessellatum"
     source = (tmp_path / "picture-0.png").read_bytes()
