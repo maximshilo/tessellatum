@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.app import project as projects  # noqa: E402
 from tessellatum.app.project import ProjectError  # noqa: E402
-from tessellatum.app.snapshot import MY_PAINTS, DocumentSettings, ExportOptions  # noqa: E402
+from tessellatum.app.snapshot import CHOICE_FIELDS, MY_PAINTS, DocumentSettings, ExportOptions  # noqa: E402
 from tessellatum.core import pipeline, settings  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
 from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit  # noqa: E402
@@ -119,6 +119,18 @@ def test_the_manifest_names_every_setting_by_its_registry_name(tmp_path):
     assert set(info["settings"]["values"]) == {s.name for s in settings.SETTINGS}
     assert info["source"]["member"] == "source.png" and names == {"manifest.json", "source.png", "thumbnail.png"}
     assert Image.open(io.BytesIO(projects.read_thumbnail(path))).size[0] <= projects.THUMBNAIL_EDGE
+
+
+def test_every_text_choice_and_switch_of_the_registry_is_kept_by_its_documents_field(tmp_path):
+    """Which choices a project keeps is read from the registry (``snapshot.choice_fields``): a new choice is kept with
+    nothing listed in ``project``. The paints and colors, lists, are kept apart."""
+    path = tmp_path / "work.tessellatum"
+    _save(path)
+    with zipfile.ZipFile(path) as archive:
+        kept = json.loads(archive.read(projects.MANIFEST))["settings"]
+    field = {entry: name for name, entry in CHOICE_FIELDS.items()}
+    assert set(kept["choices"]) == {field[c.name] for c in settings.CHOICES if c.kind == settings.ENUM}
+    assert set(kept["switches"]) == {field[c.name] for c in settings.CHOICES if c.kind == settings.BOOL}
 
 
 def test_a_project_saved_before_tiling_opens_printing_on_its_paper(tmp_path):
