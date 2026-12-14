@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.98] - 2026-12-14
+
+### Added
+- A benchmark smoke test in CI: the **benchmark** workflow makes the cat's face and the bold-line girl at Medium on
+  Linux, for every pull request that touches the pipeline, and checks every judged quality metric against the numbers
+  committed in `benchmarks/smoke.json`, each within three times its measured noise. It also makes a Leave blank page
+  from the checkout and from the same commit as a git ref, which must be the same page: the check that would have
+  caught a ref's runs lacking the cut-out model before 2.0.84. `benchmarks/smoke.py` checks, compares and records the
+  numbers, which are the Linux runner's own: a photograph's page differs a little on Windows, its Leave blank page
+  more (the cut-out's ONNX Runtime arithmetic). No page changes.
+
 ## [2.0.97] - 2026-12-14
 
 ### Added

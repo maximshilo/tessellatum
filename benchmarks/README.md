@@ -178,6 +178,38 @@ before; D-030's grays) and with every step of the pipeline's
 `Handling` on -- line art, the detail on faces and the subject, the text. From
 0.1.43 the app lets the user change both; the harness measures the defaults.
 
+## Smoke test
+
+The **benchmark** workflow (`.github/workflows/benchmark.yml`, from 2.0.98) runs a small benchmark on Linux for every
+pull request and push to `main` that touches `src/`, `benchmarks/`, the sample images or `pyproject.toml`, in a few
+minutes:
+
+- the cat's face (a photograph, with a face and a subject) and the bold-line girl (line art) at Medium, preview size,
+  As is, and the cat's face again with Leave blank, one run each, untimed;
+- `smoke.py check`: every quality metric with a tolerance (the report's columns with a `sigma`) within its tolerance of
+  the number committed in `benchmarks/smoke.json`: three times its measured noise at the case's size, as the
+  verdict's regressions are judged, a share of the number for a relative metric. Metrics that only inform are left
+  out;
+- `smoke.py same`: the Leave blank page made from the checkout and from the same commit as a git ref (`HEAD`, through
+  `git archive`) must be the same page, byte for byte. A ref's run once lacked the git-ignored cut-out model (fixed in
+  2.0.84), so its Leave blank pages left nothing blank and every comparison against it measured that.
+
+The numbers are the Linux runner's own. Pages made on Windows or macOS differ a little from Linux's (the photograph's
+by a few thousandths in ΔE00, its Leave blank page more, since ONNX Runtime's arithmetic for the cut-out isn't the
+same on every processor and system; the line art not at all), enough to miss a count whose tolerance is 0. So a
+change meant to alter these pages records the runner's numbers: when the check fails, the workflow uploads its pages
+and the numbers it measured (`benchmark-smoke`, its `smoke.json`); look at the pages, then commit that `smoke.json`
+as `benchmarks/smoke.json` in the same pull request:
+
+```
+gh run download <run id> -n benchmark-smoke -D smoke-artifact
+copy smoke-artifact\smoke.json benchmarks\smoke.json
+```
+
+`smoke.py record SET ...` writes the numbers of result sets made anywhere, for a check run on the same system. It is
+a smoke test, not the benchmark: two images can't show a regression the 22 would, and a change to the pipeline is
+still benchmarked in full against the branch it merges into.
+
 ## Image manifest
 
 `tests/sample_images/manifest.json` records what each benchmark image is and

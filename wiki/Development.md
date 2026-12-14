@@ -9,7 +9,8 @@
   branch off `main`.
 - Bump the version in both `pyproject.toml` and `src/tessellatum/__init__.py`, and add an entry to `CHANGELOG.md`.
 - Push the branch and open a pull request. The **tests** workflow runs the suite on Windows, Linux and macOS for every
-  pull request, into `main` or a milestone's branch, and every push to `main`.
+  pull request, into `main` or a milestone's branch, and every push to `main`. The **benchmark** workflow makes a few
+  benchmark pages on Linux and checks their quality metrics against committed numbers (see Benchmarks below).
 - Changes to the pipeline (`src/tessellatum/core/`) are benchmarked for speed and quality against the branch they
   merge into before review.
 
@@ -173,6 +174,7 @@ What has been checked where:
 | Test suite | every pull request | every pull request | every pull request |
 | Test suite, oldest dependency versions (Python 3.11) | | | every pull request |
 | Test suite, newest dependency versions | every week (**newest**) | | every week (**newest**) |
+| Benchmark smoke test (two images' quality, a ref's page) | | | every pull request touching the pipeline (**benchmark**) |
 | Standalone build and self-test | every release, and every pull request touching the packaging | same | same |
 | Layout at 100-200%, both themes | `check_layout.py`, 1280×720 to 3840×2160 | the **layout** workflow, to 2560×1440 | the **layout** workflow, to 2560×1440 |
 | Pseudo-locale (strings 40% longer) | locally and in CI | in CI | in CI |
@@ -190,7 +192,10 @@ What has been checked where:
 ```
 
 See [Quality and performance](Quality-and-Performance) for what is measured, and `benchmarks/README.md` for every
-metric and tolerance.
+metric and tolerance. The **benchmark** workflow's smoke test checks two images' pages against the numbers in
+`benchmarks/smoke.json`, each within its tolerance. They are the Linux runner's numbers, since pages differ a little
+between systems; a change meant to alter those pages commits the numbers the failing run uploads
+(`benchmarks/README.md`, "Smoke test").
 
 ## Releasing
 
