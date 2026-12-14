@@ -67,6 +67,78 @@ is gone as vanished rather than deleting them. Two checks help a translation:
 The tests check that every string the interface asks for is in the catalog and that the pseudo-locale leaves no English
 shown (`tests/test_i18n.py`).
 
+## Adding to the app
+
+The registry (`core/settings.py`) is the one list of the settings: the panel, the presets, undo, projects, recovery,
+the search, the Python API, the command line and the [Settings reference](Settings-Reference) are made from it. What a
+new setting, stage or edit needs is below, each step with the test that notices when it is missing.
+
+### A setting
+
+1. **Its entry in `core/settings.py`.** A number is a `Setting` (its owner, range, step, unit and tooltip); a switch is
+   a `Choice` of kind `BOOL`, named in `SWITCHES`. Either also has its line in the registry's descriptions: its
+   category and section in the panel, its level, its unit kind, the words it is searched by, and when it means nothing.
+   *Checked by* `tests/test_registry.py` (every entry described, every field of the owners a setting or a choice's).
+2. **Its field on the object it sets.** `Handling` (`core/pipeline.py`), `DifficultyParams` (`core/difficulty.py`, set
+   by the presets), `PageStyle` (`core/render.py`) or `FactsSettings` (`core/page_facts.py`). A switch, or any choice,
+   also has its field in `DocumentSettings` and its line in `CHOICE_FIELDS` (`app/snapshot.py`); what a project keeps
+   and what the API takes are read from it. *Checked by* `tests/test_settings.py` (every field the pipeline takes is
+   offered or set otherwise) and `tests/test_project.py` (every choice kept).
+3. **The stage that reads it declares it** in its `reads` (`handling.name`, say; see below), then the code that uses
+   it. *Checked by* the stage itself: reading a field it doesn't declare raises `UndeclaredRead`.
+4. **The version, and the reference made again:** `.venv\Scripts\python docs\make_settings_reference.py` brings
+   [Settings reference](Settings-Reference) up to date. *Checked by* `tests/test_settings_reference.py`.
+
+A number then has its slider in its section of the panel, and a switch its checkbox, with nothing written for them in
+the interface: a new number touches three source files (the registry, the module that owns it, the version), a switch
+four (and `app/snapshot.py`), plus the code that uses it. A choice of one of a list, or anything shown otherwise, also
+needs its widget in `gui/controls_panel.py`: made, named in `choice_widgets` (where the panel places it, by its
+section), kept in the settings store, and read into and out of a snapshot (`tests/test_registry.py` checks every
+choice has a widget).
+
+### A pipeline stage
+
+A page is made in stages (`core/stages.py`). A stage's result has a key made of what it was made from: its inputs'
+keys, the values it was given and the settings fields it declares. A cached stage is kept under that key, so it is made
+again exactly when one of those changes, and no key is written by hand.
+
+1. **Its step:** a function given its inputs' values, its values, and a guarded copy of each settings object it reads
+   (`params`, `handling`, `style`), in `core/pipeline.py` or the module that does the work.
+2. **Its `Stage(name, step, reads=..., cached=..., cancellable=...)`** beside the others in `core/pipeline.py`. `reads`
+   lists every field the step reads (`params.num_colors`, `handling.text`, `style.tone`).
+3. **Run where it belongs.** `_make_page` is the order of the page's parts (`_seen`, `_colors`, `_cut`, `_drawn`); each
+   runs its stages with `Stage.run(cache, image, *inputs, settings=..., check_cancelled=...)`.
+4. **If the painter waits for it,** its key and words in `pipeline.STAGES`, which the status bar shows as the page is
+   made, started with `stages.start(key)`.
+
+*Checked by* `tests/test_stages.py` (keys, the read guard, and no key written by hand anywhere in the pipeline),
+`tests/test_stage_cache.py` (the stages announced in order, made again when what they read changes, and the page the
+same made from kept stages as from scratch), `tests/test_regions_equivalence.py` (the region and rendering stages
+pixel for pixel against `tests/reference_impl.py`) and `tests/test_page_properties.py` (the page's rules). A change to
+the pipeline is also benchmarked against the branch it merges into (below).
+
+### An edit kind
+
+1. **`core/edits.py`:** its name in `KINDS` (and in `COLORED` if it carries a color), how many points it takes
+   (`_POINTS`), and what it does in `apply_edits`, with a reason for each way it can miss (`NO_REGION`, `TOO_THIN`...).
+2. **`gui/region_edits.py`:** how the edits list says it (`EditRow.text`), and its reasons in words (`reason_text`).
+3. **`gui/edit_controller.py`:** the tool or command that makes it, with the command in `gui/actions.py`.
+4. **`app/project.py`:** nothing, if it is a kind, its points and a color. A new field is read and checked there, and an
+   edit an older version of the app couldn't read raises `FORMAT_VERSION`.
+
+*Checked by* `tests/test_edits.py` (what it does to the regions), `tests/test_region_editor.py` (the tool on the
+window), `tests/test_frame.py` (kept on the picture whatever its framing) and `tests/test_project.py` (kept in a
+project).
+
+### The window
+
+`gui/main_window.py` builds and lays out the widgets; its work is in five controllers, each a plain class that reads the
+window as its host: `page_controller` (pages made, their freshness, the pages kept), `file_controller` (opening,
+saving, recovery), `export_controller`, `brush_controller` and `edit_controller`. A controller asks the window for its
+dialogs (`ask_open_path`, `ask_export_path`, `_ask_unsaved`...), which tests answer in the window's place, and has
+tests of its own with a fake host (`tests/test_*_controller.py`). `tests/test_main_window.py` checks that every
+`window.x.y` the app's start-up names is there, since no test starts the app itself.
+
 ## Layout at every size
 
 ```

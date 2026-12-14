@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.96] - 2026-12-14
+
+### Changed
+- A new setting asks for fewer files. The Python API's names for the choices and the choices and switches a project
+  keeps are read from the one list of them (`snapshot.CHOICE_FIELDS`) rather than listed again, and the panel's
+  switches start from the registry's defaults, so a new switch needs nothing in the interface. Measured on throwaway
+  settings: a number touches three source files and a switch four, with the version (a switch touched seven before).
+  A project lists its choices in the registry's order; projects read as before, old and new.
+- The Development page of the wiki says what a new setting, pipeline stage or edit kind needs, step by step, with the
+  test that notices each step missing, and how the window's controllers fit.
+
 ## [2.0.95] - 2026-12-14
 
 ### Changed

@@ -72,14 +72,22 @@ def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_
     return values
 
 
-# Each choice's field here, and its entry in the registry.
-_CHOICE_FIELDS = {
+# Each choice's field here, and its entry in the registry: the one list of them kept by hand (the API's names and a
+# project's choices and switches are read from it, see ``choice_fields``).
+CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
     "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
     "look_colors": "look_colors", "subject_in_color": "subject_in_color", "fewest_paints": "fewest_paints",
     "always_use": "always_use",
 }
+_FIELD_OF = {entry: name for name, entry in CHOICE_FIELDS.items()}
+
+
+def choice_fields(kind: str) -> tuple[str, ...]:
+    """The document's fields of the registry's choices of ``kind`` (``ENUM``, ``BOOL`` or ``PAINTS``), in its order:
+    what a project keeps as its text choices, and as its switches."""
+    return tuple(_FIELD_OF[choice.name] for choice in settings.CHOICES if choice.kind == kind)
 
 
 @dataclass(frozen=True)
@@ -120,7 +128,7 @@ class DocumentSettings:
         missing = {s.name for s in settings.SETTINGS} - set(self.values)
         if missing:
             raise ValueError(f"no value for {', '.join(sorted(missing))}")
-        for name, entry in _CHOICE_FIELDS.items():
+        for name, entry in CHOICE_FIELDS.items():
             if name == "preset" and isinstance(self.preset, str) and self.preset.strip():
                 continue  # a built-in preset, Custom, or a preset of one's own (``app.presets``): any name
             reason = settings.choice(entry).check(getattr(self, name))
@@ -135,7 +143,7 @@ class DocumentSettings:
 
     def chosen(self) -> dict:
         """The choices, by their registry names: what the registry's enablement reads (``disabled_reason``)."""
-        return {entry: getattr(self, name) for name, entry in _CHOICE_FIELDS.items()}
+        return {entry: getattr(self, name) for name, entry in CHOICE_FIELDS.items()}
 
     def __eq__(self, other):
         if not isinstance(other, DocumentSettings):
@@ -234,7 +242,7 @@ class DocumentSettings:
             if made.values[s.name] != self.values[s.name] and not (preset and s.owner == settings.DIFFICULTY)
             and s.owner != settings.FACTS  # the page facts' assumptions change nothing about the page
         ]
-        for name, entry in _CHOICE_FIELDS.items():
+        for name, entry in CHOICE_FIELDS.items():
             if entry not in ("legend_detail", "legend_facts", "fewest_paints", "preset") and getattr(made, name) != getattr(self, name):
                 names.append(entry)
         if made.strokes != self.strokes:
@@ -259,7 +267,7 @@ class DocumentSettings:
         width"), the difficulty or the tone picked ("Difficulty: Hard"), or how many settings changed."""
         values = [s.label for s in settings.SETTINGS if before.values[s.name] != self.values[s.name]]
         choices = [
-            settings.choice(entry).label for name, entry in _CHOICE_FIELDS.items()
+            settings.choice(entry).label for name, entry in CHOICE_FIELDS.items()
             if entry not in ("preset", "tone") and getattr(before, name) != getattr(self, name)
         ]
         if len(values) == 1 and not choices:

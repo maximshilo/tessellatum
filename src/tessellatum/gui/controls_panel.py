@@ -450,14 +450,16 @@ class ControlsPanel(QWidget):
         self.always_use_button.setAccessibleName(translate("controls_panel", "The colors the page always has"))
         self.always_use_button.setToolTip(term(settings.ALWAYS_USE_TOOLTIP))
 
+        # The pipeline's switches (``settings.SWITCHES``), each a checkbox made, placed, kept and read from the registry.
         self._switches: dict[str, QCheckBox] = {}
         for name in settings.SWITCHES:
             check = QCheckBox(term(settings.choice(name).label))
             check.setToolTip(term(settings.choice(name).tooltip))
+            check.setChecked(settings.choice(name).default)
             self._switches[name] = check
-        self.line_art_check, self.detail_check, self.text_check = (self._switches[n] for n in settings.SWITCHES)
-        for check in self._switches.values():
-            check.setChecked(True)
+        self.line_art_check = self._switches["line_art"]
+        self.detail_check = self._switches["detail"]
+        self.text_check = self._switches["text"]
         self.background_combo = SegmentedControl()
         self.background_combo.addItems(list(BACKGROUNDS))
         for index, name in enumerate(BACKGROUNDS):
@@ -1212,8 +1214,8 @@ class ControlsPanel(QWidget):
             self.mix_check.setChecked(False)
             self.subject_color_check.setChecked(False)
             self._show_paints()
-            for check in self._switches.values():
-                check.setChecked(True)
+            for name, check in self._switches.items():
+                check.setChecked(settings.choice(name).default)
             self.background_combo.setCurrentText(AS_IS)
             self.look_combo.setCurrentText(looks.COLORS)
             self._look_colors = ()

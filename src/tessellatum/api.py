@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Callable
 
 from tessellatum import __version__
-from tessellatum.app import exporting
+from tessellatum.app import exporting, snapshot
 from tessellatum.app import project as projects
 from tessellatum.app.errors import Cancelled, PictureError, SettingsError, TessellatumError, WriteError
 from tessellatum.app.exporting import Warning as ExportWarning
@@ -155,12 +155,9 @@ class SettingInfo:
     preset_owned: bool = False
 
 
-# The document's field for each choice of the registry (``snapshot._CHOICE_FIELDS``, the other way round).
-_FIELDS = {"preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend_detail": "legend",
-           "colors_from": "colors_from", "mix_paints": "mix", "line_art": "line_art", "detail": "detail",
-           "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
-           "look_colors": "look_colors", "subject_in_color": "subject_in_color",
-           "fewest_paints": "fewest_paints", "always_use": "always_use"}
+# The document's field for each choice of the registry (``snapshot.CHOICE_FIELDS``, the other way round), but the
+# paints: a list, set in a settings file.
+_FIELDS = {entry: name for name, entry in snapshot.CHOICE_FIELDS.items() if entry != "paints"}
 
 
 def setting_names() -> list[SettingInfo]:
