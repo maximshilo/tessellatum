@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.97] - 2026-12-14
+
+### Added
+- The benchmark measures how steady a page is: `bench.py run --stability` also makes a page from seven small changes to
+  the picture (L* ±2 and ±5, a JPEG re-encode at quality 85, a 1 px shift, a 0.97 scale) and scores how far each is from
+  the case's page: where the region boundaries lie (boundary F1, through the shift and the scale), how many regions
+  there are, and which legend colors are kept. It informs only, with no tolerance or target.
+  Its baseline, on the 22 benchmark images at Medium: bold-line cartoons keep 97-98% of their boundaries and most of
+  their colors; a photograph's page, at the median, 64% of its boundaries and half its legend's colors, whichever of
+  the changes is made. No page changes.
+
 ## [2.0.96] - 2026-12-14
 
 ### Changed

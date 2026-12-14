@@ -419,6 +419,12 @@ def main() -> int:
     parser.add_argument("--paper", default="A4", help="the sheet the page is made for and measured on (from 1.0.9)")
     parser.add_argument("--background", default="As is", help="the Background choice the page is made with (2.0.12)")
     parser.add_argument("--look", default="Colors", help="the Look the page is made in, and scored against (2.0.70)")
+    parser.add_argument(
+        "--stability",
+        action="store_true",
+        help="also make a page from each of the picture's small changes (bench_metrics.PERTURBATIONS) and score how "
+        "much it differs from the page",
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
@@ -500,17 +506,23 @@ def main() -> int:
             return 2
         page_options["handling"] = dataclasses.replace(page_options.get("handling", Handling()), look=args.look)
 
-    def run_once(collect_analysis: bool = False):
+    def run_once(collect_analysis: bool = False, picture: np.ndarray | None = None, edge: int | None = None):
+        """Make the page, of ``picture`` at ``edge`` px if given (a changed picture, for its stability)."""
         probe.reset()
         # A fresh copy per run, so a pipeline that caches work per image object
         # can't turn repeats into cache hits.
-        fresh = image_bgr.copy()
+        fresh = (image_bgr if picture is None else picture).copy()
         options = {"collect_analysis": True, **page_options} if collect_analysis else dict(page_options)
         if has_vector and args.long_edge != "preview":
             options["vector"] = True  # an export is measured as its PDF lays it out (from 1.0.8)
         started = time.perf_counter()
         result = pipeline.generate(
-            fresh, params, long_edge, progress_callback=lambda _pct: None, should_cancel=lambda: False, **options
+            fresh,
+            params,
+            long_edge if edge is None else edge,
+            progress_callback=lambda _pct: None,
+            should_cancel=lambda: False,
+            **options,
         )
         total = time.perf_counter() - started
         return result, {"total_s": total, "stages_s": dict(probe.timings)}
@@ -722,6 +734,32 @@ def main() -> int:
         Image.fromarray(np.ascontiguousarray(painted[:, :, ::-1])).save(args.out / "painted.png")
         np.savez_compressed(args.out / "regions.npz", region_id_map=page_data.region_id_map)
 
+    stability = None
+    if args.stability:
+        if page_data is None or page_data.source != "analysis":
+            print("this version's pages can't be read for their stability (no analysis)", file=sys.stderr)
+            return 2
+        stability = []
+        asked_paper = bm.print_size.PAPERS[args.paper] if args.paper != "A4" else None
+        for change in bm.PERTURBATIONS:  # untimed, one page each, made as the case's page is
+            changed = bm.perturb(image_bgr, change)
+            other = run_once(True, changed, asked_long_edge(args.long_edge, pipeline, changed, params, asked_paper))[0]
+            other_data = page_data_from_analysis(other.analysis)
+            stability.append(
+                bm.stability_change(
+                    page_data.region_id_map,
+                    image_bgr.shape[:2],
+                    int(result.num_regions),
+                    page_data.legend_bgr,
+                    other_data.region_id_map,
+                    changed.shape[:2],
+                    int(other.num_regions),
+                    other_data.legend_bgr,
+                    change,
+                )
+            )
+        quality.update(bm.stability_scores(stability))
+
     case = {
         "case": args.out.name,
         "image": args.image.name,
@@ -761,6 +799,8 @@ def main() -> int:
         "text_blocks": text_blocks,  # each annotated text block's string, and what OCR read on each layer
         "found_text": found_text,  # the lines of text the pipeline found, on the page: box corners, score
         "text_matches": text_matches,  # each annotated text block's string and how much of its box is text found
+        # With --stability, how the page of each small change to the picture differs from it (stability_change).
+        "stability": stability,
     }
     (args.out / "case.json").write_text(json.dumps(case, indent=2), encoding="utf-8")
     return 0

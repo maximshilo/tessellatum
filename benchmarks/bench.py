@@ -102,6 +102,13 @@ def main(argv: list[str] | None = None) -> int:
         help="the Look every page is made in (from 2.0.70: Colors, Grays), and scored against: the picture in that "
         "look, since a page in grays against the picture in colors is all error",
     )
+    run_p.add_argument(
+        "--stability",
+        action="store_true",
+        help="also make a page from each of seven small changes to the picture (lightness, a JPEG re-encode, a 1 px "
+        "shift, a 0.97 scale) and score how much it differs from the case's page; untimed, but each case takes two "
+        "to three times as long",
+    )
     run_p.add_argument("--timeout", type=float, default=1800.0, help="seconds before a case is killed and recorded as a timeout")
     run_p.add_argument(
         "--append",
@@ -206,7 +213,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "machine": _machine_info(),
                 "settings": {"threads": args.threads, "paper": args.paper, "background": args.background,
-                             "look": args.look},
+                             "look": args.look, "stability": args.stability},
                 "cases": results,
             }
             (out_dir / "results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -244,6 +251,8 @@ def _run_case(
         cmd += ["--background", args.background]
     if args.look != "Colors":
         cmd += ["--look", args.look]
+    if args.stability:
+        cmd += ["--stability"]
     try:
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=args.timeout)
     except subprocess.TimeoutExpired:

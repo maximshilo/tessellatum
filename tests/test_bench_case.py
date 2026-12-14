@@ -739,3 +739,33 @@ def test_the_cut_out_is_scored_only_with_a_mask_and_a_version_that_has_it(tmp_pa
     (tmp_path / "subjects").mkdir()
     (tmp_path / "subjects" / "lion.png").write_bytes(b"")
     assert bench_case.cutout_scores(SimpleNamespace(), None, (40, 60), image) == none  # no cut-out in that version
+
+
+def test_case_runner_scores_the_page_s_stability_over_the_picture_s_small_changes(tmp_path):
+    image = _drawing(tmp_path)
+    out = tmp_path / "case"
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "benchmarks" / "bench_case.py"),
+            *_case_arguments(image, out, repeats=1),
+            "--stability",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    case = json.loads((out / "case.json").read_text(encoding="utf-8"))
+    assert [change["change"] for change in case["stability"]] == [change.name for change in bm.PERTURBATIONS]
+    assert len(case["runs"]) == 1  # the changed pictures' pages aren't timed
+    quality = case["quality"]
+    # A square in a frame: its lines stay where they were...
+    assert quality["stability_boundary_f1"] > 0.9 and quality["stability_boundary_f1_min"] <= quality["stability_boundary_f1"]
+    assert quality["stability_regions_change"] >= 0 and 0.0 <= quality["stability_colors_kept"] <= 1.0
+    # ...and its flat colors made lighter or darker are the same regions in the same colors, made lighter or darker.
+    lighter_or_darker = [change for change in case["stability"] if change["change"].startswith("L*")]
+    assert len(lighter_or_darker) == 4
+    assert all(change["regions_change"] == 0 and change["colors_kept"] == 1 for change in lighter_or_darker)
