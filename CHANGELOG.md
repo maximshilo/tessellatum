@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.99] - 2026-12-14
+
+### Changed
+- The wiki's Development page lists the dependency traps the project has found: what OpenCV 5 dropped, its ONNX engine
+  that runs OpenCV's own, ONNX Runtime's memory arena and its arithmetic that differs between systems, a model card's
+  preprocessing, the precise distance transform's last bit, numba's per-file cache, PDFium's cell limit, QtPdf's
+  clipped render, Qt's offscreen fonts and what `git archive` leaves out. Each is the symptom and the rule the code
+  follows.
+- `MODELS.md` says how a model is replaced: in the source, or the downloaded one.
+
 ## [2.0.98] - 2026-12-14
 
 ### Added

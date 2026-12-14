@@ -44,6 +44,50 @@ so a test checks layout by relation (a row stacks where it doesn't fit; the insp
 by pixels; what the window looks like is checked on a desktop session, below. `tests/test_parity.py` holds the
 window to every capability the app had before its workspace was rebuilt (1.0.21): each is still reachable.
 
+## Dependency traps
+
+What the libraries do that their documentation doesn't say, each found the hard way. Each is the symptom, then the
+rule the code follows.
+
+- **OpenCV 5 dropped the cascades.** `cv2.CascadeClassifier`, `cv2.groupRectangles`, the cascade files and
+  `cv2.saliency` are gone. The anime-face cascade runs on the app's own kernel (`core/faces.py`), checked against
+  OpenCV 4's outputs recorded from a scratch environment (inputs made with NumPy alone, so both versions see the same
+  pixels). Compare a re-implementation of a removed API that way, and read OpenCV 4's source when outputs differ.
+- **OpenCV 5's `cv2.dnn.ENGINE_ORT` loads without error and runs OpenCV's own engine:** the pip wheel is built
+  without ONNX Runtime (`cv2.getBuildInformation()` says so). A model that loads proves nothing. Models that need
+  ONNX Runtime are run by it directly (`core/text.py`, the cut-out in `core/subject.py`).
+- **ONNX Runtime keeps its CPU memory arena.** With the arena on (the default), a session held about 1 GB after
+  pictures of a dozen sizes; off, about 40 MB, for about 10% more time and the same output. Every session turns it off
+  (`enable_cpu_mem_arena = False`). Measure a model's memory over several input sizes, not one.
+- **ONNX Runtime's arithmetic differs between systems.** The cut-out's mask differs slightly on Linux and Windows, so
+  a Leave blank page does too (the smoke test's cat: 476 regions on Linux, 533 on Windows); pages without it differ
+  far less, line art not at all. Numbers that have to match exactly are recorded on the system that checks them
+  (`benchmarks/smoke.json` is the Linux runner's).
+- **A model's own preprocessing is in its model card,** not in the wrapper that usually runs it: PP-OCRv6's
+  `inference.yml` asks for ImageNet's mean and deviation where RapidOCR feeds it 0.5 and 0.5, and finds clearly more
+  text that way. Read the card before measuring a model through a wrapper.
+- **OpenCV's precise distance transform varies in its last bit.** `cv2.distanceTransform` with `DIST_MASK_PRECISE`
+  can return the same distance one unit in the last place apart on repeated calls with the same input, so an `argmax`
+  over it picks either of two equally far pixels and the page stops being the same twice. Its distances are square
+  roots of whole numbers: compare them squared and rounded (`labels._farthest`), so ties go to the first pixel in
+  reading order. The benchmark flags a case whose repeats differ.
+- **numba's cache is per source file.** Editing anything in `core/kernels.py` makes the next process recompile every
+  kernel it calls, which can double the first page's time. A slowdown on the first page after touching the kernels is
+  compilation: warm up before timing (the benchmark does a warm-up run per case).
+- **PDFium drops what a path costs past its cell limit.** Its rasterizer keeps at most 1024 x 4096 coverage cells per
+  path and silently drops the rest, filling the row where it stopped to the page's edge. `core/export.py` keeps every
+  path within `PATH_CELL_BUDGET` (`_stroke_groups`, `_nests`, `_fill_bands`); a new large path in the PDF goes through
+  them. To check a large render, render the same PDF in tiles through a swapped `/MediaBox` and compare.
+- **QtPdf's clipped render is offset.** `setScaledClipRect` renders the clip 3-28 device pixels from where a whole
+  sheet puts it, growing with the distance from the corner. Widths read from a clip are right, positions aren't: a test
+  that checks positions renders the whole sheet (`tests/pdf_reading.py`).
+- **Qt's offscreen platform has no fonts.** Every glyph is a box, so a screenshot shows nothing readable, though tests
+  that read a widget's text work. To look at a widget, build it on the native platform and `grab()` it without
+  `show()` (see "Layout at every size" and "Screenshots").
+- **`git archive` leaves out what git ignores.** A git ref's benchmark run is extracted that way, so it lacked the
+  downloaded cut-out model and its Leave blank pages left nothing blank (until 2.0.84). The harness now copies the
+  checkout's downloaded models in, and the **benchmark** workflow checks a ref's page is the checkout's.
+
 ## Translations
 
 Every string the interface shows goes through `gui.i18n.translate(context, text)` (Qt's
