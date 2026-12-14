@@ -398,6 +398,7 @@ def render_page(
             regions, seen, coverage == 0, spacing, detail, text=lettering_area if lettered else None,
             check_cancelled=check_cancelled,
         )
+        labels = labels[::2]  # SCRATCH: a deliberately broken page (every other number dropped), never merged
     if detail is not None and any(label.clears for label in labels):
         ink = ink & ~cleared(labels, detail, spacing.label_gap_px)
         coverage = all_ink(ink)
