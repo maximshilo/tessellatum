@@ -119,7 +119,7 @@ def screenshot_set(out: Path) -> None:
                 written.append(name)
 
     each("welcome", window.grab)
-    window.open_path(PICTURE)
+    window.files.open_path(PICTURE)
     window.generate_preview()
     _wait(app, window)
     window.show_activity("Generation")

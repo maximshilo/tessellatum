@@ -334,7 +334,7 @@ def test_the_api_writes_what_the_window_exports(tmp_path, picture_path, monkeypa
                 assert time.monotonic() < deadline
                 time.sleep(0.005)
 
-        window.open_path(picture_path)
+        window.files.open_path(picture_path)
         controls = window.controls
         controls.preset_combo.setCurrentText("Beginner")
         controls.set_paints(PAINTS)

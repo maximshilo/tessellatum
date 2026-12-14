@@ -144,7 +144,7 @@ def window(monkeypatch, tmp_path):
     window.resize(1400, 860)
     window.show()
     _app.processEvents()
-    window.open_path(_picture_file(tmp_path / "patches.png"))
+    window.files.open_path(_picture_file(tmp_path / "patches.png"))
     window.generate_preview()
     _settle(window)
     yield window
@@ -331,6 +331,6 @@ def test_the_zoom_is_under_the_page(window):
     assert window.version_bar.parentWidget() is window.canvas_bar
     assert window.canvas_footer.isVisible() and window.zoom_bar.isVisible()
     assert window.canvas_footer.geometry().top() >= window.canvas_stack.geometry().bottom()
-    window.close_document()
+    window.files.close_document()
     _settle(window)
     assert window.canvas_stack.currentWidget() is window.welcome and window.canvas_footer.isHidden()

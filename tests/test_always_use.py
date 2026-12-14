@@ -209,7 +209,7 @@ def test_the_panel_offers_always_use_only_with_the_picture_s_colors(window):
 def test_the_colors_set_are_the_document_s_one_step_to_undo_and_make_the_page_again(window, tmp_path):
     path = tmp_path / "blocks.png"
     Image.fromarray(_blocks()[:, :, ::-1]).save(path)
-    window.open_path(path)
+    window.files.open_path(path)
     window.generate_preview()
     _settle(window)
     always = (("Burnt sienna (PBr7)", (138, 68, 38)), ("", (40, 40, 200)), ("", (1, 2, 3)))

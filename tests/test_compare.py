@@ -164,7 +164,7 @@ def window(monkeypatch, tmp_path):
     window.resize(1400, 860)
     window.show()
     _app.processEvents()
-    window.open_path(_picture_file(tmp_path / "noise.png"))
+    window.files.open_path(_picture_file(tmp_path / "noise.png"))
     window.generate_preview()
     _settle(window)
     yield window
@@ -280,7 +280,7 @@ def test_the_previous_version_comes_from_the_results_kept(window, monkeypatch):
 def test_another_picture_has_no_previous_version(window, tmp_path):
     _second_page(window)
     assert window.commands["compare_with_previous"].isEnabled()
-    window.open_path(_picture_file(tmp_path / "other.png", (100, 80)))
+    window.files.open_path(_picture_file(tmp_path / "other.png", (100, 80)))
     window.generate_preview()
     _settle(window)
     assert not window.commands["compare_with_previous"].isEnabled()
@@ -288,7 +288,7 @@ def test_another_picture_has_no_previous_version(window, tmp_path):
 
 def test_closing_ends_the_comparison_s_page(window):
     window.set_compare(SIDE_BY_SIDE)
-    window.close_document()
+    window.files.close_document()
     assert not window.compare_view.has_page() and not window.preview.has_page()
     window.set_compare(SPLIT_VERTICAL)
     assert window.preview.split_view() is None

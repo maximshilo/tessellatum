@@ -60,7 +60,7 @@ def window(monkeypatch, tmp_path):
     _app.processEvents()
     path = tmp_path / "blocks.png"
     Image.fromarray(_blocks()).save(path)
-    window.open_path(path)
+    window.files.open_path(path)
     window.generate_preview()
     _settle(window)
     yield window
@@ -228,7 +228,7 @@ def test_the_tools_bar_holds_frame_the_brush_and_the_regions(window, monkeypatch
     window.commands["focus_mode"].trigger()
     assert bar.isVisible()
     window.commands["focus_mode"].trigger()
-    window.close_document()
+    window.files.close_document()
     _settle(window)
     assert bar.isHidden() and window.canvas_footer.isHidden()
 
@@ -239,13 +239,13 @@ def test_a_phone_photo_opens_turned_as_its_camera_held_it(window, tmp_path):
     exif[0x0112] = 6  # stored sideways: to be turned a quarter turn clockwise
     path = tmp_path / "phone.jpg"
     stored.save(path, "JPEG", exif=exif, quality=95)
-    window.open_path(path)
+    window.files.open_path(path)
     _settle(window)
     assert window.controls.framing() == framings.from_exif(6, (W, H))
     assert window.current_image_bgr.shape[:2] == (W, H)  # upright: taller than wide
     assert window.controls.picture_label.text().endswith(f"{H:,} × {W:,} px")
     # A picture without the tag opens as it is, the last one's framing gone with it.
-    window.open_path(_png(tmp_path / "plain.png"))
+    window.files.open_path(_png(tmp_path / "plain.png"))
     _settle(window)
     assert window.controls.framing() == IDENTITY
 
@@ -298,7 +298,7 @@ def test_a_project_keeps_the_framing(window, tmp_path):
     window.set_framing(framing)
     _settle(window)
     path = tmp_path / "framed.tessellatum"
-    assert window._write_project(path)
+    assert window.files._write_project(path)
     assert projects.read_project(path).settings.framing == framing
 
 

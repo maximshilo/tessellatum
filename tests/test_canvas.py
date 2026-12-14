@@ -361,7 +361,7 @@ def _settle(window):
 
 
 def test_the_window_shows_the_picture_as_its_original_view(window, tmp_path):
-    window.open_path(_picture_file(tmp_path / "noise.png"))
+    window.files.open_path(_picture_file(tmp_path / "noise.png"))
     window.generate_preview()
     _settle(window)
     assert window.preview.has_page() and ORIGINAL in window.preview.views()
@@ -377,7 +377,7 @@ def test_the_window_shows_the_picture_as_its_original_view(window, tmp_path):
     window.commands["show_page"].trigger()
     assert window.preview.view() == Version.PAGE
     # Closed: the picture goes with the page.
-    window.close_document()
+    window.files.close_document()
     assert window._original_kept is None and not window.preview.has_page()
 
 

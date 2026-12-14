@@ -45,7 +45,7 @@ def _settle(window):
 def _open(window, tmp_path, seed: int) -> None:
     path = tmp_path / f"picture-{seed}.png"
     Image.fromarray(_picture(seed)).save(path)
-    window.open_path(path)
+    window.files.open_path(path)
     window.generate_preview()
     _settle(window)
 

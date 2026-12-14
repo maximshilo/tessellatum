@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.94] - 2026-12-14
+
+### Changed
+- Opening, saving and closing the document move out of the main window into a controller of their own
+  (`gui/file_controller.py`): a picture opened from a file, an example, a paste or a drop, projects opened and saved,
+  the unsaved work asked about, crash recovery, the recent projects and pictures, the window's title and the subject
+  model's download. The file dialogs are asked through the window, as the export's are. The window is about 490 lines
+  and 34 methods shorter, and now meets the plan's size targets. Nothing opening or saving does or says changes.
+
 ## [2.0.93] - 2026-12-14
 
 ### Changed

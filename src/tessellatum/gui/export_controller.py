@@ -43,6 +43,7 @@ class ExportHost(Protocol):
     preview: Any  # the canvas: it asks for the page at print size past its own pixels, and shows it
     results: Any  # the pages kept (``ResultCache``)
     export_dialog: Any
+    files: Any  # the document's files (``FileController``): the folder a file is asked for in
     current_page: GeneratedPage | None
     current_image_bgr: np.ndarray | None
     _previewed_image: np.ndarray | None  # the picture ``current_page`` is of
@@ -53,7 +54,6 @@ class ExportHost(Protocol):
     def _details(self) -> tuple[str, object]: ...
     def _making(self) -> bool: ...
     def _no_picture(self) -> None: ...
-    def _folder(self) -> str: ...
     def _result_key(self, settings: Any = ...) -> Any: ...
     def _refresh_compare(self) -> None: ...
     def _on_worker_failed(self, message: str) -> None: ...
@@ -268,7 +268,7 @@ class ExportController:
             }.get(fmt) or translate("main_window", "PDF document (*.pdf)")
             name = f"{stem}_page" if version is Version.PAGE else f"{stem}_{version.value.lower()}"
         start = f"{name}{suffix}"
-        folder = host._folder()
+        folder = host.files.folder()
         if folder:
             start = str(Path(folder) / start)  # beside the project, or the picture
         path_str = host.ask_export_path(start, file_filter)
