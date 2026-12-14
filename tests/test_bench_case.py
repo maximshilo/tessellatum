@@ -22,6 +22,8 @@ from tessellatum.core import difficulty, pipeline, render  # noqa: E402
 
 from difficulty_levels import MIDDLE  # noqa: E402
 
+SAMPLES = Path(__file__).resolve().parent / "sample_images"
+
 
 def test_the_probe_times_the_vote_that_settles_a_picture_s_edges(sample_image_bgr, monkeypatch):
     for name in bench_case.PROBED_STAGES:
@@ -678,8 +680,8 @@ def test_the_subject_found_is_scored_against_the_images_mask_when_it_has_one(tmp
     assert bench_case.found_subject_scores(SimpleNamespace(subject=None), image) == none
 
 
-def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
-    images = Path(__file__).parent / "sample_images"
+@pytest.mark.parametrize("images", [SAMPLES, SAMPLES / "holdout"], ids=["tuned", "holdout"])
+def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size(images):
     manifest = json.loads((images / "manifest.json").read_text(encoding="utf-8"))["images"]
     outlined = [name for name, entry in manifest.items() if entry.get("subjects")]
     assert outlined
@@ -690,13 +692,14 @@ def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
         assert set(np.unique(mask)) <= {0, 128, 255} and (mask == 255).any(), name
 
 
-def test_every_image_with_an_exact_mask_should_leave_its_background_blank():
-    images = Path(__file__).parent / "sample_images"
+@pytest.mark.parametrize("images", [SAMPLES, SAMPLES / "holdout"], ids=["tuned", "holdout"])
+def test_every_image_with_an_exact_mask_should_leave_its_background_blank(images):
     manifest = json.loads((images / "manifest.json").read_text(encoding="utf-8"))["images"]
     for name, entry in manifest.items():
         if bench_case.subject_mask_path(images / name).exists():
             assert entry.get("leave_blank") is True, name
-    assert any(entry.get("leave_blank") is False for entry in manifest.values())
+    if images == SAMPLES:
+        assert any(entry.get("leave_blank") is False for entry in manifest.values())
 
 
 def test_the_subject_is_scored_on_its_exact_mask_and_the_faces_within_it(tmp_path):

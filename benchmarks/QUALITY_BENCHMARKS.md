@@ -48,6 +48,9 @@ first measured baseline is in [`REPORT.md`](REPORT.md).
   brush is 4 px across, 1100 px or more; 1100 px before) and at export size (the image's own size). Each image's
   manifest entry marks what the metrics need: its faces and their features, its text, its flat and ink colors, its
   gradients and its subject (`tests/sample_images/manifest.json`).
+- **The holdout set** (from 2.0.101) is ten more images of the same kinds, in `tests/sample_images/holdout/`, that
+  no tuning looks at: a change is judged on them once, as it will be merged, and the verdict reports them apart
+  (`bench.py run --holdout`; see "Holdout images" in `README.md`).
 
 ## 1. Resembles
 

@@ -20,7 +20,8 @@ began is in [`REPORT.md`](REPORT.md).
 ```
 
 Add `--stability` to `run` to also score how much a page changes with small changes to its picture (see
-"Stability" below).
+"Stability" below). Add `--holdout` to a change's last run, and only that one, to judge it on the holdout images
+too (see "Holdout images" below).
 
 Result sets land in `benchmarks/results/<label>/` (git-ignored). Labels default
 to `<ref>-<commit>` or `worktree-<commit>[-dirty]`; name your own with
@@ -210,6 +211,25 @@ copy smoke-artifact\smoke.json benchmarks\smoke.json
 a smoke test, not the benchmark: two images can't show a regression the 22 would, and a change to the pipeline is
 still benchmarked in full against the branch it merges into.
 
+## Holdout images
+
+Every change to the pipeline has been tuned on the images in `tests/sample_images/`: a threshold, a weight or a
+rule is kept when their pages get better. Over many changes that can fit the pipeline to those pictures rather
+than to pictures in general, and their numbers alone can't show it. `tests/sample_images/holdout/` (from 2.0.101)
+holds ten more images of the same kinds that no tuning has looked at: a group portrait, a cat, a sea cliff, a
+street of townhouses, a still life in low light, a painting, a cartoon, a hand-colored comic page, a lettered
+poster and snowy slopes with little contrast. They have their own `manifest.json` and `subjects/` masks, annotated
+as the others are, and their sources and licenses are in `tests/sample_images/SOURCES.md`.
+
+- `run` leaves them out, and `run --holdout` adds them. Each case records its `set`, `tuned` or `holdout`, and the
+  verdict judges the two sets apart: a regression shows in the set it happens in, and isn't averaged away.
+- **The rule: tuning never looks at the holdout pages.** While a change is tried and tuned, benchmark without
+  `--holdout`. Run it once, on the change as it will be merged, for its pull request's verdict.
+- If the holdout pages get worse where the tuned ones got better, the change is likely fitted to the tuned images:
+  go back to them, or say so in the pull request. Don't tune on the holdout to make it pass.
+- An image never moves from the holdout to the tuned images to make a regression go away. Once the holdout has
+  been looked at too often to be new, add images to it, under the same rules.
+
 ## Image manifest
 
 `tests/sample_images/manifest.json` records what each benchmark image is and
@@ -221,8 +241,9 @@ Images that exist only in your checkout get their entries in a git-ignored
 `manifest.local.json` next to `manifest.json`, with the same schema. Its
 entries are added to the committed ones, and replace committed entries of the
 same name. `tests/test_bench_manifest.py` fails if an image in
-`tests/sample_images/` has no entry, a size that doesn't match its file, or
-lacks an annotation its categories need.
+`tests/sample_images/` or `tests/sample_images/holdout/` (which has its own
+`manifest.json`) has no entry, a size that doesn't match its file, or lacks
+an annotation its categories need.
 
 To check annotations by eye, draw them onto copies of the images (written to
 `benchmarks/results/annotations/`):

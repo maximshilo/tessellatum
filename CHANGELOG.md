@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.101] - 2026-12-14
+
+### Added
+- A holdout set: ten more images in `tests/sample_images/holdout/` (a group portrait, a cat, a sea cliff, townhouses,
+  a still life in low light, a Van Gogh, snowy slopes, a 1938 lettered poster, a bold-line cartoon and a hand-colored
+  comics page), each CC0 or public domain, annotated like the others. No tuning looks at their pages:
+  `bench.py run --holdout` adds them to a change's last run, and the verdict judges them apart from the 22 tuned
+  images, so a gain that shows only on the tuned images reads as fitted to them.
+- Each case records the set its image is in; results from before it count as one set. Two images of the same name
+  are refused, since they would share their cases.
+- `make_subject_masks.py --images` makes the subject masks for another folder of images.
+
 ## [2.0.100] - 2026-12-14
 
 ### Changed

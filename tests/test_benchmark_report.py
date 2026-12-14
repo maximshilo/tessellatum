@@ -256,6 +256,27 @@ def test_verdict_lists_regressions_target_misses_and_cases_to_look_at_separately
     assert quality.count("| ΔE00 mean worse |") == 1
 
 
+def test_the_verdict_judges_the_tuned_and_the_holdout_images_apart(tmp_path):
+    def cases(holdout_de00: float) -> list[dict]:
+        tuned = [_case("lion.jpg", ["photo"], 5.0), _case("cat.jpg", ["photo"], 5.0)]
+        return [{**case, "set": "tuned"} for case in tuned] + [{**_case("dog.jpg", ["photo"], holdout_de00), "set": "holdout"}]
+
+    sets = [_write_set(tmp_path / "ref", cases(5.0)), _write_set(tmp_path / "cand", cases(8.0))]
+    verdict = _section(bench_report.build_report(sets, bench_report.Tolerances(sigma={"de00_mean": 0.05})), "## Verdict")
+
+    assert "- **cand, tuned images, 2 case(s)**: 1.00× geometric-mean speedup; no quality regressions beyond tolerance." in verdict
+    assert "- **cand, holdout images, 1 case(s)**: 1.00× geometric-mean speedup; **quality regressions on 1 metric(s)**." in verdict
+    assert "ΔE00 mean worse in photo (by 60.0%, tolerance 15.0%, n = 1), all (by 60.0%, tolerance 15.0%, n = 1)." in verdict
+    assert "The tuned and the holdout images are judged apart." in verdict
+
+
+def test_results_recorded_before_the_holdout_are_judged_as_one_set(tmp_path):
+    verdict = _section(bench_report.build_report(_sets(tmp_path), bench_report.Tolerances()), "## Verdict")
+
+    assert "- **cand**: " in verdict
+    assert "judged apart" not in verdict
+
+
 def test_every_case_table_uses_the_category_order(tmp_path):
     report = bench_report.build_report(_sets(tmp_path), bench_report.Tolerances())
     speed = _section(report, "## Speed", "## Where the time goes")
