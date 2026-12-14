@@ -50,7 +50,7 @@ def check_interface_assets() -> None:
     lacking += [f"{name}.svg" for name in icons.missing()]
     if not (icons.ICONS_DIR / "LICENSE").is_file():
         lacking.append("icons/LICENSE")
-    from tessellatum import main
+    from tessellatum import main  # imported here: main imports this module, for --self-test
 
     lacking += [f"app-icon/{size}.png" for size in main.APP_ICON_SIZES
                 if not (main.APP_ICON_DIR / f"{size}.png").is_file()]

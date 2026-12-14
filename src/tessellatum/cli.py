@@ -242,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "settings":
             return _settings_command(args)
         if args.command == "convert":
-            from tessellatum import convert
+            from tessellatum import convert  # imported here: convert imports this module's names
 
             return convert.run(args)
     except UsageError as error:

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor, QPalette
 
-from tessellatum.gui.theme import icons
+from tessellatum.gui.theme.icons import svg_file  # the module, not the package, which imports this one
 from tessellatum.gui.theme.tokens import RADIUS, WEIGHT_STRONG, Colors
 
 
@@ -40,10 +40,10 @@ def build_palette(c: Colors) -> QPalette:
 
 def build_stylesheet(c: Colors) -> str:
     r, rs = RADIUS["m"], RADIUS["s"]
-    chevron = icons.svg_file("down", c.text_secondary)
-    chevron_off = icons.svg_file("down", c.text_disabled)
-    up = icons.svg_file("up", c.text_secondary)
-    up_off = icons.svg_file("up", c.text_disabled)
+    chevron = svg_file("down", c.text_secondary)
+    chevron_off = svg_file("down", c.text_disabled)
+    up = svg_file("up", c.text_secondary)
+    up_off = svg_file("up", c.text_disabled)
     fields = "QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox"
 
     def each(selector_list: str, state: str) -> str:

@@ -213,9 +213,43 @@ class PreferencesDialog(QDialog):
         self.pages.setFixedWidth(max(140, self.pages.sizeHintForColumn(0) + 2 * self.pages.frameWidth() + 24))
         self.pages.setAccessibleName(translate("preferences", "Preference pages"))
         self.stack = QStackedWidget()
-        manager = theme.current()
+        appearance, units = self._appearance_page(), self._units_page()
+        workspace, performance = self._workspace_page(), self._performance_page()
 
-        # Appearance
+        # Shortcuts: the keyboard reference, as Help > Keyboard Shortcuts shows it
+        self.shortcut_reference = ShortcutReference(commands)
+        self.shortcuts = self.shortcut_reference.table
+        shortcuts = QWidget()
+        layout = QVBoxLayout(shortcuts)
+        layout.addWidget(self.shortcut_reference)
+
+        for page in (appearance, units, workspace, performance):
+            # Each scrolls if it is taller than the dialog (a large interface scale), rather than being cut off.
+            scroll = accessibility.no_tab_stop(QScrollArea())
+            scroll.setWidget(page)
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QScrollArea.NoFrame)
+            self.stack.addWidget(scroll)
+        self.stack.addWidget(shortcuts)  # its table scrolls itself
+        self.pages.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.pages.setCurrentRow(0)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        buttons.button(QDialogButtonBox.Close).clicked.connect(self.reject)
+        body = QHBoxLayout()
+        body.addWidget(self.pages)
+        body.addWidget(self.stack, 1)
+        layout = QVBoxLayout(self)
+        layout.addLayout(body, 1)
+        layout.addWidget(buttons)
+        accessibility.name_parts(self)
+        self.resize(620, 520)
+        preferences.changed.connect(self._show_restart)
+        self._show_restart()
+
+    def _appearance_page(self) -> QWidget:
+        """Theme, motion, the interface's scale and the canvas."""
+        manager = theme.current()
         self.theme_combo = ChoiceCombo("preferences")
         self.theme_combo.addItems(theme.MODES)
         self.motion_combo = ChoiceCombo("preferences")
@@ -247,8 +281,10 @@ class PreferencesDialog(QDialog):
         form.addRow(translate("preferences", "Interface scale"), self.scale_combo)
         form.addRow("", self.restart_label)
         form.addRow(translate("preferences", "Canvas background"), self.canvas_combo)
+        return appearance
 
-        # Units
+    def _units_page(self) -> QWidget:
+        """The units lengths and areas are shown and typed in."""
         self.units_combo = self._choice(UNITS_KEY, UNITS)
         units_note = QLabel(translate("preferences", "How lengths and areas are shown and typed. A page's settings are "
                                                      "kept in millimeters "
@@ -259,8 +295,10 @@ class PreferencesDialog(QDialog):
         form = QFormLayout(units)
         form.addRow(translate("preferences", "Lengths in"), self.units_combo)
         form.addRow("", units_note)
+        return units
 
-        # Workspace
+    def _workspace_page(self) -> QWidget:
+        """The panels' layout and how often work is kept for recovery."""
         self.reset_layout_button = QPushButton(translate("preferences", "Reset Layout"))
         self.reset_layout_button.setToolTip(translate("preferences", "Put the panels back where they start"))
         self.reset_layout_button.clicked.connect(self.reset_layout_requested)
@@ -279,8 +317,10 @@ class PreferencesDialog(QDialog):
         recovery_note.setWordWrap(True)
         form.addRow(translate("preferences", "Keep for recovery"), self.recovery_combo)
         form.addRow("", recovery_note)
+        return workspace
 
-        # Performance
+    def _performance_page(self) -> QWidget:
+        """The memory for pages made, the results kept, and when a page is drawn or made by itself."""
         self.results_combo = self._choice(RESULTS_KEY, RESULT_MEMORY)
         self.results_combo.setToolTip(
             translate("preferences", "How much memory the pages made may take, kept so that Undo, Redo and a "
@@ -342,37 +382,7 @@ class PreferencesDialog(QDialog):
         auto_note.setWordWrap(True)
         form.addRow(translate("preferences", "Generate automatically"), self.auto_combo)
         form.addRow("", auto_note)
-
-        # Shortcuts: the keyboard reference, as Help > Keyboard Shortcuts shows it
-        self.shortcut_reference = ShortcutReference(commands)
-        self.shortcuts = self.shortcut_reference.table
-        shortcuts = QWidget()
-        layout = QVBoxLayout(shortcuts)
-        layout.addWidget(self.shortcut_reference)
-
-        for page in (appearance, units, workspace, performance):
-            # Each scrolls if it is taller than the dialog (a large interface scale), rather than being cut off.
-            scroll = accessibility.no_tab_stop(QScrollArea())
-            scroll.setWidget(page)
-            scroll.setWidgetResizable(True)
-            scroll.setFrameShape(QScrollArea.NoFrame)
-            self.stack.addWidget(scroll)
-        self.stack.addWidget(shortcuts)  # its table scrolls itself
-        self.pages.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.pages.setCurrentRow(0)
-        buttons = QDialogButtonBox(QDialogButtonBox.Close)
-        buttons.rejected.connect(self.reject)
-        buttons.button(QDialogButtonBox.Close).clicked.connect(self.reject)
-        body = QHBoxLayout()
-        body.addWidget(self.pages)
-        body.addWidget(self.stack, 1)
-        layout = QVBoxLayout(self)
-        layout.addLayout(body, 1)
-        layout.addWidget(buttons)
-        accessibility.name_parts(self)
-        self.resize(620, 520)
-        preferences.changed.connect(self._show_restart)
-        self._show_restart()
+        return performance
 
     def _choice(self, key: str, choices: dict) -> ChoiceCombo:
         combo = ChoiceCombo("preferences")
