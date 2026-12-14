@@ -807,6 +807,11 @@ def _roomiest_box(clearance: np.ndarray, box_width: int, box_height: int) -> tup
     A box's clearance is the least clearance of its pixels, which is how near
     it comes to anything outside the room. Ties go to the first box in reading
     order. None if no box fits.
+
+    The clearances are squared and rounded before they are compared, as in
+    ``_farthest``: a precise distance transform can differ in its last bit from
+    one call to the next, and two boxes as roomy as each other must tie every
+    time, or a number moves by a pixel from one run to the next.
     """
     rows, columns = clearance.shape
     if box_width > columns or box_height > rows:
@@ -814,8 +819,9 @@ def _roomiest_box(clearance: np.ndarray, box_width: int, box_height: int) -> tup
     least = cv2.erode(
         clearance, np.ones((box_height, box_width), np.uint8), anchor=(0, 0), borderType=cv2.BORDER_CONSTANT, borderValue=0
     )
-    best = int(np.argmax(least))
-    if least.flat[best] <= 0:
+    squared = np.rint(np.square(least, dtype=np.float64))
+    best = int(np.argmax(squared))
+    if squared.flat[best] <= 0:
         return None
     top, left = divmod(best, columns)
     return left, top
