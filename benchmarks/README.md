@@ -178,6 +178,34 @@ before; D-030's grays) and with every step of the pipeline's
 `Handling` on -- line art, the detail on faces and the subject, the text. From
 0.1.43 the app lets the user change both; the harness measures the defaults.
 
+## Smoke test
+
+The **benchmark** workflow (`.github/workflows/benchmark.yml`, from 2.0.98) runs a small benchmark on Linux for every
+pull request and push to `main` that touches `src/`, `benchmarks/`, the sample images or `pyproject.toml`, in a few
+minutes:
+
+- the cat's face (a photograph, with a face and a subject) and the bold-line girl (line art) at Medium, preview size,
+  As is, and the cat's face again with Leave blank, one run each, untimed;
+- `smoke.py check`: every quality metric with a tolerance (the report's columns with a `sigma`) within its tolerance of
+  the number committed in `benchmarks/smoke.json`: three times its measured noise at the case's size, as the
+  verdict's regressions are judged, a share of the number for a relative metric. Metrics that only inform are left
+  out;
+- `smoke.py same`: the Leave blank page made from the checkout and from the same commit as a git ref (`HEAD`, through
+  `git archive`) must be the same page, byte for byte. A ref's run once lacked the git-ignored cut-out model (fixed in
+  2.0.84), so its Leave blank pages left nothing blank and every comparison against it measured that.
+
+A change meant to alter these pages records their new numbers in the same pull request:
+
+```
+.venv\Scripts\python benchmarks\bench.py run WORKTREE=smoke --images tests\sample_images\l-photo-cats-face.jpg tests\sample_images\m-cartoon-bold-lines-girl.png --presets Medium --repeats 1 --warmup 0
+.venv\Scripts\python benchmarks\bench.py run WORKTREE=smoke-blank --images tests\sample_images\l-photo-cats-face.jpg --presets Medium --repeats 1 --warmup 0 --background "Leave blank"
+.venv\Scripts\python benchmarks\smoke.py record smoke smoke-blank
+```
+
+When the check fails, the workflow uploads its pages and its own numbers (`benchmark-smoke`, with `smoke.json` as this
+runner recorded it), for a page that differs on Linux. It is a smoke test, not the benchmark: two images can't show a
+regression the 22 would, and a change to the pipeline is still benchmarked in full against the branch it merges into.
+
 ## Image manifest
 
 `tests/sample_images/manifest.json` records what each benchmark image is and
