@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.105] - 2026-12-14
+
+### Added
+- A test that keeps the package's layers apart, as the Architecture page draws them: the core imports neither the
+  application layer nor the GUI, and the application layer doesn't import the GUI, not even inside a function. It
+  also checks that the imports run as the modules load form no cycle, so each cycle the package has stays broken by an
+  import inside a function.
+
 ## [2.0.104] - 2026-12-14
 
 ### Fixed
