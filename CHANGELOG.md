@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.104] - 2026-12-14
+
+### Fixed
+- A number could land a pixel higher or lower from one run to the next on the very same page (on Times Square at
+  Medium, made at 2,400 px). Where two places for its box are as roomy as each other, the precise distance transform
+  that measures their room can differ in its last bit between calls; those distances are now squared and rounded
+  before they are compared, as they already were for a leader's end, so the first place in reading order wins every
+  time.
+
 ## [2.0.103] - 2026-12-14
 
 ### Changed
