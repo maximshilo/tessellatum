@@ -126,6 +126,8 @@ plan, against the plan branch: put its name in place of `main` below):
 .venv\Scripts\python benchmarks\bench.py compare main-<commit> worktree-<commit>-dirty
 ```
 
+Add `--holdout` to the last run before the PR, and never while tuning: the
+holdout images are judged once, on the change as it will be merged.
 See `benchmarks/README.md` for what is measured and how the quality verdict
 works, and `benchmarks/QUALITY_BENCHMARKS.md` for the quality goals the
 metrics serve. The region and rendering stages are checked for pixel-identical

@@ -1,0 +1,1356 @@
+{
+  "schema": 1,
+  "images": {
+    "l-photo-portrait-artemis-ii-crew.jpg": {
+      "size": [
+        1638,
+        2048
+      ],
+      "categories": [
+        "photo",
+        "face",
+        "gradient"
+      ],
+      "leave_blank": true,
+      "faces": [
+        {
+          "kind": "human",
+          "box": [
+            386,
+            535,
+            136,
+            170
+          ],
+          "features": [
+            {
+              "part": "eye",
+              "box": [
+                407,
+                578,
+                32,
+                16
+              ]
+            },
+            {
+              "part": "eye",
+              "box": [
+                476,
+                578,
+                30,
+                16
+              ]
+            },
+            {
+              "part": "nose",
+              "box": [
+                438,
+                590,
+                38,
+                48
+              ]
+            },
+            {
+              "part": "mouth",
+              "box": [
+                427,
+                645,
+                56,
+                20
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "human",
+          "box": [
+            792,
+            372,
+            126,
+            160
+          ],
+          "features": [
+            {
+              "part": "eye",
+              "box": [
+                808,
+                418,
+                30,
+                16
+              ]
+            },
+            {
+              "part": "eye",
+              "box": [
+                866,
+                418,
+                30,
+                16
+              ]
+            },
+            {
+              "part": "nose",
+              "box": [
+                836,
+                428,
+                34,
+                44
+              ]
+            },
+            {
+              "part": "mouth",
+              "box": [
+                824,
+                480,
+                58,
+                20
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "human",
+          "box": [
+            1178,
+            560,
+            144,
+            172
+          ],
+          "features": [
+            {
+              "part": "eye",
+              "box": [
+                1190,
+                612,
+                30,
+                16
+              ]
+            },
+            {
+              "part": "eye",
+              "box": [
+                1252,
+                608,
+                30,
+                16
+              ]
+            },
+            {
+              "part": "nose",
+              "box": [
+                1216,
+                618,
+                36,
+                44
+              ]
+            },
+            {
+              "part": "mouth",
+              "box": [
+                1202,
+                672,
+                64,
+                22
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "human",
+          "box": [
+            730,
+            753,
+            159,
+            180
+          ],
+          "features": [
+            {
+              "part": "eye",
+              "box": [
+                743,
+                805,
+                30,
+                17
+              ]
+            },
+            {
+              "part": "eye",
+              "box": [
+                812,
+                803,
+                30,
+                17
+              ]
+            },
+            {
+              "part": "nose",
+              "box": [
+                770,
+                815,
+                36,
+                46
+              ]
+            },
+            {
+              "part": "mouth",
+              "box": [
+                758,
+                873,
+                64,
+                22
+              ]
+            }
+          ]
+        }
+      ],
+      "areas": [
+        {
+          "kind": "gradient",
+          "box": [
+            0,
+            0,
+            700,
+            420
+          ]
+        },
+        {
+          "kind": "gradient",
+          "box": [
+            1000,
+            0,
+            638,
+            470
+          ]
+        }
+      ],
+      "subjects": [
+        {
+          "outline": [
+            [
+              860,
+              325
+            ],
+            [
+              950,
+              355
+            ],
+            [
+              972,
+              450
+            ],
+            [
+              962,
+              540
+            ],
+            [
+              1060,
+              568
+            ],
+            [
+              1115,
+              640
+            ],
+            [
+              1150,
+              560
+            ],
+            [
+              1180,
+              512
+            ],
+            [
+              1250,
+              495
+            ],
+            [
+              1325,
+              515
+            ],
+            [
+              1350,
+              600
+            ],
+            [
+              1350,
+              690
+            ],
+            [
+              1335,
+              745
+            ],
+            [
+              1440,
+              760
+            ],
+            [
+              1535,
+              860
+            ],
+            [
+              1560,
+              1000
+            ],
+            [
+              1550,
+              1180
+            ],
+            [
+              1520,
+              1330
+            ],
+            [
+              1470,
+              1400
+            ],
+            [
+              1400,
+              1430
+            ],
+            [
+              1335,
+              1560
+            ],
+            [
+              1322,
+              1700
+            ],
+            [
+              1305,
+              1895
+            ],
+            [
+              1200,
+              1905
+            ],
+            [
+              1090,
+              2048
+            ],
+            [
+              320,
+              2048
+            ],
+            [
+              300,
+              1960
+            ],
+            [
+              200,
+              1730
+            ],
+            [
+              70,
+              1700
+            ],
+            [
+              20,
+              1560
+            ],
+            [
+              70,
+              1410
+            ],
+            [
+              165,
+              1230
+            ],
+            [
+              165,
+              1000
+            ],
+            [
+              200,
+              815
+            ],
+            [
+              325,
+              735
+            ],
+            [
+              335,
+              615
+            ],
+            [
+              345,
+              510
+            ],
+            [
+              460,
+              462
+            ],
+            [
+              575,
+              518
+            ],
+            [
+              600,
+              615
+            ],
+            [
+              615,
+              640
+            ],
+            [
+              735,
+              530
+            ],
+            [
+              785,
+              430
+            ],
+            [
+              805,
+              345
+            ]
+          ]
+        }
+      ],
+      "notes": "An official crew portrait, public domain as a work of NASA: for tests and the benchmark only, not the gallery or the README. Four faces, each smaller than a single portrait's, on a dark mottled backdrop; the gradient areas are the backdrop above the heads. The name tags and patches are too small to annotate as text. The subject is the four people and the helmet one holds, not the stools."
+    },
+    "l-photo-cat-asleep-on-bench.jpg": {
+      "size": [
+        2048,
+        1365
+      ],
+      "categories": [
+        "photo",
+        "face",
+        "texture"
+      ],
+      "leave_blank": true,
+      "faces": [
+        {
+          "kind": "animal",
+          "box": [
+            250,
+            430,
+            425,
+            360
+          ],
+          "features": [
+            {
+              "part": "eye",
+              "box": [
+                362,
+                660,
+                76,
+                38
+              ]
+            },
+            {
+              "part": "eye",
+              "box": [
+                498,
+                548,
+                46,
+                74
+              ]
+            },
+            {
+              "part": "nose",
+              "box": [
+                490,
+                688,
+                60,
+                56
+              ]
+            },
+            {
+              "part": "mouth",
+              "box": [
+                476,
+                734,
+                88,
+                36
+              ]
+            }
+          ]
+        }
+      ],
+      "areas": [
+        {
+          "kind": "texture",
+          "box": [
+            820,
+            440,
+            460,
+            300
+          ]
+        }
+      ],
+      "subjects": [
+        {
+          "outline": [
+            [
+              493,
+              218
+            ],
+            [
+              559,
+              395
+            ],
+            [
+              801,
+              395
+            ],
+            [
+              1043,
+              422
+            ],
+            [
+              1303,
+              498
+            ],
+            [
+              1415,
+              553
+            ],
+            [
+              1583,
+              628
+            ],
+            [
+              1788,
+              740
+            ],
+            [
+              1974,
+              852
+            ],
+            [
+              2048,
+              870
+            ],
+            [
+              2048,
+              1365
+            ],
+            [
+              1750,
+              1365
+            ],
+            [
+              1564,
+              1192
+            ],
+            [
+              1415,
+              1117
+            ],
+            [
+              1229,
+              1104
+            ],
+            [
+              1117,
+              1159
+            ],
+            [
+              1043,
+              1104
+            ],
+            [
+              931,
+              973
+            ],
+            [
+              782,
+              843
+            ],
+            [
+              614,
+              805
+            ],
+            [
+              447,
+              787
+            ],
+            [
+              298,
+              713
+            ],
+            [
+              223,
+              638
+            ],
+            [
+              88,
+              545
+            ],
+            [
+              205,
+              516
+            ],
+            [
+              335,
+              460
+            ],
+            [
+              428,
+              367
+            ]
+          ]
+        }
+      ],
+      "notes": "A tortoiseshell tabby cat asleep on a park bench, its head on its side and its eyes closed; the bench's iron armrest crosses in front of its body, so the subject is cut by it. The texture area is the fur of its flank."
+    },
+    "l-photo-landscape-cliff-and-sea.jpg": {
+      "size": [
+        2048,
+        1363
+      ],
+      "categories": [
+        "photo",
+        "texture",
+        "gradient"
+      ],
+      "leave_blank": false,
+      "areas": [
+        {
+          "kind": "texture",
+          "box": [
+            40,
+            300,
+            1220,
+            550
+          ]
+        },
+        {
+          "kind": "gradient",
+          "box": [
+            1380,
+            0,
+            668,
+            740
+          ]
+        }
+      ],
+      "notes": "A rocky sea cliff in sun above a bay of small moored boats, with no one subject: the texture area is the cliff face, the gradient area the clear sky beside it."
+    },
+    "l-photo-architecture-colored-townhouses.jpg": {
+      "size": [
+        2048,
+        1365
+      ],
+      "categories": [
+        "photo"
+      ],
+      "leave_blank": false,
+      "notes": "A street of plastered townhouses on an overcast day: straight lines in perspective, rows of windows, a round balcony with ironwork in front and a striped crossing."
+    },
+    "l-photo-still-life-vegetables-low-light.jpg": {
+      "size": [
+        2048,
+        1371
+      ],
+      "categories": [
+        "photo",
+        "gradient"
+      ],
+      "leave_blank": true,
+      "areas": [
+        {
+          "kind": "gradient",
+          "box": [
+            0,
+            0,
+            2048,
+            370
+          ]
+        }
+      ],
+      "subjects": [
+        {
+          "outline": [
+            [
+              933,
+              379
+            ],
+            [
+              1117,
+              379
+            ],
+            [
+              1107,
+              410
+            ],
+            [
+              1066,
+              533
+            ],
+            [
+              1230,
+              574
+            ],
+            [
+              1373,
+              553
+            ],
+            [
+              1434,
+              615
+            ],
+            [
+              1516,
+              717
+            ],
+            [
+              1506,
+              861
+            ],
+            [
+              1414,
+              891
+            ],
+            [
+              1414,
+              1066
+            ],
+            [
+              1373,
+              1178
+            ],
+            [
+              1148,
+              1199
+            ],
+            [
+              820,
+              1189
+            ],
+            [
+              730,
+              1160
+            ],
+            [
+              738,
+              1066
+            ],
+            [
+              615,
+              1035
+            ],
+            [
+              471,
+              1004
+            ],
+            [
+              455,
+              881
+            ],
+            [
+              543,
+              676
+            ],
+            [
+              594,
+              615
+            ],
+            [
+              635,
+              512
+            ],
+            [
+              738,
+              420
+            ],
+            [
+              881,
+              400
+            ]
+          ]
+        }
+      ],
+      "notes": "A still life in low light: an onion, garlic, a cucumber, an apple and ginger on a plate with a pink rim, against a dark wall (the gradient area). The subject is what is on the plate; the plate is background, as both reference models find it."
+    },
+    "l-painting-wheat-field-with-cypresses.jpg": {
+      "size": [
+        2048,
+        1606
+      ],
+      "categories": [
+        "texture"
+      ],
+      "leave_blank": false,
+      "areas": [
+        {
+          "kind": "texture",
+          "box": [
+            37,
+            1210,
+            1508,
+            260
+          ]
+        },
+        {
+          "kind": "texture",
+          "box": [
+            186,
+            167,
+            1303,
+            391
+          ]
+        }
+      ],
+      "notes": "A painting (Van Gogh, 1889) of thick, visible brushstrokes, with no face or one subject: the texture areas are the wheat field and the clouds."
+    },
+    "l-photo-snow-slopes-low-contrast.jpg": {
+      "size": [
+        2048,
+        1362
+      ],
+      "categories": [
+        "photo",
+        "gradient"
+      ],
+      "leave_blank": false,
+      "areas": [
+        {
+          "kind": "gradient",
+          "box": [
+            1600,
+            600,
+            380,
+            320
+          ]
+        }
+      ],
+      "notes": "Snowy mountain slopes above a frozen lake, nearly all white and pale blue: little contrast anywhere, a few rocks and a hut. The gradient area is sunlit snow with faint tracks."
+    },
+    "l-poster-lettering-lassen-1938.jpg": {
+      "size": [
+        1515,
+        2048
+      ],
+      "categories": [
+        "flat",
+        "text"
+      ],
+      "leave_blank": false,
+      "flat_colors": [
+        "#5f4a27",
+        "#b97387",
+        "#ecce70",
+        "#f7f6ee",
+        "#020202",
+        "#e6c6a0"
+      ],
+      "text": [
+        {
+          "box": [
+            64,
+            68,
+            1376,
+            80
+          ],
+          "string": "RANGER NATURALIST SERVICE"
+        },
+        {
+          "box": [
+            746,
+            174,
+            532,
+            56
+          ],
+          "string": "HEADQUARTERS"
+        },
+        {
+          "box": [
+            746,
+            246,
+            528,
+            48
+          ],
+          "string": "LOOMIS MEMORIAL"
+        },
+        {
+          "box": [
+            738,
+            304,
+            540,
+            48
+          ],
+          "string": "AT MANZANITA LAKE"
+        },
+        {
+          "box": [
+            1008,
+            374,
+            218,
+            42
+          ],
+          "string": "LECTURES"
+        },
+        {
+          "box": [
+            1008,
+            426,
+            140,
+            42
+          ],
+          "string": "HIKES"
+        },
+        {
+          "box": [
+            1008,
+            480,
+            370,
+            44
+          ],
+          "string": "MOTOR CARAVANS"
+        },
+        {
+          "box": [
+            1008,
+            530,
+            408,
+            44
+          ],
+          "string": "CAMPFIRE PROGRAMS"
+        },
+        {
+          "box": [
+            1008,
+            582,
+            308,
+            42
+          ],
+          "string": "INFORMATION"
+        },
+        {
+          "box": [
+            1130,
+            644,
+            172,
+            36
+          ],
+          "string": "SEASON"
+        },
+        {
+          "box": [
+            948,
+            692,
+            530,
+            38
+          ],
+          "string": "LATE JUNE TO MID SEPTEMBER"
+        },
+        {
+          "box": [
+            226,
+            1728,
+            1074,
+            90
+          ],
+          "string": "LASSEN VOLCANIC"
+        },
+        {
+          "box": [
+            136,
+            1828,
+            496,
+            68
+          ],
+          "string": "NATIONAL"
+        },
+        {
+          "box": [
+            898,
+            1828,
+            474,
+            68
+          ],
+          "string": "PARK"
+        },
+        {
+          "box": [
+            98,
+            1912,
+            508,
+            46
+          ],
+          "string": "U.S. DEPARTMENT"
+        },
+        {
+          "box": [
+            94,
+            1960,
+            510,
+            46
+          ],
+          "string": "OF THE INTERIOR"
+        },
+        {
+          "box": [
+            898,
+            1912,
+            506,
+            46
+          ],
+          "string": "NATIONAL PARK"
+        },
+        {
+          "box": [
+            950,
+            1960,
+            376,
+            46
+          ],
+          "string": "SERVICE"
+        }
+      ],
+      "notes": "A screen-printed poster (1938): flat inks, a volcano, trees and many lines of lettering. Its flat colors are cluster centers of the printed colors, not exact values. The seal's curved lettering is left out."
+    },
+    "m-cartoon-bold-lines-beaver.png": {
+      "size": [
+        1324,
+        1600
+      ],
+      "categories": [
+        "cartoon",
+        "face"
+      ],
+      "leave_blank": false,
+      "faces": [
+        {
+          "kind": "cartoon",
+          "box": [
+            456,
+            240,
+            648,
+            568
+          ],
+          "features": [
+            {
+              "part": "eye",
+              "box": [
+                584,
+                296,
+                200,
+                184
+              ]
+            },
+            {
+              "part": "eye",
+              "box": [
+                784,
+                296,
+                196,
+                184
+              ]
+            },
+            {
+              "part": "nose",
+              "box": [
+                696,
+                552,
+                160,
+                128
+              ]
+            },
+            {
+              "part": "mouth",
+              "box": [
+                608,
+                640,
+                352,
+                160
+              ]
+            }
+          ]
+        }
+      ],
+      "flat_colors": [
+        "#ffffff",
+        "#784421",
+        "#502d16",
+        "#522f17"
+      ],
+      "ink_colors": [
+        "#000000"
+      ],
+      "exact_colors": true,
+      "notes": "A bold-line cartoon beaver in a few close browns, cut off by the picture's edges. Its colors are the drawing's own: #522f17 is the shading over the body, #502d16 the tail."
+    },
+    "m-comics-krazy-kat-1922.jpg": {
+      "size": [
+        1404,
+        1600
+      ],
+      "categories": [
+        "cartoon",
+        "text"
+      ],
+      "leave_blank": false,
+      "flat_colors": [
+        "#e9d3b2",
+        "#e6c99c",
+        "#d2bd9f",
+        "#dfb67c",
+        "#c0a47f",
+        "#aa8a66",
+        "#8d7052",
+        "#6f543e",
+        "#4f382b",
+        "#e79c41"
+      ],
+      "ink_colors": [
+        "#030303"
+      ],
+      "text": [
+        {
+          "box": [
+            40,
+            36,
+            122,
+            78
+          ],
+          "string": "AND WHITHER\nDO YOU GO\nMR. BUM BILL\nBEE ?"
+        },
+        {
+          "box": [
+            176,
+            80,
+            110,
+            118
+          ],
+          "string": "IF IT WILL DO\nYOU ANY GOOD\nTO KNOW -\nI GO TO VISIT\nMY BOSOM\nFRIEND -\nKRAZY KAT"
+        },
+        {
+          "box": [
+            494,
+            148,
+            128,
+            58
+          ],
+          "string": "ANY THING\nELSE - Y'WANT\nTO KNOW ?"
+        },
+        {
+          "box": [
+            678,
+            2,
+            216,
+            158
+          ],
+          "string": "HUH - DERN SASSY 'BEE'\nI'D SAY - I WISH I\nKNEW A WAY TO KEEP\nHIM FROM MEETING\nTHAT 'KAT' - IT WOULD\nBE DOING THEM BOTH AN\nINJURY - WHICH WOULD\nBE VERY SOOTHING\nTO ME -"
+        },
+        {
+          "box": [
+            924,
+            22,
+            174,
+            56
+          ],
+          "string": "AH-H - LITTLE FLOWER\nMAYBE YOU CAN\nHELP ME"
+        },
+        {
+          "box": [
+            1268,
+            14,
+            112,
+            92
+          ],
+          "string": "HO, 'BEE' -\nCOME BACK !!!\nI CRAVE A\nWORD WITH\nYOU !!!"
+        },
+        {
+          "box": [
+            126,
+            318,
+            342,
+            156
+          ],
+          "string": "THERE IS YET AMPLE TIME IN WHICH\nYOU CAN KEEP YOUR DATE WITH 'KRAZY' -\nHENCE, MIGHT I NOT SUGGEST THAT YOU\nTARRY A WHILE, AND CULL FROM THIS\nBONNY BLOSSOM A BIT OF THE SWEET\nHONEY WHICH LIES WITHIN IT'S\nCHALICE - SO GENEROUS A GIFT\nWOULD PLEASE 'KRAZY' MUCH, FOR\nHE HATH INDEED A SWEET TOOTH -"
+        },
+        {
+          "box": [
+            128,
+            480,
+            58,
+            24
+          ],
+          "string": "HM-M -"
+        },
+        {
+          "box": [
+            576,
+            470,
+            62,
+            22
+          ],
+          "string": "YEH-H -"
+        },
+        {
+          "box": [
+            582,
+            316,
+            244,
+            154
+          ],
+          "string": "IT IS A PRETTY NOTION\nMR. MOUSE, AND I'LL BE\nDAWGONED IF I DONT TAKE\nTHEE AT THY WORD -\nIF I BE A BIT LATE THAT\nDEAR 'KAT' WILL NO DOUBT\nFORGIVE ME, SEEING AS\nHOW I BEAR SO SWEET\nA GIFT -"
+        },
+        {
+          "box": [
+            838,
+            358,
+            56,
+            44
+          ],
+          "string": "Y'IN\n?"
+        },
+        {
+          "box": [
+            902,
+            418,
+            58,
+            26
+          ],
+          "string": "YEH -"
+        },
+        {
+          "box": [
+            1206,
+            330,
+            156,
+            168
+          ],
+          "string": "HA-HAA-AA -\nFOOL 'BEE' YOU\nDID'NT KNOW THAT\nFLOWER WAS A\nFOUR O'CLOCK -\nDID YOU - WELL\nIT'S CLOSED FOR\nTHE NIGHT -\nGOOD BYE\n'BEE'"
+        },
+        {
+          "box": [
+            88,
+            828,
+            1200,
+            24
+          ],
+          "string": "NIGHT COMES, AND UNDER THE RED TAPE TREE A VILLAIN SLUMBERS WHILE A MORAL MOON UNWILLINGLY BLANKETS HIM WITH A MANTLE OF PURITY."
+        },
+        {
+          "box": [
+            174,
+            1002,
+            48,
+            38
+          ],
+          "string": "ALL'S\nWELL -"
+        },
+        {
+          "box": [
+            518,
+            902,
+            184,
+            122
+          ],
+          "string": "AH, A FLOWER\nSTILL FOLDED IN\nSLEEP, I SHALL\nPLUCK IT, AND LAY\nIT ON THE BOSOM\nOF SOME ONE WHO\nALSO SLUMBERS."
+        },
+        {
+          "box": [
+            408,
+            1206,
+            212,
+            22
+          ],
+          "string": "AND JUST BEFORE DAWN -"
+        },
+        {
+          "box": [
+            26,
+            1234,
+            300,
+            40
+          ],
+          "string": "IN THE MEANWHILE 'OFFICER PUPP'\nKEEPS HIS VIGIL OF THE NIGHT."
+        },
+        {
+          "box": [
+            814,
+            880,
+            198,
+            70
+          ],
+          "string": "SWEETS TO THE SWEET\nSAY I - TWO FAIR\nFLOWERS ENWRAPPED\nIN DREAM -"
+        },
+        {
+          "box": [
+            1152,
+            894,
+            196,
+            108
+          ],
+          "string": "HO HMM - T'IS ANOTHER\nDAY, AND I MUST BEGIN\nIT RIGHT - BY\nTOSSING A 'BRICK'\nON 'KRAZY'S'\nNOODLE."
+        },
+        {
+          "box": [
+            1124,
+            1160,
+            264,
+            64
+          ],
+          "string": "SIN, NO MORE THAN VIRTUE CAN\nSLUMBER FOREVER - SO, -\nWELL IT AWAKES THAT'S ALL."
+        },
+        {
+          "box": [
+            598,
+            1254,
+            140,
+            112
+          ],
+          "string": "BUT, MR. 'BEE' -\nI ASK YOU -\nHOW LONG IS\nTHIS GOING TO\nKEEP UP -\nHUH ??"
+        },
+        {
+          "box": [
+            840,
+            1254,
+            162,
+            96
+          ],
+          "string": "OH, HOW ABOUT -\nSAY, UNTIL 'FOUR\nO'CLOCK' THIS\nAFTERNOON -\n... AND THEN"
+        },
+        {
+          "box": [
+            1100,
+            1264,
+            64,
+            38
+          ],
+          "string": "ALL'S\nWELL."
+        },
+        {
+          "box": [
+            1222,
+            1258,
+            166,
+            96
+          ],
+          "string": "LI'L AINJIL -\nWHILE I SLEPP\nHE KOYISHLY GAVE\nME A PRITTY,\nPRITTY POSY."
+        },
+        {
+          "box": [
+            146,
+            1394,
+            44,
+            20
+          ],
+          "string": "WELL"
+        },
+        {
+          "box": [
+            40,
+            1560,
+            164,
+            24
+          ],
+          "string": "JUST AT SUNRISE"
+        },
+        {
+          "box": [
+            238,
+            1552,
+            284,
+            38
+          ],
+          "string": "(FATE FINISHES HER KNITTING.)"
+        }
+      ],
+      "notes": "A hand-colored Sunday page (1922), hand-lettered: every balloon and caption is annotated, spelled as lettered, except the sound effects (BONG, SNAP, SNIFF, SMAK), the tilted LEMME OUT, the small dedication and the signature. Its faces are too small to annotate. Flat and ink colors are cluster centers of the scan's colors, not exact values."
+    }
+  }
+}

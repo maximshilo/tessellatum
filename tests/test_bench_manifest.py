@@ -15,6 +15,8 @@ import bench  # noqa: E402
 import bench_manifest as manifest  # noqa: E402
 
 SAMPLE_DIR = Path(__file__).resolve().parent / "sample_images"
+HOLDOUT_DIR = SAMPLE_DIR / "holdout"
+BOTH_SETS = pytest.mark.parametrize("folder", [SAMPLE_DIR, HOLDOUT_DIR], ids=["tuned", "holdout"])
 
 
 def _entry(**fields):
@@ -225,6 +227,43 @@ def test_run_benchmarks_only_the_requested_categories(tmp_path, monkeypatch, cap
     assert len(calls) == 1
 
 
+def _timeout(args, src_dir, env, image, preset, long_edge, case_dir, categories):
+    return {"case": case_dir.name, "image": image.name, "categories": categories, "status": "timeout", "timeout_s": 1.0}
+
+
+def test_holdout_adds_the_holdout_images_and_every_case_records_its_set(tmp_path, monkeypatch):
+    tuned, holdout = tmp_path / "tuned", tmp_path / "holdout"
+    for folder, name in ((tuned, "a.png"), (holdout, "b.png")):
+        folder.mkdir()
+        Image.new("RGB", (200, 100)).save(folder / name)
+        _write_manifest(folder / manifest.MANIFEST_NAME, {name: _entry()})
+    monkeypatch.setattr(bench, "HOLDOUT_DIR", holdout)
+    monkeypatch.setattr(bench, "_run_case", _timeout)
+    common = ["--images", str(tuned), "--presets", "Easy", "--results-dir", str(tmp_path / "results")]
+
+    assert bench.main(["run", "WORKTREE=tuning", *common]) == 0
+    assert bench.main(["run", "WORKTREE=final", "--holdout", *common]) == 0
+
+    def sets(label: str) -> dict[str, str]:
+        saved = json.loads((tmp_path / "results" / label / "results.json").read_text(encoding="utf-8"))
+        return {case["image"]: case["set"] for case in saved["cases"]}
+
+    assert sets("tuning") == {"a.png": "tuned"}
+    assert sets("final") == {"a.png": "tuned", "b.png": "holdout"}
+
+
+def test_images_of_the_same_name_are_refused_since_they_would_share_their_cases(tmp_path, monkeypatch, capsys):
+    holdout = tmp_path / "holdout"
+    holdout.mkdir()
+    for folder in (tmp_path, holdout):
+        Image.new("RGB", (200, 100)).save(folder / "a.png")
+        _write_manifest(folder / manifest.MANIFEST_NAME, {"a.png": _entry()})
+    monkeypatch.setattr(bench, "_run_case", _timeout)
+
+    assert bench.main(["run", "--images", str(tmp_path), str(holdout), "--results-dir", str(tmp_path / "results")]) == 1
+    assert "same name" in capsys.readouterr().err
+
+
 def test_drawing_outlines_boxes_without_covering_them_and_adds_swatches(tmp_path):
     import draw_annotations
 
@@ -254,14 +293,15 @@ def test_drawing_outlines_boxes_without_covering_them_and_adds_swatches(tmp_path
 
 
 # -- the committed sample images ----------------------------------------------
-def _sample_images() -> list[Path]:
-    return sorted(p for p in SAMPLE_DIR.iterdir() if p.suffix.lower() in bench.IMAGE_SUFFIXES)
+def _sample_images(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.suffix.lower() in bench.IMAGE_SUFFIXES)
 
 
-def test_every_sample_image_has_a_complete_manifest_entry():
-    entries = manifest.load_directory(SAMPLE_DIR)
+@BOTH_SETS
+def test_every_sample_image_has_a_complete_manifest_entry(folder):
+    entries = manifest.load_directory(folder)
     problems = []
-    for path in _sample_images():
+    for path in _sample_images(folder):
         info = entries.get(path.name)
         if info is None:
             problems.append(f"{path.name}: no manifest entry")
@@ -270,10 +310,19 @@ def test_every_sample_image_has_a_complete_manifest_entry():
             if image.size != info.size:
                 problems.append(f"{path.name}: manifest size {info.size}, file is {image.size}")
         problems += [f"{path.name}: {missing}" for missing in info.missing_annotations()]
-    stale = sorted(set(entries) - {p.name for p in _sample_images()})
+    stale = sorted(set(entries) - {p.name for p in _sample_images(folder)})
     problems += [f"{name}: manifest entry for a file that doesn't exist" for name in stale]
 
     assert problems == []
+
+
+def test_the_holdout_is_the_benchmark_s_holdout_folder_and_its_images_are_named_apart():
+    assert bench.HOLDOUT_DIR == HOLDOUT_DIR
+    holdout = {p.stem for p in _sample_images(HOLDOUT_DIR)}
+    assert len(holdout) >= 8
+    assert not holdout & {p.stem for p in _sample_images(SAMPLE_DIR)}
+    assert {bench.image_set(p) for p in _sample_images(HOLDOUT_DIR)} == {"holdout"}
+    assert {bench.image_set(p) for p in _sample_images(SAMPLE_DIR)} == {"tuned"}
 
 
 def test_sample_manifest_covers_every_category():

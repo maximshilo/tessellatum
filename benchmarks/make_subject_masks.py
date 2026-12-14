@@ -3,6 +3,7 @@
 
   python benchmarks/make_subject_masks.py --isnet PATH --birefnet PATH            # every image with an outline
   python benchmarks/make_subject_masks.py --isnet PATH --birefnet PATH --sheets DIR lion palermo
+  python benchmarks/make_subject_masks.py --isnet PATH --birefnet PATH --images tests/sample_images/holdout
 
 A manifest subject outline is a loose polygon drawn by hand: it says *what* the subject is, not exactly where its
 edge runs (it takes in the gap between an arm and a body). A mask says where, pixel by pixel:
@@ -18,8 +19,8 @@ edge runs (it takes in the gap between an arm and a body). A mask says where, pi
    pixels are an edge no eye can place (dark hair on a dark ground, a mane on a pale one), and ``"polygons"`` set to
    subject, background or **void** (not scored, as in PASCAL VOC) where the models are wrong or the outline is
    ambiguous (a pole half inside it).
-Written to ``tests/sample_images/subjects/<image stem>.png``: 8-bit gray, 255 subject, 0 background, 128 void, the
-picture's size. Neither model ships with the app; they are fetched by hand (``MODELS`` below, SHA-256 checked).
+Written to ``subjects/<image stem>.png`` in the pictures' folder (``tests/sample_images``, or ``--images``): 8-bit
+gray, 255 subject, 0 background, 128 void, the picture's size. Neither model ships with the app; they are fetched by hand (``MODELS`` below, SHA-256 checked).
 """
 
 from __future__ import annotations
@@ -37,7 +38,6 @@ import bench_manifest
 
 BENCH_DIR = Path(__file__).resolve().parent
 IMAGES_DIR = BENCH_DIR.parent / "tests" / "sample_images"
-MASKS_DIR = IMAGES_DIR / "subjects"
 CORRECTIONS = BENCH_DIR / "subject_mask_corrections.json"
 
 SUBJECT, BACKGROUND, VOID = 255, 0, 128
@@ -143,23 +143,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--isnet", type=Path, required=True, help="isnet-general-use.onnx (see MODELS)")
     parser.add_argument("--birefnet", type=Path, required=True, help="BiRefNet-lite fp16 ONNX (see MODELS)")
     parser.add_argument("--sheets", type=Path, help="also write a checking picture per image into this directory")
+    parser.add_argument(
+        "--images",
+        type=Path,
+        default=IMAGES_DIR,
+        help="the pictures' folder, with their manifest; the masks go in its subjects/ (default: the tuned images; "
+        "tests/sample_images/holdout for the holdout)",
+    )
     args = parser.parse_args(argv)
 
-    manifest = bench_manifest.load_manifest(IMAGES_DIR / bench_manifest.MANIFEST_NAME)
+    manifest = bench_manifest.load_manifest(args.images / bench_manifest.MANIFEST_NAME)
     corrections = json.loads(CORRECTIONS.read_text(encoding="utf-8")) if CORRECTIONS.exists() else {}
     sessions = {"isnet": _session("isnet", args.isnet), "birefnet": _session("birefnet", args.birefnet)}
-    MASKS_DIR.mkdir(exist_ok=True)
+    masks_dir = args.images / "subjects"
+    masks_dir.mkdir(exist_ok=True)
     if args.sheets:
         args.sheets.mkdir(parents=True, exist_ok=True)
     for name, info in sorted(manifest.items()):
         if not info.subjects or (args.names and not any(n in name for n in args.names)):
             continue
-        image = cv2.imread(str(IMAGES_DIR / name), cv2.IMREAD_COLOR)
+        image = cv2.imread(str(args.images / name), cv2.IMREAD_COLOR)
         h, w = image.shape[:2]
         maps = [subject_map(sessions[k], k, image) for k in ("isnet", "birefnet")]
         mask, one_model = make_mask(maps, *outline_regions(info, (w, h)), corrections.get(name, {}))
         stem = Path(name).stem
-        cv2.imwrite(str(MASKS_DIR / f"{stem}.png"), mask, [cv2.IMWRITE_PNG_COMPRESSION, 9])
+        cv2.imwrite(str(masks_dir / f"{stem}.png"), mask, [cv2.IMWRITE_PNG_COMPRESSION, 9])
         shares = {k: float((mask == v).mean()) for k, v in (("subject", SUBJECT), ("void", VOID))}
         print(f"{name}: subject {100 * shares['subject']:.1f}%, void {100 * shares['void']:.2f}%, "
               f"one model only {100 * float(one_model.mean()):.2f}%")

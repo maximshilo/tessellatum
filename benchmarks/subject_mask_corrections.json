@@ -2,7 +2,13 @@
   "l-painting-face-juan-de-pareja.jpg": {
     "one_model": "void"
   },
+  "l-photo-cat-asleep-on-bench.jpg": {
+    "one_model": "void"
+  },
   "l-photo-lion.jpg": {
+    "one_model": "void"
+  },
+  "l-photo-portrait-artemis-ii-crew.jpg": {
     "one_model": "void"
   },
   "l-photo-portrait-lock-keeper-1909.jpg": {
@@ -30,5 +36,8 @@
         ]
       }
     ]
+  },
+  "l-photo-still-life-vegetables-low-light.jpg": {
+    "one_model": "void"
   }
 }

@@ -34,6 +34,9 @@ import bench_report
 BENCH_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BENCH_DIR.parent
 DEFAULT_IMAGES_DIR = REPO_ROOT / "tests" / "sample_images"
+# Images no tuning looks at (see benchmarks/README.md), run with --holdout. An image in a folder of this name is in
+# the holdout set, and the verdict judges it apart from the others, the tuned set.
+HOLDOUT_DIR = DEFAULT_IMAGES_DIR / bench_report.HOLDOUT
 DEFAULT_RESULTS_DIR = BENCH_DIR / "results"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"}
 WORKTREE = "WORKTREE"
@@ -58,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         f"optionally name the result set with =LABEL (default: {WORKTREE})",
     )
     run_p.add_argument("--images", nargs="+", type=Path, default=[DEFAULT_IMAGES_DIR], help="image files and/or directories")
+    run_p.add_argument(
+        "--holdout",
+        action="store_true",
+        help="also run the holdout images (tests/sample_images/holdout), which the verdict judges "
+        "apart from the tuned ones: for a final verdict only, since tuning never looks at their pages",
+    )
     run_p.add_argument(
         "--category",
         nargs="+",
@@ -156,12 +165,17 @@ def _long_edge(text: str) -> int | str:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     try:
-        images, manifest = select_images(_collect_images(args.images), args.category)
+        paths = args.images + ([HOLDOUT_DIR] if args.holdout else [])
+        images, manifest = select_images(_collect_images(paths), args.category)
     except bench_manifest.ManifestError as exc:
         print(f"Invalid image manifest: {exc}", file=sys.stderr)
         return 1
     if not images:
         print(f"No images in categories {', '.join(args.category)}." if args.category else "No images found.", file=sys.stderr)
+        return 1
+    stems = [image.stem for image in images]
+    if clashes := sorted({stem for stem in stems if stems.count(stem) > 1}):
+        print(f"Images with the same name would share their cases: {', '.join(clashes)}", file=sys.stderr)
         return 1
     cases = list(itertools.product(images, args.presets, args.long_edges))
 
@@ -200,6 +214,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                     shutil.rmtree(case_dir)
                 categories = list(manifest[image].categories) if image in manifest else []
                 case = _run_case(args, src_dir, env, image, preset, long_edge, case_dir, categories)
+                case["set"] = image_set(image)
                 results_by_case[case_id] = case
                 print(_case_summary(case), flush=True)
 
@@ -284,6 +299,11 @@ def _collect_images(paths: list[Path]) -> list[Path]:
         else:
             print(f"warning: {path} does not exist, skipping", file=sys.stderr)
     return [p.resolve() for p in images]
+
+
+def image_set(image: Path) -> str:
+    """The set an image's cases are judged in: the holdout in a folder named so, the tuned set otherwise."""
+    return bench_report.HOLDOUT if image.parent.name == bench_report.HOLDOUT else bench_report.TUNED
 
 
 def select_images(

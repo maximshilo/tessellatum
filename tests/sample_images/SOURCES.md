@@ -36,6 +36,26 @@ scans, and vector drawings rendered to that size.
 | `m-cartoon-bold-lines-girl.png` | bold-line cartoon; flat colors; cartoon face | "Cute girl", dcatcherex (Openclipart) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cute_girl.svg) | CC0 1.0 |
 | `m-cartoon-bold-lines-reaper.png` | bold-line cartoon; flat grays; simple shapes | "Tot comic litle", Sirrob01 and Jan Erfurt | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tot_comic_litle.svg) | CC0 1.0 |
 
+## Holdout images (`holdout/`)
+
+`holdout/` holds the images no tuning looks at: a change is judged on them
+once, as it will be merged (see "Holdout images" in `benchmarks/README.md`).
+They follow the same rules and were prepared the same way; their manifest
+and subject masks are in `holdout/` too.
+
+| file | tests | title, author | source | license |
+|---|---|---|---|---|
+| `l-photo-portrait-artemis-ii-crew.jpg` | group photo portrait; four faces, each small; dark backdrop | Official Artemis II crew portrait (Christina Koch, Victor Glover, Jeremy Hansen, Reid Wiseman), Josh Valcarcel, NASA, 2023 | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Artemis_2_Crew_Portrait.jpg) | public domain (work of NASA) |
+| `l-photo-cat-asleep-on-bench.jpg` | photo; animal face, eyes closed; fur; an armrest in front of the subject | "Chat domestique dormant sur un banc", GrandCelinien | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chat_domestique_dormant_sur_un_banc.jpg) | CC0 1.0 |
+| `l-photo-landscape-cliff-and-sea.jpg` | photo; landscape without one subject; rock texture; clear sky; small boats | "Promontoire rocheux Calahonda", Jebulon | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Promontoire_rocheux_Calahonda.jpg) | CC0 1.0 |
+| `l-photo-architecture-colored-townhouses.jpg` | photo; straight lines in perspective; rows of windows; ironwork | "Colorful townhouses, Engelbrektsgatan, Västerås, 2026", DimiTalen | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Colorful_townhouses,_Engelbrektsgatan,_V%C3%A4ster%C3%A5s,_2026.jpg) | CC0 1.0 |
+| `l-photo-still-life-vegetables-low-light.jpg` | photo; still life in low light; dark wall | "Still Life at Casal Moinho 2", Filipa Campos, 2016 (via Unsplash) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Still_Life_at_Casal_Moinho_2_(Unsplash).jpg), from [Unsplash](https://web.archive.org/web/20170429063504/https://unsplash.com/photos/VOE-n32iZf0) | CC0 1.0 (published on Unsplash in December 2016, when [its license](https://web.archive.org/web/20170430/https://unsplash.com/license) put every photo there under CC0) |
+| `l-painting-wheat-field-with-cypresses.jpg` | painting; thick brushstrokes; no face | *Wheat Field with Cypresses*, Vincent van Gogh, 1889 (The Metropolitan Museum of Art); the frame's edge cut off | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Wheat_Field_with_Cypresses_MET_DT1567.jpg) | CC0 1.0 (The Met's Open Access) |
+| `l-photo-snow-slopes-low-contrast.jpg` | photo; low contrast; snow; a few rocks | "Lac du Lou from below Col de la Chambre, Les Menuires", DimiTalen | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lac_du_Lou_from_below_Col_de_la_Chambre,_Les_Menuires.jpg) | CC0 1.0 |
+| `l-poster-lettering-lassen-1938.jpg` | screen-printed poster; flat inks; many lines of lettering | "Lassen Volcanic National Park", National Park Service, 1938 (Library of Congress, ppmsca.13398) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lassen_Volcanic_Natl_Park_poster_1938.jpg) | public domain (work of the National Park Service) |
+| `m-cartoon-bold-lines-beaver.png` | bold-line cartoon; close browns; cartoon face | "Cartoon beaver", lemmling (Openclipart) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lemmling-Cartoon-beaver.svg) | CC0 1.0 |
+| `m-comics-krazy-kat-1922.jpg` | comics page; hand lettering in balloons; watercolor; solid black panels | *Krazy Kat*, George Herriman, Sunday page of 25 June 1922, hand-colored original | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Krazy_Kat_1922-06-25_hand-colored.jpg) | public domain |
+
 ## Adding an image
 
 - **License:** only CC0 or public domain, confirmed on the source page
