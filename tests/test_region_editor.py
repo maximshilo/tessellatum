@@ -55,7 +55,7 @@ def window(monkeypatch, tmp_path):
     window.show()
     _app.processEvents()
     window.files.open_path(_picture_file(tmp_path / "blocks.png"))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -155,7 +155,7 @@ def test_an_edit_not_made_says_why_and_stays(window):
     corner = (2, 2)
     far = (size[0] - 3, size[1] - 3)
     window.controls.add_edit(RegionEdit(MERGE, (point_of(corner, size), point_of(far, size))), "Merge Regions")
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     row, = window.region_edits.rows()
     assert row.applied is False and row.reason == NOT_TOUCHING
@@ -199,7 +199,7 @@ def test_with_the_paints_alone_a_recolor_is_to_a_paint(window):
     paints = (("Red", COLORS[0]), ("Blue", COLORS[1]), ("Yellow", COLORS[2]), ("Green", COLORS[3]),
               ("White", COLORS[4]), ("Purple", COLORS[5]), ("Black", (10, 10, 10)))
     window.controls.set_paints(paints)
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     window.select_region(_region_of(window, COLORS[0]))
     texts = [action.text() for action in _menu_actions(window.recolor_menu)]
@@ -283,7 +283,7 @@ def test_a_region_the_analysis_flags_is_offered_its_fix(monkeypatch, tmp_path):
         window.resize(1400, 860)
         window.show()
         window.files.open_path(tmp_path / "patches.png")
-        window.generate_preview()
+        window.pages.generate_preview()
         _settle(window)
         window.show_activity(ANALYSIS)
         _settle(window)
@@ -347,7 +347,7 @@ def test_an_edit_pointed_at_in_the_list_points_its_region_out(window):
     size = model.region_id_map.shape[::-1]
     window.controls.add_edit(RegionEdit(MERGE, (point_of((2, 2), size), point_of((size[0] - 3, size[1] - 3), size))),
                              "Merge Regions")  # two blocks that don't touch: not made
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     window.select_region(None)
     edits = window.region_edits
@@ -605,7 +605,7 @@ def test_show_edits_outlines_the_edits_made_and_rings_those_not_made(window):
     recolor, = window.controls.edits()
     inside = _middle(window, COLORS[2])
     window.controls.set_edits((recolor, RegionEdit(MERGE, (inside, inside))), "Merge Regions")  # one region: not made
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert window.edits.edit_marks() == (0, 0) and shown() is None  # only while the region tools are on
     window.edits.region_tools_on()
@@ -704,7 +704,7 @@ def test_holding_the_key_shows_the_page_without_its_edits(window):
     assert not window.edits.without_edits_shown()
     # The page without edits is the page made without them.
     window.controls.set_edits((), "Clear Region Edits")
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert shown == pil_to_qimage(window.current_page.image(main_window.Version.PAGE))
     assert not command.isEnabled()
@@ -721,7 +721,7 @@ def _open_repeated(window, tmp_path):
     path = tmp_path / "repeated.png"
     Image.fromarray(picture).save(path)
     window.files.open_path(path)
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     return [((column + 0.5) / 3, (row + 0.5) / 2) for row in range(2) for column in range(3)]  # each block's middle
 

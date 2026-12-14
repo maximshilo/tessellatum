@@ -268,7 +268,7 @@ def window(monkeypatch, tmp_path):
     window.show()
     _app.processEvents()
     window.files.open_path(_picture_file(tmp_path / "noise.png"))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()

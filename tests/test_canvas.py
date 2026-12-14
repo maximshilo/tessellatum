@@ -362,7 +362,7 @@ def _settle(window):
 
 def test_the_window_shows_the_picture_as_its_original_view(window, tmp_path):
     window.files.open_path(_picture_file(tmp_path / "noise.png"))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert window.preview.has_page() and ORIGINAL in window.preview.views()
     window.commands["show_original"].trigger()

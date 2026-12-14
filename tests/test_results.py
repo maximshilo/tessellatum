@@ -273,16 +273,16 @@ class _Window:
         start = time.monotonic()
         while True:
             _app.processEvents()
-            done = window.jobs.is_idle() and not window._redraw_timer.isActive()
+            done = window.jobs.is_idle() and not window.pages._redraw_timer.isActive()
             if done and time.monotonic() - start >= seconds:
                 _app.processEvents()
-                if window.jobs.is_idle() and not window._redraw_timer.isActive():
+                if window.jobs.is_idle() and not window.pages._redraw_timer.isActive():
                     return
             assert time.monotonic() - start < TIMEOUT_S, "the window didn't settle"
             time.sleep(0.003)
 
     def preview(self) -> None:
-        self.window.generate_preview()
+        self.window.pages.generate_preview()
         self.settle()
 
     def colors(self, step: int) -> None:
@@ -325,7 +325,7 @@ def test_undo_and_redo_show_the_pages_kept_at_once_with_no_page_made(win):
     win.window.undo()
     assert _nothing_made(win.window)  # nothing started: the page is shown in this very call
     assert win.window.current_page is first and win.state() == freshness.CURRENT
-    assert win.window.last_restore_ms < 200
+    assert win.window.pages.last_restore_ms < 200
     assert "made before" in win.window.status.text()
     win.window.redo()
     assert win.window.current_page is second and win.state() == freshness.CURRENT
@@ -387,7 +387,7 @@ def test_a_preview_being_made_with_other_settings_is_dropped_when_a_page_kept_is
     win.hold = threading.Event()
     win.started.clear()
     win.colors(-4)
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     assert win.started.wait(TIMEOUT_S)
     _app.processEvents()
     win.window.undo()
@@ -448,7 +448,7 @@ def test_the_page_shown_and_its_undo_and_redo_neighbors_are_kept_past_the_budget
     # Back one: the page shown and redo's are kept; undo's own went before it was a neighbor.
     kept = set(win.window.results.keys())
     assert kept <= set(win.window.results.protected()) and len(kept) == 2
-    assert win.window.current_page is win.window.results.get(win.window._result_key()).page
+    assert win.window.current_page is win.window.results.get(win.window.pages.result_key()).page
 
 
 def test_a_page_made_before_the_picture_s_hash_is_known_is_kept_once_it_is(monkeypatch):
@@ -459,7 +459,7 @@ def test_a_page_made_before_the_picture_s_hash_is_known_is_kept_once_it_is(monke
     window = MainWindow()
     try:
         window.current_image_bgr = _picture((120, 160))
-        window.generate_preview()
+        window.pages.generate_preview()
         deadline = time.monotonic() + TIMEOUT_S
         while window.current_page is None:
             _app.processEvents()
@@ -472,7 +472,7 @@ def test_a_page_made_before_the_picture_s_hash_is_known_is_kept_once_it_is(monke
             assert time.monotonic() < deadline
             time.sleep(0.003)
         _app.processEvents()
-        assert window.results.get(window._result_key()).page is window.current_page
+        assert window.results.get(window.pages.result_key()).page is window.current_page
     finally:
         gate.set()
         window.close()
@@ -493,7 +493,7 @@ def test_the_memory_kept_stays_within_the_budget_over_50_cycles(win):
             win.window.redo()
         else:
             win.colors(rng.choice((-3, -2, -1, 1, 2, 3)))
-            win.window.generate_preview()
+            win.window.pages.generate_preview()
         win.settle()
         protected = sum(win.window.results.get(key).size for key in win.window.results.protected()
                         if key in win.window.results)

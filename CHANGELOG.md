@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.95] - 2026-12-14
+
+### Changed
+- Making pages moves out of the main window into a controller of its own (`gui/page_controller.py`): starting a page
+  and cancelling it, what each job comes to, whether the page shown is the one the settings make, the page redrawn or
+  made again by itself after a change, the pages kept for undo and redo, the notices, the page facts and the analysis.
+  The window's own setup is split into the canvas and the panels around it. With the export, the brushes, the edits
+  and the files, five controllers now hold the window's work, and the window builds and lays out what they use: it
+  goes from 4,670 lines and 305 methods before this work began to 1,586 and 98. Nothing a page does or says changes.
+
 ## [2.0.94] - 2026-12-14
 
 ### Changed

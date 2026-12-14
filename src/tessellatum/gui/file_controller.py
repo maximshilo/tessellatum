@@ -164,7 +164,7 @@ class FileController:
         self._load_project(loaded, path)
         self._remember_recent(path)
         self.host._say(translate("main_window", "Opened {0}.").format(path.name))
-        self.host.generate_preview()  # its page, made again: projects keep the picture and the settings, not pages
+        self.host.pages.generate_preview()  # its page, made again: projects keep the picture and the settings, not pages
         return True
 
     def _load_project(self, loaded: projects.Project, path: Path | None) -> None:
@@ -199,7 +199,7 @@ class FileController:
     def save_project_as(self) -> bool:
         """Ask where, and save the document there as a project; the one it was in stays as it is."""
         if self.host.current_image_bgr is None:
-            self.host._no_picture()
+            self.host.pages.no_picture()
             return False
         stem = Path(self.document_name()).stem
         start = f"{stem}{projects.SUFFIX}"
@@ -216,7 +216,7 @@ class FileController:
     def _write_project(self, path: Path) -> bool:
         source = self.host.document.source()
         if source is None:
-            self.host._no_picture()
+            self.host.pages.no_picture()
             return False
         if self.host._record_scheduled:
             self.host._record_settings()
@@ -324,7 +324,7 @@ class FileController:
         )
         self.host._say(text)
         self.host.notify(INFO, text)
-        self.host.generate_preview()
+        self.host.pages.generate_preview()
         return True
 
     def show_title(self) -> None:
@@ -419,7 +419,7 @@ class FileController:
             self._open_failed(Path(path), exc)
             return False
         self._open_picture(image, None, data, Path(path).name)
-        self.host.generate_preview()
+        self.host.pages.generate_preview()
         return True
 
     def _open_picture(self, image: np.ndarray, path: Path | None, data: bytes | None, name: str | None) -> None:
@@ -523,10 +523,10 @@ class FileController:
             self.model_dialog = None
             dialog.deleteLater()
             if result == QDialog.Accepted:
-                self.host._told_notice = None
+                self.host.pages._told_notice = None
                 self.host._say(translate("main_window", "The subject model is downloaded."), DONE)
                 if self.host.current_image_bgr is not None:
-                    self.host.generate_preview()
+                    self.host.pages.generate_preview()
 
         dialog.finished.connect(done)
         dialog.open()

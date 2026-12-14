@@ -12,7 +12,6 @@ from __future__ import annotations
 import logging
 import math
 import threading
-import time
 from pathlib import Path
 
 import numpy as np
@@ -28,19 +27,17 @@ from shiboken6 import isValid
 from tessellatum import __version__
 from tessellatum.app import errors
 from tessellatum.app.document import Document
-from tessellatum.app.history import SETTINGS, History
-from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
-from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
+from tessellatum.app.history import History
 from tessellatum.app.jobs import (
-    EXPORT, INSPECTION, PREVIEW, PRINT_LAYOUT, RECIPES, SAVE, Job, JobManager, page_task,
+    INSPECTION, JobManager,
 )
 from tessellatum.app.recovery import RecoveryStore
-from tessellatum.app.results import ResultCache, ResultKey
+from tessellatum.app.results import ResultCache
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, measures, mixing, models, page_facts, pipeline, subject
+from tessellatum.core import difficulty, measures, mixing, page_facts, pipeline
 from tessellatum.core.legend import LegendFacts, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, GeneratedPage
+from tessellatum.core.pipeline import GeneratedPage
 from tessellatum.core.strokes import ERASE
 from tessellatum.gui.brush_island import BrushIsland
 from tessellatum.gui.regions_island import RegionsIsland
@@ -62,15 +59,16 @@ from tessellatum.gui.brush_controller import BRUSH_STEP, MAX_BRUSH_RADIUS, MIN_B
 from tessellatum.gui.edit_controller import EditController
 from tessellatum.gui.export_controller import NOT_MIXED, ExportController
 from tessellatum.gui.file_controller import DISCARD_CHANGES, KEEP_WORKING, SAVE_CHANGES, FileController
-from tessellatum.gui.overlays import REGION_ALPHA, diagnostic_image, highlight_image, leader_image
+from tessellatum.gui.page_controller import PageController
+from tessellatum.gui.overlays import REGION_ALPHA, highlight_image
 from tessellatum.gui.notifications import (
-    ERROR, INFO, WARNING, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
+    ERROR, INFO, DiagnosticsPanel, NotificationBar, install_log_handler, remove_log_handler,
 )
 from tessellatum.gui.preview_widget import (
-    ANNOTATION, COMPARE_OFF, DIAGNOSTICS, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL, SPLIT_VERTICAL,
-    PreviewWidget, SideBySide, VersionBar, ZoomBar, view_name,
+    ANNOTATION, COMPARE_OFF, ORIGINAL, PREVIOUS, SIDE_BY_SIDE, SPLIT_HORIZONTAL, SPLIT_VERTICAL, PreviewWidget,
+    SideBySide, VersionBar, ZoomBar, view_name,
 )
-from tessellatum.gui.status import BUSY, CANCELLED, DONE, FAILED, IDLE, StatusBar
+from tessellatum.gui.status import FAILED, IDLE, StatusBar
 from tessellatum.gui import analysis
 from tessellatum.gui.theme import icons
 from tessellatum.gui.theme.tokens import COLORS, LIGHT
@@ -78,7 +76,7 @@ from tessellatum.gui.palette_inspector import PaletteInspector
 from tessellatum.gui.region_inspector import RegionInspector, region_info
 from tessellatum.gui.region_edits import RegionEdits
 from tessellatum.gui.workspace import ActivityBar, LayoutStore
-from tessellatum.gui.i18n import term, translate
+from tessellatum.gui.i18n import translate
 
 
 # The preview's legend is drawn at least this many pixels a millimeter on paper (300 dpi), finer than a preview's
@@ -98,11 +96,8 @@ DEFAULT_ACTIVITY = registry.GENERATION
 log = logging.getLogger(__name__)
 
 
-DIAGNOSTIC_ALPHA = 150  # the analysis's overlays over the page
-
 FOCUS_HINT = QT_TRANSLATE_NOOP("main_window", "Focus mode: the panels are hidden. Press Esc, or Exit Focus Mode "
                                               "above the page, to bring them back.")
-STALE_NAMED = 3  # how many changed settings the out-of-date status names
 
 
 class MainWindow(QMainWindow):
@@ -114,6 +109,8 @@ class MainWindow(QMainWindow):
         self.recovery = recovery
         # Opening, saving and closing the document, recovery and the recent lists (see ``file_controller``).
         self.files = FileController(self)
+        # Making pages, what the jobs come to, the page shown and its freshness (see ``page_controller``).
+        self.pages = PageController(self)
         self._recovery_timer = QTimer(self)
         self._recovery_timer.timeout.connect(self.files.keep_for_recovery)
         self.setWindowTitle(translate("main_window", "Tessellatum"))
@@ -125,7 +122,7 @@ class MainWindow(QMainWindow):
         self.exporter = ExportController(self)
         # The detail brush and Keep and Blank (see ``brush_controller``): the window lays out their button and island.
         self.brushes = BrushController(self)
-        # The region tools and the palette's edits (see ``edit_controller``): the window lays out their menus and island.
+        # The region tools and the palette's edits (see ``edit_controller``); the window lays out their menus.
         self.edits = EditController(self)
         # The export's options, kept by the panel, shown in the export dialog beside what they will write.
         self.export_dialog = ExportDialog(self.controls.export_options, self)
@@ -134,6 +131,99 @@ class MainWindow(QMainWindow):
         self.controls.export_options_changed.connect(
             lambda: self.export_dialog.isVisible() and self.exporter.show_export_state()  # only while it is shown
         )
+        self._build_canvas()
+
+        self._build_panels()
+
+        self._original_kept: tuple | None = None  # the picture, the long edge and its Original view (_original_view)
+
+        self.controls.legend_detail_changed.connect(self._show_legend)
+        self.controls.paints_changed.connect(self._show_legend)
+        self.version_bar.version_changed.connect(self.preview.show_version)
+        self.version_bar.version_changed.connect(self._on_view_changed)
+        # Two views side by side move together: each follows the other's zoom and place.
+        self.preview.view_moved.connect(lambda: self._sync_views(self.preview, self.compare_view))
+        self.compare_view.view_moved.connect(lambda: self._sync_views(self.compare_view, self.preview))
+        self.canvas_views.resized.connect(lambda: self._sync_views(self.preview, self.compare_view))
+        self.compare_view.detail_wanted.connect(self.exporter.draw_print_page)
+        self.preview.detail_wanted.connect(self.exporter.draw_print_page)
+
+        # The document: the picture, its settings and the page made of them. The panel writes its edits into it.
+        self.document = Document(self.controls.snapshot(), self)
+        self.controls.settings_changed.connect(self.document.set_settings)
+        # Undo and redo (see ``app.history``): each change to the settings or the picture, its states kept whole. The
+        # edits made in one go (a preset, a reset) are one change; a slider dragged is one from press to release.
+        self.history = History(self._restore_settings, self.pages.restore_source, self)
+        self._recorded = self.controls.snapshot()  # the settings as the history last saw them
+        self._record_scheduled = False
+        self._restoring = False
+        self._moving = False  # an undo or redo under way: what the cache protects waits for its end
+        self.controls.settings_changed.connect(self._on_settings_edited)
+        self.controls.settings_changed.connect(self.pages.settings_changed)
+        self.controls.edit_started.connect(self.history.begin_merge)
+        # After the drag's last edit is recorded, which waits for the event loop too.
+        self.controls.edit_finished.connect(lambda: QTimer.singleShot(0, self.history.end_merge))
+
+        # The pages made, kept so that undo, redo and a setting put back show theirs at once (see ``app.results``);
+        # its budget is the preferences' (see _apply_preference).
+        self.results = ResultCache()
+        # Everything slow runs as a job (see ``app.jobs``): one of each kind at a time, its result delivered only if
+        # still wanted.
+        self.jobs = JobManager(self.document, self)
+        self.pages.wire_jobs()  # what each job comes to (see ``page_controller``)
+        # Each job, and the app's own warnings and errors, in the diagnostics; the status bar counts them.
+        self.diagnostics.watch(self.jobs)
+        self._log_handler = install_log_handler(self.diagnostics)
+        self.diagnostics.counts_changed.connect(self.status.set_counts)
+        self.diagnostics.close_requested.connect(lambda: self.set_diagnostics_visible(False))
+        self.status.diagnostics_requested.connect(lambda: self.set_diagnostics_visible(True))
+        self.preview.zoom_changed.connect(self.status.set_zoom)
+
+        self._build_commands()
+
+        self.resize(1280, 840)
+        self.document.result_changed.connect(self._inspect_page)
+        self.document.result_changed.connect(self.pages.analyze_page)
+        self.analysis.region_activated.connect(lambda region: self.select_region(region, center=True))
+        self.analysis.overlays_changed.connect(self.pages.show_analysis_overlays)
+        self.analysis.issue_chosen.connect(lambda _regions: self.pages.show_issue_highlight())
+        self.inspector.color_selected.connect(self._on_color_selected)
+        self.inspector.regions_requested.connect(self.list_regions)
+        self.region_inspector.region_chosen.connect(lambda region: self.select_region(region, center=True))
+        self.region_inspector.back.connect(self.inspector.list.setFocus)
+        # The region picked, recolored or merged from the keyboard (Edit > Regions): menus opened over it.
+        self.recolor_menu = QMenu(self)
+        self.merge_menu = QMenu(self)
+        self.edits.wire_region_menus()
+        self.region_edits.back.connect(self.inspector.list.setFocus)
+        self.controls.settings_changed.connect(lambda _settings: self.edits.show_edits())
+        self.controls.settings_changed.connect(lambda _settings: self.edits.drop_stale_pending())
+        for view in (self.preview, self.compare_view):
+            view.clicked.connect(self.pick_at)
+        self.inspector.isolate_changed.connect(lambda _isolated: self._show_color_highlight())
+        self.document.result_changed.connect(self._show_page_status)
+        self.document.result_changed.connect(self.pages.show_freshness)
+        self.document.source_changed.connect(self.pages.source_changed)
+        self.document.source_identified.connect(self.pages.source_identified)
+        # The window's title: the project's name (or the picture's), and whether it has unsaved changes.
+        self.document.source_changed.connect(self.files.show_title)
+        self.document.source_changed.connect(self._show_canvas)
+        self.document.source_changed.connect(self._sync_commands)  # Save and Close need a picture
+        self.document.project_changed.connect(self.files.show_title)
+        self.history.changed.connect(self.files.show_title)
+        # The page shown and the ones undo and redo go to next are kept whatever the cache's budget.
+        self.document.result_changed.connect(self.pages.protect_results)
+        self.history.changed.connect(self.pages.protect_results)
+        self._restore_layout()
+
+        # Get one-time costs (loading/compiling the compiled kernels, first
+        # OpenCV/Pillow calls) out of the way while the user picks an image,
+        # so the first preview is as fast as later ones.
+        threading.Thread(target=_warm_up_pipeline, name="pipeline-warm-up", daemon=True).start()
+
+    def _build_canvas(self) -> None:
+        """The canvas: the page's two views, the bars above and under them (views, comparison, freshness, tools,
+        zoom), the notifications over it, and the welcome page in its place while no picture is open."""
         self.preview = PreviewWidget()
         self.preview.setObjectName("canvas")  # the theme's canvas surface; the page keeps its own pixels
         # Every version of a page is drawn with it, so the bar switches between them at once.
@@ -250,10 +340,12 @@ class MainWindow(QMainWindow):
             view.setAcceptDrops(False)
             view.viewport().setAcceptDrops(False)
 
+    def _build_panels(self) -> None:
+        """Around the canvas: the inspector and its sections, the activity bar, the splitter that holds the panel,
+        the canvas and the inspector, the diagnostics under them, and the status bar."""
         self.inspector = PaletteInspector()
         self.analysis = analysis.AnalysisPanel()
         self.controls.add_page(ANALYSIS, self.analysis)
-        self._analyzed = None  # the page the analysis shown is of
         self.region_inspector = RegionInspector()
         self.inspector.add_section(self.region_inspector)
         self.region_edits = RegionEdits()
@@ -267,7 +359,7 @@ class MainWindow(QMainWindow):
         self.splitter = QSplitter()
         self.splitter.setObjectName("workspaceSplitter")
         self.splitter.setChildrenCollapsible(False)  # folded away with the View menu, never squeezed to nothing
-        for widget in (self.controls, canvas_pane, self.inspector):
+        for widget in (self.controls, self._canvas_pane, self.inspector):
             self.splitter.addWidget(widget)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
@@ -300,117 +392,6 @@ class MainWindow(QMainWindow):
         self.status = StatusBar()
         self.setStatusBar(self.status)
         self._say(translate("main_window", "Open an image to get started."))
-
-        self._previewed_image: np.ndarray | None = None  # the picture current_page is of
-        self._original_kept: tuple | None = None  # the picture, the long edge and its Original view (_original_view)
-        self._ready_message = ""  # the status of the preview shown
-        self._stale = False  # whether the status bar says the preview is out of date
-        # How the last preview asked for ended, if it was cancelled or failed and nothing has changed since.
-        self._outcome: str | None = None
-        self._step = ""  # what the page being made is doing now: its stage, as the status bar says it
-        self._percent = 0
-        # A change to the lines, numbers or tone draws the preview again by itself, this long after the last one.
-        self._redraw_timer = QTimer(self)
-        self._redraw_timer.setSingleShot(True)
-        self._redraw_timer.timeout.connect(self._redraw)
-        # A change that makes the page again makes it by itself, if the preferences say so, a second after the last.
-        self._auto_timer = QTimer(self)
-        self._auto_timer.setSingleShot(True)
-        self._auto_timer.timeout.connect(self._auto_generate)
-        self._last_full_s: float | None = None  # how long the picture's last page made afresh took (not a redraw)
-
-        self.controls.legend_detail_changed.connect(self._show_legend)
-        self.controls.paints_changed.connect(self._show_legend)
-        self.version_bar.version_changed.connect(self.preview.show_version)
-        self.version_bar.version_changed.connect(self._on_view_changed)
-        # Two views side by side move together: each follows the other's zoom and place.
-        self.preview.view_moved.connect(lambda: self._sync_views(self.preview, self.compare_view))
-        self.compare_view.view_moved.connect(lambda: self._sync_views(self.compare_view, self.preview))
-        self.canvas_views.resized.connect(lambda: self._sync_views(self.preview, self.compare_view))
-        self.compare_view.detail_wanted.connect(self.exporter.draw_print_page)
-        self.preview.detail_wanted.connect(self.exporter.draw_print_page)
-
-        # The document: the picture, its settings and the page made of them. The panel writes its edits into it.
-        self.document = Document(self.controls.snapshot(), self)
-        self.controls.settings_changed.connect(self.document.set_settings)
-        # Undo and redo (see ``app.history``): each change to the settings or the picture, its states kept whole. The
-        # edits made in one go (a preset, a reset) are one change; a slider dragged is one from press to release.
-        self.history = History(self._restore_settings, self._restore_source, self)
-        self._recorded = self.controls.snapshot()  # the settings as the history last saw them
-        self._record_scheduled = False
-        self._restoring = False
-        self._moving = False  # an undo or redo under way: what the cache protects waits for its end
-        self.controls.settings_changed.connect(self._on_settings_edited)
-        self.controls.settings_changed.connect(self._on_settings_changed_for_preview)
-        self.controls.edit_started.connect(self.history.begin_merge)
-        # After the drag's last edit is recorded, which waits for the event loop too.
-        self.controls.edit_finished.connect(lambda: QTimer.singleShot(0, self.history.end_merge))
-
-        # The pages made, kept so that undo, redo and a setting put back show theirs at once (see ``app.results``);
-        # its budget is the preferences' (see _apply_preference).
-        self.results = ResultCache()
-        self.last_restore_ms: float | None = None  # how long the last page shown from it took to show
-        # Everything slow runs as a job (see ``app.jobs``): one of each kind at a time, its result delivered only if
-        # still wanted.
-        self.jobs = JobManager(self.document, self)
-        self.jobs.succeeded.connect(self._on_job_succeeded)
-        self.jobs.failed.connect(self._on_job_failed)
-        self.jobs.cancelled.connect(self._on_job_cancelled)
-        self.jobs.dropped.connect(self._on_job_dropped)
-        self.jobs.progress.connect(self._on_job_progress)
-        self.jobs.stage.connect(self._on_job_stage)
-        self.jobs.started.connect(self._on_job_started)
-        # A page kept or a redraw that waited for an export goes ahead once it is done.
-        self.jobs.finished.connect(self._on_job_finished)
-        # Each job, and the app's own warnings and errors, in the diagnostics; the status bar counts them.
-        self.diagnostics.watch(self.jobs)
-        self._log_handler = install_log_handler(self.diagnostics)
-        self.diagnostics.counts_changed.connect(self.status.set_counts)
-        self.diagnostics.close_requested.connect(lambda: self.set_diagnostics_visible(False))
-        self.status.diagnostics_requested.connect(lambda: self.set_diagnostics_visible(True))
-        self.preview.zoom_changed.connect(self.status.set_zoom)
-
-        self._build_commands()
-
-        self.resize(1280, 840)
-        self.document.result_changed.connect(self._inspect_page)
-        self.document.result_changed.connect(self._analyze_page)
-        self.analysis.region_activated.connect(lambda region: self.select_region(region, center=True))
-        self.analysis.overlays_changed.connect(self._show_analysis_overlays)
-        self.analysis.issue_chosen.connect(lambda _regions: self._show_issue_highlight())
-        self.inspector.color_selected.connect(self._on_color_selected)
-        self.inspector.regions_requested.connect(self.list_regions)
-        self.region_inspector.region_chosen.connect(lambda region: self.select_region(region, center=True))
-        self.region_inspector.back.connect(self.inspector.list.setFocus)
-        # The region picked, recolored or merged from the keyboard (Edit > Regions): menus opened over it.
-        self.recolor_menu = QMenu(self)
-        self.merge_menu = QMenu(self)
-        self.edits.wire_region_menus()
-        self.region_edits.back.connect(self.inspector.list.setFocus)
-        self.controls.settings_changed.connect(lambda _settings: self.edits.show_edits())
-        self.controls.settings_changed.connect(lambda _settings: self.edits.drop_stale_pending())
-        for view in (self.preview, self.compare_view):
-            view.clicked.connect(self.pick_at)
-        self.inspector.isolate_changed.connect(lambda _isolated: self._show_color_highlight())
-        self.document.result_changed.connect(self._show_page_status)
-        self.document.result_changed.connect(self._show_freshness)
-        self.document.source_changed.connect(self._on_source_changed_for_preview)
-        self.document.source_identified.connect(self._on_source_identified)
-        # The window's title: the project's name (or the picture's), and whether it has unsaved changes.
-        self.document.source_changed.connect(self.files.show_title)
-        self.document.source_changed.connect(self._show_canvas)
-        self.document.source_changed.connect(self._sync_commands)  # Save and Close need a picture
-        self.document.project_changed.connect(self.files.show_title)
-        self.history.changed.connect(self.files.show_title)
-        # The page shown and the ones undo and redo go to next are kept whatever the cache's budget.
-        self.document.result_changed.connect(self._protect_results)
-        self.history.changed.connect(self._protect_results)
-        self._restore_layout()
-
-        # Get one-time costs (loading/compiling the compiled kernels, first
-        # OpenCV/Pillow calls) out of the way while the user picks an image,
-        # so the first preview is as fast as later ones.
-        threading.Thread(target=_warm_up_pipeline, name="pipeline-warm-up", daemon=True).start()
 
     # -- The document's picture and page ---------------------------------------
     @property
@@ -448,7 +429,7 @@ class MainWindow(QMainWindow):
         c, commands = self.controls, self.commands
         for command_id, method, button in (
             ("open", self.files.open_image, c.open_button),
-            ("generate", self.generate_preview, c.generate_button),
+            ("generate", self.pages.generate_preview, c.generate_button),
             ("export", self.exporter.open_export_dialog, c.export_button),
             ("frame_picture", self.frame_picture, c.frame_button),
         ):
@@ -464,15 +445,15 @@ class MainWindow(QMainWindow):
         c.generate_requested.connect(commands["generate"].trigger)
         c.export_requested.connect(commands["export"].trigger)
         c.abort_requested.connect(commands["cancel"].trigger)
-        commands["cancel"].triggered.connect(self.abort_generation)
+        commands["cancel"].triggered.connect(self.pages.abort_generation)
         c.abort_button.setToolTip(commands["cancel"].toolTip())
         commands["reset"].triggered.connect(c.request_reset)
         c.confirm_reset = self._confirm_reset
         commands["undo"].triggered.connect(self.undo)
         commands["find"].triggered.connect(self.find_setting)
         commands["redo"].triggered.connect(self.redo)
-        self.history.changed.connect(self._show_history)
-        self._show_history()
+        self.history.changed.connect(self.pages._show_history)
+        self.pages._show_history()
         commands["quit"].triggered.connect(self.close)
         commands["save"].triggered.connect(self.files.save_project)
         commands["save_as"].triggered.connect(self.files.save_project_as)
@@ -530,11 +511,10 @@ class MainWindow(QMainWindow):
         self.regions_island.hide()
         self.regions_island.follow(self.canvas_stack)
         self.edits.wire(commands)
-        self.controls.settings_changed.connect(lambda _settings: self._show_facts())
+        self.controls.settings_changed.connect(lambda _settings: self.pages.show_facts())
         # Background: Leave blank's model, held only while it is chosen; and why a page couldn't leave its background
         # blank, told once a picture (see ``_tell_notice``).
-        self.controls.settings_changed.connect(lambda _settings: self._let_go_of_the_cutout())
-        self._told_notice: tuple | None = None
+        self.controls.settings_changed.connect(lambda _settings: self.pages.let_go_of_the_cutout())
         commands["detail_areas"].toggled.connect(lambda _shown: self.brushes.show_detail_areas())
         for view in (self.preview, self.compare_view):
             view.level_text = self.brushes.detail_level_text
@@ -639,7 +619,7 @@ class MainWindow(QMainWindow):
         self.activity_bar.set_current(category)
         self.commands[ACTIVITY_ACTIONS[category]].setChecked(True)
         self.set_sidebar_visible(True)
-        self._analyze_page()
+        self.pages.analyze_page()
 
     def _on_activity_chosen(self, category: str) -> None:
         # The page already shown, clicked: the sidebar folds away; clicked again, it comes back.
@@ -657,7 +637,7 @@ class MainWindow(QMainWindow):
     def set_sidebar_visible(self, visible: bool) -> None:
         self._set_panel_visible("sidebar", self.controls, visible)
         if visible and hasattr(self, "analysis"):
-            self._analyze_page()  # the analysis shown again: measured, if this page isn't yet
+            self.pages.analyze_page()  # the analysis shown again: measured, if this page isn't yet
 
     def set_inspector_visible(self, visible: bool) -> None:
         self._set_panel_visible("inspector", self.inspector, visible)
@@ -687,7 +667,7 @@ class MainWindow(QMainWindow):
         description = translate("vision", vision.DESCRIPTIONS[mode])
         self.vision_badge.setText(translate("main_window", "{name} simulation").format(name=name))
         self.vision_badge.setToolTip(translate("main_window", "{description}, on the screen only: the exports keep "
-                                               "the page's colors. Click to show its own colors.")
+                                                              "the page's colors. Click to show its own colors.")
                                      .format(description=description))
         self.vision_badge.setAccessibleName(translate("main_window", "{name} simulation: show the page's own "
                                                                      "colors").format(name=name))
@@ -872,8 +852,8 @@ class MainWindow(QMainWindow):
             else:
                 self._recovery_timer.start(every)
         if key in (preferences.REDRAW_KEY, preferences.AUTO_KEY):
-            self._schedule_redraw()
-            self._show_freshness()
+            self.pages.schedule_redraw()
+            self.pages.show_freshness()
 
     def open_shortcuts(self) -> None:
         """Help > Keyboard Shortcuts, made the first time; beside the window, not in its way."""
@@ -989,7 +969,7 @@ class MainWindow(QMainWindow):
         if self.document.source() is None or framing == self.controls.framing():
             return
         self.controls.set_framing(framing, translate("main_window", "Frame Picture"))
-        self._generate_after_stroke()
+        self.pages.generate_after_stroke()
 
     def _show_framing(self) -> None:
         """The panel's thumbnail and size, of the picture as framed, once the framing changed (a frame, an undo)."""
@@ -1048,7 +1028,7 @@ class MainWindow(QMainWindow):
             step()
         finally:
             self._moving = False
-        self._protect_results()
+        self.pages.protect_results()
 
     def _restore_settings(self, settings: DocumentSettings) -> None:
         self._restoring = True
@@ -1059,293 +1039,14 @@ class MainWindow(QMainWindow):
         self.controls.edit_label = None
         self._recorded = self.controls.snapshot()
         self.edits.sync_palette_commands()
-        self._on_settings_changed_for_preview()
-        self._regenerate_if_made()
+        self.pages.settings_changed()
+        self.pages.regenerate_if_made()
         self.brushes.sync_commands()
         self.brushes.show_detail_areas()
 
     # -- Whether the preview is the page the settings make (see ``gui.freshness``) ------------
-    def _on_settings_changed_for_preview(self, _settings=None) -> None:
-        if self._restoring:
-            return  # once the settings restored are all shown (see _restore_settings)
-        self._outcome = None  # a cancelled or failed preview's label holds until something changes
-        self._restore_cached()
-        self._schedule_redraw()
-        self._show_freshness()
-        self.edits.sync_palette_commands()  # a look can take the paints away
-
-    def _on_source_changed_for_preview(self) -> None:
-        # Another picture, however it came: no redraw of the last one's page, no label of its outcome, and no time
-        # known for its pages.
-        self._redraw_timer.stop()
-        self._auto_timer.stop()
-        self._last_full_s = None
-        self._outcome = None
-        self._show_freshness()
-
-    def _preview_basis(self) -> DocumentSettings | None:
-        """The settings of the page the preview shows or is about to: the one being made, else the one shown; None
-        with neither."""
-        job = self.jobs.current(PREVIEW)
-        if job is not None:
-            return job.settings
-        return self.document.result_settings() if self.current_page is not None else None
-
-    def _redraw_pending(self) -> bool:
-        """Whether the settings changed since the preview's page only in ways that draw it again (the lines, the
-        numbers, the tone), and the preferences have that done by itself: it then is, in a moment."""
-        delay = self.preferences.redraw_after_ms() if hasattr(self, "preferences") else None
-        basis = self._preview_basis()
-        if delay is None or basis is None or self.current_image_bgr is None:
-            return False
-        changed = self.controls.snapshot().changed_entries(basis)
-        return bool(changed) and registry.update_policy(changed) == registry.DEBOUNCED
-
-    def _explicit_change(self) -> bool:
-        """Whether the settings changed since the preview's page (or the one being made) in a way that makes it
-        again: the registry's explicit policy."""
-        basis = self._preview_basis()
-        if basis is None or self.current_image_bgr is None:
-            return False
-        changed = self.controls.snapshot().changed_entries(basis)
-        return bool(changed) and registry.update_policy(changed) == registry.EXPLICIT
-
-    def _auto_pending(self) -> bool:
-        """Whether the settings changed in a way that makes the page again, and the preferences have that done by
-        itself (always, or while the picture's last page was quick): it then is, in a second."""
-        mode = self.preferences.auto_generate() if hasattr(self, "preferences") else preferences.OFF
-        if mode == preferences.OFF or not self._explicit_change():
-            return False
-        return mode == preferences.ALWAYS or self._quick()
-
-    def _quick(self) -> bool:
-        """Whether the picture's last page made afresh took under ``preferences.QUICK_S``."""
-        return self._last_full_s is not None and self._last_full_s < preferences.QUICK_S
-
-    def _waits_for_slow_page(self) -> bool:
-        """Whether a change that makes the page again waits for Generate Preview only because the picture's last page
-        was slow (When it's quick)."""
-        return (hasattr(self, "preferences") and self.preferences.auto_generate() == preferences.QUICK
-                and self._last_full_s is not None and not self._quick() and self._explicit_change())
-
-    def _schedule_redraw(self) -> None:
-        """Draw the preview again a moment after the last change, if it only draws it again (see
-        ``_redraw_pending``), or make it again a second after, if the preferences have that done by itself (see
-        ``_auto_pending``); otherwise forget what waited: Generate Preview makes the page."""
-        if self._redraw_pending():
-            self._redraw_timer.start(self.preferences.redraw_after_ms())
-        else:
-            self._redraw_timer.stop()
-        if self._auto_pending():
-            self._auto_timer.start(preferences.AUTO_AFTER_MS)
-        else:
-            self._auto_timer.stop()
-
-    def _auto_generate(self) -> None:
-        """The page made by itself, a second after the last change that makes it again. It supersedes a preview
-        being made; it waits for an export to finish (which schedules it again)."""
-        if not self._auto_pending() or self.exporter.exporting() or self.jobs.is_running(EXPORT):
-            return
-        self._start_preview(auto=True)
-
-    def _redraw(self) -> None:
-        """The redraw due: the preview made again with the settings as they are, the stage cache keeping its regions
-        (see ``pipeline``). It supersedes a preview being made; it waits for an export to finish."""
-        if not self._redraw_pending() or self.exporter.exporting() or self.jobs.is_running(EXPORT):
-            return
-        self._start_preview(redraw=True)
-
-    def _show_freshness(self) -> None:
-        """Show the preview's state on the canvas's bar (see ``gui.freshness``), and say in the status bar when the
-        preview shown isn't made with the settings as they are, naming what changed, and that it is ready again once
-        they are back. The status bar is left alone while a page is being made, or after one was cancelled or failed,
-        which it says."""
-        made_with = self.document.result_settings()
-        has_page = self.current_page is not None and made_with is not None
-        now = self.controls.snapshot()
-        changed = now.changes_from(made_with) if has_page else ()
-        state = freshness.preview_state(has_page, self.jobs.is_running(PREVIEW), changed, self._outcome)
-        redraw, auto, slow = self._redraw_pending(), self._auto_pending(), self._waits_for_slow_page()
-        names = ", ".join(changed[:STALE_NAMED])
-        if len(changed) > STALE_NAMED:
-            names += translate("main_window", " and {0} more").format(len(changed) - STALE_NAMED)
-        took = (
-            translate("main_window", "the last page took {0:.1f} s, too long to make by itself").format(
-                self._last_full_s
-            )
-            if slow
-            else ""
-        )
-        then = (
-            translate("main_window", "It is drawn again in a moment.")
-            if redraw
-            else (
-                translate("main_window", "It is made again in a moment.")
-                if auto
-                else (
-                    translate("main_window", "Generate Preview (F5) makes it again: {took}.").format(took=took)
-                    if slow
-                    else translate("main_window", "Generate Preview (F5) makes it again.")
-                )
-            )
-        )
-        detail = {
-            freshness.NO_PREVIEW: (
-                translate("main_window", "No page made yet: Generate Preview (F5) makes one of the picture.")
-                if self.current_image_bgr is not None
-                else translate("main_window", "Open a picture to make a page of it.")
-            ),
-            freshness.CURRENT: translate("main_window", "The page shown is the one the settings make."),
-            freshness.MODIFIED: translate(
-                "main_window", "Changed since the page shown was made: {names}. {then}"
-            ).format(names=names, then=then),
-            freshness.PROCESSING: translate(
-                "main_window", "A page is being made; the one shown stays until it is ready."
-            ),
-            freshness.CANCELLED: (
-                translate("main_window", "The last preview was cancelled; the page shown is the one made before it.")
-                if has_page
-                else translate("main_window", "The last preview was cancelled.")
-            ),
-            freshness.FAILED: (
-                translate(
-                    "main_window",
-                    "The last preview failed (see View > Diagnostics); the page shown is the one made before it.",
-                )
-                if has_page
-                else translate("main_window", "The last preview failed (see View > Diagnostics).")
-            ),
-        }[state]
-        self.freshness.set_state(state, detail, has_page)
-        if self._making() or state not in (freshness.MODIFIED, freshness.CURRENT):
-            return
-        if changed:
-            self._stale = True
-            then = (
-                translate("main_window", "it is drawn again in a moment")
-                if redraw
-                else (
-                    translate("main_window", "it is made again in a moment")
-                    if auto
-                    else (
-                        translate("main_window", "Generate Preview to see the page with them")
-                        if len(changed) > 1
-                        else translate("main_window", "Generate Preview to see the page with it")
-                    )
-                    + (f" ({took})" if slow else "")
-                )
-            )
-            self._say(
-                translate("main_window", "The preview is out of date ({names} changed): {then}.").format(
-                    names=names, then=then
-                )
-            )
-        elif self._stale:
-            self._stale = False
-            self._say(self._ready_message, DONE)
-
-    def _restore_source(self, source) -> None:
-        """Work on ``source`` again (a ``Source``, or None), an Open undone or redone: its page shown at once if it is
-        kept for the settings as they are, else made again in the background if it had one."""
-        self.document.restore_source(source)
-        self._source_shown()
-        self._restore_cached()
-        self._regenerate_if_made()
 
     # -- Pages kept (see ``app.results``) ------------------------------------------
-    def _result_key(self, settings: DocumentSettings | None = None) -> ResultKey | None:
-        """The key of the page ``settings`` (by default the panel's) make of the picture; None without a picture or
-        before its hash is known."""
-        source = self.document.source()
-        if source is None:
-            return None
-        return ResultKey.of(source.content_hash, settings if settings is not None else self.controls.snapshot())
-
-    def _shown_is_current(self, now: DocumentSettings) -> bool:
-        made = self.document.result_settings()
-        return self.current_page is not None and made is not None and made.generation_key() == now.generation_key()
-
-    def _restore_cached(self) -> bool:
-        """Show the page the settings as they are make, if it is kept: at once, with no page made. A preview being
-        made with other settings is dropped (as it is when the page shown is already the one they make). Not while an
-        export waits for its page or is written: it goes ahead after. True if a page kept was shown."""
-        if self.current_image_bgr is None or self.exporter.exporting() or self.jobs.is_running(EXPORT):
-            return False
-        now = self.controls.snapshot()
-        job = self.jobs.current(PREVIEW)
-        stale_job = job is not None and job.settings.generation_key() != now.generation_key()
-        if self._shown_is_current(now):
-            if stale_job:
-                self.jobs.drop(PREVIEW)
-                self.controls.set_busy(False)
-                self._say(self._ready_message or translate("main_window", "Preview ready."), DONE)
-            return False
-        entry = self.results.get(self._result_key(now))
-        if entry is None:
-            return False
-        started = time.perf_counter()
-        if job is not None:
-            self.jobs.drop(PREVIEW)
-        self._redraw_timer.stop()
-        self._outcome = None
-        self.document.set_settings(now)
-        self._show_result(entry.page, now, translate("main_window", "Preview ready: the page made before with "
-                                                                    "these settings."), entry.print_page)
-        self.last_restore_ms = (time.perf_counter() - started) * 1000
-        return True
-
-    def _regenerate_if_made(self) -> None:
-        """A state put back that had a page, no longer kept: make it again in the background, the page shown kept
-        and labeled out of date meanwhile."""
-        if self.current_image_bgr is None or self.exporter.exporting() or self.jobs.is_running(EXPORT):
-            return
-        now = self.controls.snapshot()
-        job = self.jobs.current(PREVIEW)
-        if self._shown_is_current(now) or (job is not None and job.settings.generation_key() == now.generation_key()):
-            return
-        if self.results.was_made(self._result_key(now)):
-            self._start_preview(again=True)
-
-    def _protect_results(self) -> None:
-        """Keep the page shown and the pages of the states undo and redo go to, whatever the cache's budget."""
-        if self._moving:
-            return
-        source = self.document.source()
-        digest = source.content_hash if source is not None else None
-        keys = []
-        made = self.document.result_settings()
-        if self.current_page is not None and made is not None:
-            keys.append(ResultKey.of(digest, made))
-        if self.history.count():
-            now = self.controls.snapshot()
-            for kind, state in self.history.neighbors():
-                if kind == SETTINGS:
-                    keys.append(ResultKey.of(digest, state))
-                elif state is not None:
-                    keys.append(ResultKey.of(state.content_hash, now))
-        self.results.protect(keys)
-
-    def _on_source_identified(self, _digest: str) -> None:
-        """The picture's hash, worked out: a page made before it was is kept now, and a page kept for it shown."""
-        if self.current_page is not None:
-            self.results.put(self._result_key(self.document.result_settings()), self.current_page, self.exporter.print_page)
-        self._protect_results()
-        self._restore_cached()
-
-    def _on_job_finished(self, job: Job) -> None:
-        if job.kind in (EXPORT, SAVE) and not self.exporter.exporting() and not self.jobs.is_running(EXPORT):
-            self._restore_cached()  # a page kept, asked for while the export was under way
-            self._schedule_redraw()
-
-    def _show_history(self) -> None:
-        """Edit > Undo and Redo, named for what they would do ("Undo Brush width"), on when there is something."""
-        history, commands = self.history, self.commands
-        commands["undo"].setEnabled(history.can_undo())
-        commands["redo"].setEnabled(history.can_redo())
-        commands["undo"].setText(translate("main_window", "&Undo {change}").format(change=history.undo_text())
-                                 if history.can_undo() else translate("actions", "&Undo"))
-        commands["redo"].setText(translate("main_window", "&Redo {change}").format(change=history.redo_text())
-                                 if history.can_redo() else translate("actions", "&Redo"))
 
     # -- Projects (see ``app.project``) ---------------------------------------------------
 
@@ -1405,261 +1106,15 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda: self.files.take(handed))
 
     # -- Preview ----------------------------------------------------------
-    def _making(self) -> bool:
-        """Whether a page is being made: a preview, or a page to export made afresh."""
-        return self.jobs.is_running(PREVIEW) or self.jobs.is_running(EXPORT)
-
-    def _no_picture(self) -> None:
-        self.notify(INFO, translate("main_window", "Open a picture first."),
-                    [(translate("main_window", "Open Image…"), self.commands["open"].trigger)])
-
-    def generate_preview(self) -> None:
-        if self.current_image_bgr is None:
-            self._no_picture()
-            return
-        if self._making() or self.exporter.exporting():
-            return
-        self._start_preview()
-
-    def _start_preview(self, redraw: bool = False, again: bool = False, auto: bool = False) -> None:
-        """Make the preview with the settings as the panel shows them: asked for (Generate Preview); with ``redraw``,
-        by itself after a change that only draws the page again; with ``again``, a state put back whose page is no
-        longer kept; with ``auto``, by itself after a change that makes it again (Preferences). Any of those supersedes
-        a preview being made."""
-        self._redraw_timer.stop()
-        self._auto_timer.stop()
-        self._outcome = None
-        self.exporter.drop_print_page()  # the zoom asks for the new page's
-        self.document.set_settings(self.controls.snapshot())  # as the panel shows them, to the last edit
-        settings = self.document.settings()
-        self.controls.set_busy(True)
-        self._say(
-            (
-                translate("main_window", "Drawing the preview again…")
-                if redraw
-                else (
-                    translate("main_window", "Making the page again: it is no longer kept…")
-                    if again
-                    else (
-                        translate("main_window", "Generating the preview by itself…")
-                        if auto
-                        else translate("main_window", "Generating preview…")
-                    )
-                )
-            ),
-            BUSY,
-        )
-
-        # The page at its working size, where its level's brush is a few pixels across: what an export draws larger.
-        image = self.current_image_bgr
-        params, style, handling = settings.difficulty_params(), settings.page_style(), settings.handling()
-        long_edge = pipeline.working_long_edge(image, params, handling, style.paper_format)
-        self.jobs.start(
-            PREVIEW, page_task(image, params, long_edge, style, handling, versions=tuple(Version)),
-            label=(translate("main_window", "Redraw at {long_edge} px") if redraw
-                   else translate("main_window", "Made again at {long_edge} px") if again
-                   else translate("main_window", "Automatic preview at {long_edge} px") if auto
-                   else translate("main_window", "Preview at {long_edge} px")).format(long_edge=long_edge),
-            context=None if redraw else "full",  # a page made afresh: its time says whether the next is quick
-        )
-        self._show_freshness()
-
-    def abort_generation(self) -> None:
-        # An export of the preview's page waits for it to be drawn at print size.
-        kind = PRINT_LAYOUT if self.exporter.waits_for_print_page else EXPORT if self.jobs.is_running(EXPORT) else PREVIEW
-        job = self.jobs.current(kind)
-        if job is not None and job.cancellable and self.jobs.cancel(kind):
-            # It stops at the pipeline's next stage: the button stays off meanwhile, against a second press. Said at
-            # once, in this turn of the event loop, with what it is finishing.
-            self.controls.abort_button.setEnabled(False)
-            step = f" ({self._step.lower()})" if self._step else ""
-            self._say(
-                translate("main_window", "Cancelling: it stops after the current step{step}…").format(step=step), BUSY
-            )
 
     # -- What the jobs come to ------------------------------------------------
-    def _on_job_succeeded(self, job: Job, result) -> None:
-        if job.kind == PREVIEW:
-            if job.context == "full" and job.seconds() is not None:
-                self._last_full_s = job.seconds()
-            self._on_preview_ready(result, job.settings)
-        elif job.kind == EXPORT:
-            self.exporter.page_ready(result)
-        elif job.kind == PRINT_LAYOUT:
-            self.exporter.print_page_ready(result)
-        elif job.kind == SAVE:
-            job.context(result)  # what the file written reports
-        elif job.kind == RECIPES:
-            self.exporter.recipes_mixed(job.context, result)
-            self._show_legend()
-        elif job.kind == WITHOUT_EDITS_JOB:
-            self.results.put(job.context, result)  # kept with the results, until they let it go
-            if self.commands["without_edits"].isChecked() and job.context == self.edits.without_edits_key():
-                self.edits.show_without_edits(result)
-        elif job.kind == ANALYSIS_JOB:
-            if job.context is self.current_page:
-                self._analyzed = job.context
-                self.analysis.show_measures(result)
-                self._show_analysis_overlays()
-                self.edits.show_region_fix()
-        elif job.kind == INSPECTION:
-            if job.context is self.current_page:
-                coverage, stats, basis = result
-                self._stats = (job.context, stats)
-                self._facts_basis = (job.context, basis) if basis is not None else None
-                self.inspector.set_coverage(coverage, self._page_px_per_mm())
-                self._show_facts()
 
-    def _explain(self, job: Job) -> str:
-        """``job``'s failure in words that say what to try (see ``app.errors``)."""
-        paper = job.settings.paper if job.settings is not None else registry.DEFAULT_PAPER
-        if job.kind == SAVE:
-            path, fmt = self.exporter.last_file()
-            return errors.explain(errors.WRITING, job.error_type, job.error, paper, fmt,
-                                  path.name if path is not None else "")
-        return errors.explain(errors.MAKING, job.error_type, job.error, paper)
-
-    def _on_job_failed(self, job: Job, _message: str) -> None:
-        if job.kind == PREVIEW:
-            self._outcome = freshness.FAILED
-        text = self._explain(job)
-        if job.kind in (PREVIEW, EXPORT):
-            self._on_worker_failed(text)
-        elif job.kind == PRINT_LAYOUT:
-            self.exporter.print_page_failed(text)
-        elif job.kind == SAVE:
-            self.exporter.save_failed(text)
-        elif job.kind == ANALYSIS_JOB and job.context is self.current_page:
-            self.analysis.show_measures(None, empty=translate("main_window", "The page couldn't be measured: "
-                                                                             "{_message}").format(_message=_message))
         # Recipes that couldn't be mixed: the legend stays without them (the job's details are logged). Nor could the
         # palette's coverage be: its colors stay listed without it, and the region inspector measures for itself.
 
-    def _on_job_cancelled(self, job: Job) -> None:
-        if job.kind == PREVIEW:
-            self._outcome = freshness.CANCELLED
-        if job.kind in (PREVIEW, EXPORT):
-            self._on_worker_cancelled()
-        if job.kind == PREVIEW:
-            self._show_freshness()
-        elif job.kind == PRINT_LAYOUT:
-            self.exporter.print_page_cancelled()
-
-    def _on_job_dropped(self, job: Job) -> None:
-        # Superseded, or made of a picture since replaced: whatever waited for it alone is over, an export included.
-        waited = self.exporter.job_dropped(job)
-        if (job.kind in (PREVIEW, EXPORT) or waited) and not self._making() and not self.exporter.exporting():
-            self.controls.set_busy(False)
-        if job.kind == PREVIEW:
-            self._show_freshness()
-
-    def _tells_progress(self, job: Job) -> bool:
-        # The zoom's drawing tells nothing, unless an export waits for it.
-        return job.kind in (PREVIEW, EXPORT) or (job.kind == PRINT_LAYOUT and self.exporter.waits_for_print_page)
-
-    def _on_job_started(self, job: Job) -> None:
-        if self._tells_progress(job):
-            self._step, self._percent = "", 0
-
-    def _on_job_progress(self, job: Job, percent: int) -> None:
-        if self._tells_progress(job):
-            self._percent = percent
-            self.controls.set_progress(percent)
-            self.status.set_progress(percent)
-            self._say_step()
-
-    def _on_job_stage(self, job: Job, event) -> None:
-        """A stage of the page being made starting: the status bar says what it is doing ("Finding faces and the
-        subject… 42%")."""
-        if self._tells_progress(job) and not event.done:
-            self._step = term(event.label)
-            self.controls.progress_bar.setToolTip(self._step)
-            self._say_step()
-
-    def _say_step(self) -> None:
-        if self._step and self.status.state() == BUSY:
-            self.status.set_text(f"{self._step}… {self._percent}%")
-
-    def _on_worker_cancelled(self) -> None:
-        self.controls.set_busy(False)
-        self.exporter.clear_pending()
-        self._say(translate("main_window", "Cancelled."), CANCELLED)
-
-    def _on_preview_ready(self, page: GeneratedPage, made_with: DocumentSettings) -> None:
-        self._show_result(page, made_with, translate("main_window", "Preview ready."))
-        self.results.put(self._result_key(made_with), page)  # kept for undo, redo and a setting put back
-
-    def _show_result(self, page: GeneratedPage, made_with: DocumentSettings, message: str, print_page=None) -> None:
-        """Show ``page``, made with ``made_with``: just made, or kept (with its print layout, if drawn)."""
-        # A new page of the picture shown is shown as far in and in the same place, to compare the two.
-        same_picture = self.current_page is not None and self._previewed_image is self.current_image_bgr
-        # The page shown until now, kept as the previous version, to compare with: another picture's isn't.
-        before = self.document.result_settings() if same_picture else None
-        if before is not None and before.generation_key() != made_with.generation_key():
-            self._previous = (self._result_key(before), before)
-        elif not same_picture:
-            self._previous = None
-        self.exporter.drop_print_page()  # any drawn of the last page, for a zoom while this one was made
-        self.document.set_result(page, made_with)
-        self._previewed_image = self.current_image_bgr
-        self.controls.set_busy(False)
-        self.controls.set_export_enabled(True)
-        if page.model is not None:
-            self.controls.set_picture_reading(page.model.line_art.is_line_art)
-        # Its colors, regions and size are in the status bar's own fields (see _show_page_status).
-        self._ready_message = message
-        self._stale = False
-        self._outcome = None
-        self._say(self._ready_message, DONE)
-        self._show_freshness()  # out of date at once if the settings moved on while it was made
-        versions = {version: page.image(version) for version in Version}
-        long_edge = self.exporter.print_long_edge()
-        original = self._original_view(page, long_edge)
-        if original is not None:
-            versions[ORIGINAL] = original
-        print_scale = 1.0 if long_edge is None else long_edge / max(page.page.size)
-        legend, legend_scale = self._preview_legend(page)
-        self.preview.show_page(
-            versions, legend, self.version_bar.version(), print_scale, keep_view=same_picture,
-            paper=page.drawing.style.paper_format, legend_scale=legend_scale,
-        )
-        self.version_bar.setEnabled(True)
-        if print_page is not None:
-            self.exporter.print_page = print_page
-            self.preview.show_detail({version: print_page.image(version) for version in Version})
-        self._show_previous_state()
-        self._refresh_compare()
-        self._sync_commands()
-        self.brushes.show_detail_areas()
-        self._tell_notice(page)
-
     # -- Background: Leave blank ---------------------------------------------------------------------------------
-    def _tell_notice(self, page: GeneratedPage) -> None:
-        """Why ``page``, asked to leave its background blank or keep its subject in color, couldn't, in the banner:
-        once a picture and reason, with the subject model's download offered where it is missing."""
-        notice = page.notice
-        told = (id(self.current_image_bgr), notice)
-        if notice is None or told == self._told_notice:
-            if notice is None:
-                self._told_notice = None
-            return
-        self._told_notice = told
-        actions = []
-        if notice in (MODEL_MISSING, IN_COLOR + MODEL_MISSING):
-            size = models.model(subject.CUTOUT_MODEL).size_mb
-            actions.append((translate("main_window", "Download ({size} MB)").format(size=size),
-                            lambda: self.files.download_subject_model(start=True)))
-        self.notify(WARNING, translate("main_window", NOTICES[notice]), actions)
-
-    def _let_go_of_the_cutout(self) -> None:
-        """The subject model's memory let go while Background isn't Leave blank (see ``subject.release_cutout``)."""
-        if self.controls.background_combo.currentText() != LEAVE_BLANK:
-            subject.release_cutout()
 
     # -- A page made again after a change painted on the canvas (see ``brush_controller``, the region tools) ------
-    def _generate_after_stroke(self) -> None:
-        if self.commands["generate"].isEnabled() and self.current_image_bgr is not None:
-            self.generate_preview()
 
     # -- Inspecting the page: its colors ---------------------------------------------------------------
     def _inspect_page(self) -> None:
@@ -1668,7 +1123,7 @@ class MainWindow(QMainWindow):
         kept = self._kept_region(page)
         self._region, self._stats, self._facts_basis = None, None, None
         self.inspector.show_page(page)
-        self._show_facts()
+        self.pages.show_facts()
         self.region_inspector.show_regions(None, [])
         self.region_inspector.show_region(None)
         self._show_color_highlight()
@@ -1730,101 +1185,8 @@ class MainWindow(QMainWindow):
         return print_scale((width, height), page.drawing.style.paper_format).px_per_mm
 
     # -- The page facts ---------------------------------------------------------------------------------------
-    def page_facts(self) -> page_facts.PageFacts | None:
-        """The page shown's facts (``core.page_facts``) with the document's page facts settings, once it is measured;
-        None until then, and with no page."""
-        page = self.current_page
-        if self._facts_basis is None or self._facts_basis[0] is not page or page is None:
-            return None
-        chosen = self.controls.snapshot()
-        screen = chosen.medium == difficulty.SCREEN_MEDIUM
-        return page_facts.facts_of(self._facts_basis[1], page.mixes, page.color_names, chosen.facts_settings(), screen)
-
-    def _show_facts(self) -> None:
-        """The page facts on the Analysis page, and each color's paint in the palette inspector: the paint on paper
-        only, as colored on a screen there is none, and the time timed for a screen there. Worked out again at once
-        from what the page was measured as (``_facts_basis``) when a setting changes."""
-        facts = self.page_facts()
-        paint = self.controls.snapshot().medium != difficulty.SCREEN_MEDIUM
-        self.analysis.show_facts(facts, paint)
-        self.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
-        page = self.current_page
-        if page is not None and page.drawing is not None and self.exporter.legend_facts(page) != self._legend_facts_shown:
-            self._show_legend()  # the legend prints the facts, and they changed
 
     # -- The analysis -----------------------------------------------------------------------------------------
-    def analysis_shown(self) -> bool:
-        return self.controls.category() == ANALYSIS and self.sidebar_visible()
-
-    def _analyze_page(self) -> None:
-        """Measure the page shown for the Analysis page, in the background, if that page is shown and hasn't measured
-        it yet; a new page puts the measures away (and their overlays) until then."""
-        page = self.current_page
-        running = self.jobs.current(ANALYSIS_JOB)
-        measuring = running is not None and running.context is page
-        if self._analyzed is not page and self._analyzed is not None or running is not None and not measuring:
-            self._analyzed = None
-            self.jobs.drop(ANALYSIS_JOB)
-            self.analysis.show_measures(None)
-            self._show_analysis_overlays()
-        if page is None or page.model is None or self._analyzed is page or measuring or not self.analysis_shown():
-            return
-        model, paper = page.model, page.drawing.style.paper_format
-        height, width = model.region_id_map.shape
-        scale = print_scale((width, height), paper)
-        params = model.params
-
-        def measure(_progress, _should_cancel):
-            return measures.measure_page(
-                model.region_id_map, model.labels, model.legend_size, scale.px_per_mm, params.min_width_mm,
-                params.min_region_area_mm2 / max(params.detail_weight, 1), model.style.min_label_pt, scale.px_per_pt)
-
-        self.analysis.set_measuring()
-        self.jobs.start(ANALYSIS_JOB, measure, context=page, label=translate("main_window", "Analyzing the page"))
-
-    def _show_analysis_overlays(self) -> None:
-        """The overlays asked for on the Analysis page, in the canvas's diagnostics layer (and the one compared with).
-        Never exported: an export draws the page from its own data."""
-        found = self.analysis.measures() if self._analyzed is self.current_page else None
-        page = self.current_page
-        wanted = self.analysis.overlays() if found is not None and page is not None else set()
-        images = {key: None for key in analysis.OVERLAYS}
-        if wanted:
-            ids = page.model.region_id_map
-            manager = theme.current()
-            colors = manager.colors() if manager is not None else COLORS[LIGHT]
-            if analysis.NARROW_PARTS in wanted:
-                images[analysis.NARROW_PARTS] = diagnostic_image(found.slivers, colors.error, DIAGNOSTIC_ALPHA)
-            if analysis.SMALL_REGIONS in wanted:
-                small = np.zeros(int(ids.max()) + 1, dtype=bool)
-                small[found.small] = True
-                mask = np.zeros(ids.shape, dtype=bool)
-                inside = ids >= 0
-                mask[inside] = small[ids[inside]]
-                images[analysis.SMALL_REGIONS] = diagnostic_image(mask, colors.warning, DIAGNOSTIC_ALPHA, outline=True)
-            if analysis.LEADERS in wanted:
-                images[analysis.LEADERS] = leader_image(ids.shape, found.leaders, colors.info)
-        for view in (self.preview, self.compare_view):
-            for key, image in images.items():
-                view.set_overlay(DIAGNOSTICS, key, image)
-        self._show_issue_highlight()
-
-    def _show_issue_highlight(self) -> None:
-        """Highlight the regions of the issue chosen on the Analysis page, on the canvas (the annotation layer)."""
-        page = self.current_page
-        regions = self.analysis.chosen_issue() if self._analyzed is page and page is not None else None
-        image = None
-        if regions:
-            ids = page.model.region_id_map
-            chosen = np.zeros(int(ids.max()) + 1, dtype=bool)
-            chosen[regions] = True
-            mask = np.zeros(ids.shape, dtype=bool)
-            inside = ids >= 0
-            mask[inside] = chosen[ids[inside]]
-            accent = self.palette().color(QPalette.Highlight)
-            image = highlight_image(mask, (accent.red(), accent.green(), accent.blue()), False)
-        for view in (self.preview, self.compare_view):
-            view.set_overlay(ANNOTATION, "issue", image)
 
     # -- Inspecting the page: its regions ----------------------------------------------------------------
     _region_page = None  # the page the region was picked on, until its stats are measured
@@ -2064,7 +1426,7 @@ class MainWindow(QMainWindow):
         if side and hasattr(self, "inspector"):
             self._show_color_highlight()  # the second canvas's highlights and overlays, which a mirror doesn't carry
             self._show_region_highlight()
-            self._show_analysis_overlays()
+            self.pages.show_analysis_overlays()
 
     def _sync_views(self, leader: PreviewWidget, follower: PreviewWidget) -> None:
         """Put ``follower`` as far in and in the same place as ``leader``, while the two are side by side."""
@@ -2125,7 +1487,7 @@ class MainWindow(QMainWindow):
         self.exporter.clear_pending()
         self._say(translate("main_window", "Generation failed."), FAILED)
         self.notify(ERROR, message, [self._details()])
-        self._show_freshness()
+        self.pages.show_freshness()
 
     def _confirm_reset(self) -> bool:
         answer = QMessageBox.question(

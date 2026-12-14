@@ -165,7 +165,7 @@ def window(monkeypatch, tmp_path):
     window.show()
     _app.processEvents()
     window.files.open_path(_picture_file(tmp_path / "noise.png"))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -177,7 +177,7 @@ def window(monkeypatch, tmp_path):
 def _settle(window):
     deadline = time.monotonic() + 60
     _app.processEvents()
-    while not window.jobs.is_idle() or window._redraw_timer.isActive():
+    while not window.jobs.is_idle() or window.pages._redraw_timer.isActive():
         _app.processEvents()
         assert time.monotonic() < deadline
         time.sleep(0.003)
@@ -188,7 +188,7 @@ def _second_page(window):
     window.controls.controls["num_colors"].step(-3)
     _app.processEvents()
     window._record_settings()
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
 
 
@@ -203,7 +203,7 @@ def _aligned(window):
 
 def test_side_by_side_the_two_move_together_and_make_nothing(window, monkeypatch):
     started = []
-    monkeypatch.setattr(window, "_start_preview", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(window.pages, "_start_preview", lambda *a, **k: started.append(a))
     window.commands["compare_side"].trigger()
     _app.processEvents()
     assert window.compare_mode() == SIDE_BY_SIDE and window.compare_view.isVisible()
@@ -236,7 +236,7 @@ def test_side_by_side_the_two_move_together_and_make_nothing(window, monkeypatch
 
 def test_a_split_in_the_window(window, monkeypatch):
     started = []
-    monkeypatch.setattr(window, "_start_preview", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(window.pages, "_start_preview", lambda *a, **k: started.append(a))
     window.commands["compare_split"].trigger()
     assert window.preview.split_view() == ORIGINAL and window.compare_view.isHidden()
     assert window.preview.captions() == ("Page", "Original")
@@ -258,7 +258,7 @@ def test_the_previous_version_comes_from_the_results_kept(window, monkeypatch):
     assert window.previous_label() == "Previous version (before: Colors)"
     hits = window.results.hits
     started = []
-    monkeypatch.setattr(window, "_start_preview", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(window.pages, "_start_preview", lambda *a, **k: started.append(a))
     window.commands["compare_with_previous"].trigger()  # with no comparison: side by side
     _app.processEvents()
     assert window.compare_mode() == SIDE_BY_SIDE and window.compare_view.view() == PREVIOUS
@@ -281,7 +281,7 @@ def test_another_picture_has_no_previous_version(window, tmp_path):
     _second_page(window)
     assert window.commands["compare_with_previous"].isEnabled()
     window.files.open_path(_picture_file(tmp_path / "other.png", (100, 80)))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert not window.commands["compare_with_previous"].isEnabled()
 

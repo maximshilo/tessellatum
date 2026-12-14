@@ -265,7 +265,7 @@ class _Window:
 
     def settle(self) -> None:
         deadline = time.monotonic() + TIMEOUT_S
-        while not self.window.jobs.is_idle() or self.window._redraw_timer.isActive():
+        while not self.window.jobs.is_idle() or self.window.pages._redraw_timer.isActive():
             _app.processEvents()
             assert time.monotonic() < deadline
             time.sleep(0.003)

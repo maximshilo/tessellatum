@@ -145,7 +145,7 @@ def window(monkeypatch, tmp_path):
     window.show()
     _app.processEvents()
     window.files.open_path(_picture_file(tmp_path / "patches.png"))
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -177,7 +177,7 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
     window.controls.controls["num_colors"].step(-3)
     _app.processEvents()
     window._record_settings()
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert calls == [1, 1] and window.analysis.measures() is not None
     # Hidden, a new page isn't measured until the analysis is shown.
@@ -185,7 +185,7 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
     window.controls.controls["num_colors"].step(-2)
     _app.processEvents()
     window._record_settings()
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert calls == [1, 1] and window.analysis.measures() is None
     assert not window.jobs.is_running(ANALYSIS_JOB)
@@ -193,7 +193,7 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
 
 # -- The page facts ----------------------------------------------------------------------------------------------------
 def test_the_page_facts_show_once_the_page_is_measured(window):
-    facts = window.page_facts()
+    facts = window.pages.page_facts()
     assert facts is not None and window.analysis.facts() == facts
     assert 1 <= facts.difficulty.score <= 10 and 0 < facts.hours[0] < facts.hours[1] and facts.total_ml > 0
     assert window.analysis.facts_layout.rowCount() == len(analysis.fact_rows(facts)) == 3
@@ -206,10 +206,10 @@ def test_the_page_facts_show_once_the_page_is_measured(window):
 
 def test_a_page_facts_setting_changes_them_at_once_and_not_the_page(window):
     page, made = window.current_page, window.controls.snapshot()
-    before = window.page_facts()
+    before = window.pages.page_facts()
     assert window.controls.controls["coats"].type_text("3")
     _app.processEvents()
-    after = window.page_facts()
+    after = window.pages.page_facts()
     assert after.total_ml == pytest.approx(before.total_ml * 1.5)
     assert window.analysis.facts() == after and window.inspector.paint() == after.color_ml
     assert after.difficulty == before.difficulty and after.hours[0] > before.hours[0]  # a third coat to fill in
@@ -225,7 +225,7 @@ def test_on_a_screen_the_facts_are_the_difficulty_and_the_coloring_time(window):
     names = [layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text() for row in range(layout.rowCount())]
     assert names == ["Difficulty", "Coloring time"]
     regions = window.current_page.num_regions
-    assert window.page_facts().hours[0] == pytest.approx(regions * page_facts.SCREEN_REGION_SECONDS / 3600, rel=0.05)
+    assert window.pages.page_facts().hours[0] == pytest.approx(regions * page_facts.SCREEN_REGION_SECONDS / 3600, rel=0.05)
     assert not window.analysis.facts_note.isHidden()
     assert window.inspector.paint() is None
 

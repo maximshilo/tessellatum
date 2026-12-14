@@ -121,7 +121,7 @@ def test_an_export_tells_what_it_wrote_and_can_show_it(window, tmp_path, monkeyp
     )
     window.controls.set_export_dpi(150)
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     assert window.status.state() == status.BUSY and not window.status.progress.isHidden()
     _wait(window)
     assert window.status.state() == status.DONE and window.status.progress.isHidden()
@@ -147,7 +147,7 @@ def test_a_failure_is_told_with_its_details_a_click_away(window, monkeypatch):
 
     monkeypatch.setattr(pipeline, "generate", fail)
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
     assert window.status.state() == status.FAILED
     assert window.notification.level == ERROR and window.notification.text.text() == "The page couldn't be made: no luck"

@@ -351,7 +351,7 @@ class EditController:
     def show_region_fix(self) -> None:
         """Beside the region picked, what the Analysis page found wrong with it, if it measured the page shown."""
         region, page = self.host._region, self.host.current_page
-        measured = self.host.analysis.measures() if self.host._analyzed is page and page is not None else None
+        measured = self.host.analysis.measures() if self.host.pages._analyzed is page and page is not None else None
         problem = None
         if region is not None and measured is not None:
             if region in set(measured.narrow.tolist()):
@@ -512,7 +512,7 @@ class EditController:
             self.host.controls.set_edits((*self.host.controls.edits(), *edits), label)
             self._show_pending(regions, self._paint)
             self.sync_commands()
-            self.host._generate_after_stroke()
+            self.host.pages.generate_after_stroke()
         self.show_painting()
 
     def _on_tool_dropped(self) -> None:
@@ -638,7 +638,7 @@ class EditController:
             return  # no edit there: nothing to undo
         self.host.controls.set_edits(tuple(kept), translate("main_window", "Erase Region Edits"))
         self.sync_commands()
-        self.host._generate_after_stroke()
+        self.host.pages.generate_after_stroke()
 
     def _start_merge(self, point, whole: bool = False) -> None:
         """A Merge drag starts in the region at ``point``: the regions it may join are those it touches along an edge
@@ -834,7 +834,7 @@ class EditController:
         made = self.host.document.result_settings()
         if made is None or not made.edits or self.host.current_page is None:
             return None
-        return self.host._result_key(dataclasses.replace(made, edits=()))
+        return self.host.pages.result_key(dataclasses.replace(made, edits=()))
 
     def _on_peek(self, held: bool) -> None:
         """\\ held on the canvas (or let go): the page without its edits shown while it is."""
@@ -1035,7 +1035,7 @@ class EditController:
         if shown:
             self._show_pending(*shown)
         self.sync_commands()
-        self.host._generate_after_stroke()
+        self.host.pages.generate_after_stroke()
 
     def _region_rgb(self, region: int) -> tuple[int, int, int]:
         model = self.host.current_page.model
@@ -1100,7 +1100,7 @@ class EditController:
         del edits[index]
         self.host.controls.set_edits(tuple(edits), translate("main_window", "Remove Region Edit"))
         self.sync_commands()
-        self.host._generate_after_stroke()
+        self.host.pages.generate_after_stroke()
 
     def clear_edits(self) -> None:
         """Take every region edit away: one step to undo, and the page made again."""
@@ -1108,7 +1108,7 @@ class EditController:
             return
         self.host.controls.set_edits((), translate("main_window", "Clear Region Edits"))
         self.sync_commands()
-        self.host._generate_after_stroke()
+        self.host.pages.generate_after_stroke()
 
     def _hint_merge(self, action) -> None:
         """An entry of Merge's menu hovered (or moved to with the arrow keys): its region pointed out."""

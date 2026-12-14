@@ -44,21 +44,15 @@ class ExportHost(Protocol):
     results: Any  # the pages kept (``ResultCache``)
     export_dialog: Any
     files: Any  # the document's files (``FileController``): the folder a file is asked for in
+    pages: Any  # the pages made (``PageController``): whether one is being made, the picture it is of, its key
     current_page: GeneratedPage | None
     current_image_bgr: np.ndarray | None
-    _previewed_image: np.ndarray | None  # the picture ``current_page`` is of
-    _ready_message: str  # the status of the preview shown
 
     def _say(self, text: str, state: str = ...) -> None: ...
     def notify(self, kind: str, text: str, actions: Any = ...) -> None: ...
     def _details(self) -> tuple[str, object]: ...
-    def _making(self) -> bool: ...
-    def _no_picture(self) -> None: ...
-    def _result_key(self, settings: Any = ...) -> Any: ...
     def _refresh_compare(self) -> None: ...
     def _on_worker_failed(self, message: str) -> None: ...
-    def _on_worker_cancelled(self) -> None: ...
-    def page_facts(self) -> Any: ...
     def ask_export_path(self, start: str, file_filter: str) -> str: ...
     def confirm_replace(self, paths: list[Path]) -> bool: ...
 
@@ -109,7 +103,7 @@ class ExportController:
         (see ``page_facts``); on a screen, no paint."""
         host = self.host
         chosen = host.controls.snapshot()
-        facts = host.page_facts() if chosen.legend_facts and page is host.current_page else None
+        facts = host.pages.page_facts() if chosen.legend_facts and page is host.current_page else None
         return None if facts is None else legend_facts(facts, page, chosen.medium != difficulty.SCREEN_MEDIUM)
 
     def recipes(self, page: GeneratedPage):
@@ -145,9 +139,9 @@ class ExportController:
         """The export's options beside what they will write (see ``export_dialog``); Export there asks for the file."""
         host = self.host
         if host.current_image_bgr is None:
-            host._no_picture()
+            host.pages.no_picture()
             return
-        if host._making() or host.jobs.is_running(SAVE):
+        if host.pages.making() or host.jobs.is_running(SAVE):
             return
         self.show_export_state()
         host.export_dialog.open_for_export()
@@ -246,9 +240,9 @@ class ExportController:
         ``previewed``, else made with the settings as they are now (the preview's own page when they are the same)."""
         host = self.host
         if host.current_image_bgr is None:
-            host._no_picture()
+            host.pages.no_picture()
             return
-        if host._making() or host.jobs.is_running(SAVE):
+        if host.pages.making() or host.jobs.is_running(SAVE):
             return
 
         controls = host.controls
@@ -281,7 +275,7 @@ class ExportController:
 
     def retry_export(self) -> None:
         """The last export again, to the same file with the same options."""
-        if self.last is not None and not (self.host._making() or self.host.jobs.is_running(SAVE)):
+        if self.last is not None and not (self.host.pages.making() or self.host.jobs.is_running(SAVE)):
             self._start_export(*self.last)
 
     def _start_export(self, path: Path, fmt: str, version: Version, resolution: tuple[str, int],
@@ -475,9 +469,9 @@ class ExportController:
         is no page."""
         host = self.host
         page = host.current_page
-        if page is None or page.model is None or host._previewed_image is None:
+        if page is None or page.model is None or host.pages.previewed_image is None:
             return None
-        return max(pipeline.export_long_edge(host._previewed_image, page.drawing.style.paper_format), *page.page.size)
+        return max(pipeline.export_long_edge(host.pages.previewed_image, page.drawing.style.paper_format), *page.page.size)
 
     def draw_print_page(self) -> None:
         """Lay the preview's page out to print, in the background, unless it is drawn or being drawn: for the zoom,
@@ -485,13 +479,13 @@ class ExportController:
         made: a preview, which will replace this one, or an export with other settings."""
         host = self.host
         long_edge = self.print_long_edge()
-        if long_edge is None or self.print_page is not None or host.jobs.is_running(PRINT_LAYOUT) or host._making():
+        if long_edge is None or self.print_page is not None or host.jobs.is_running(PRINT_LAYOUT) or host.pages.making():
             return
         page = host.current_page
         model = page.model
         host.jobs.start(
             PRINT_LAYOUT,
-            page_task(host._previewed_image, model.params, long_edge, model.style, model.handling,
+            page_task(host.pages.previewed_image, model.params, long_edge, model.style, model.handling,
                       versions=tuple(Version), drawn_from=page, vector=True),
             accept=lambda _job, page=page: host.current_page is page,  # not of a preview since replaced
             label=translate("main_window", "Print layout at {long_edge} px").format(long_edge=long_edge),
@@ -509,13 +503,13 @@ class ExportController:
     def print_page_ready(self, drawn: GeneratedPage) -> None:
         host = self.host
         self.print_page = drawn
-        host.results.attach_print_page(host._result_key(host.document.result_settings()), host.current_page, drawn)
+        host.results.attach_print_page(host.pages.result_key(host.document.result_settings()), host.current_page, drawn)
         host.preview.show_detail({version: drawn.image(version) for version in Version})
         host._refresh_compare()
         if self.waits_for_print_page:
             self.page_ready(drawn)
         elif self.pending is None:
-            host._say(host._ready_message, DONE)
+            host._say(host.pages.ready_message, DONE)
 
     def print_page_failed(self, message: str) -> None:
         if self.waits_for_print_page:
@@ -525,7 +519,7 @@ class ExportController:
 
     def print_page_cancelled(self) -> None:
         if self.waits_for_print_page:
-            self.host._on_worker_cancelled()
+            self.host.pages.worker_cancelled()
         elif self.pending is None:
-            self.host._say(self.host._ready_message, DONE)
+            self.host._say(self.host.pages.ready_message, DONE)
 

@@ -74,7 +74,7 @@ def _wait(window: MainWindow) -> None:
 
 def _previewed(window: MainWindow) -> None:
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
 
 

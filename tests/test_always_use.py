@@ -210,14 +210,14 @@ def test_the_colors_set_are_the_document_s_one_step_to_undo_and_make_the_page_ag
     path = tmp_path / "blocks.png"
     Image.fromarray(_blocks()[:, :, ::-1]).save(path)
     window.files.open_path(path)
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     always = (("Burnt sienna (PBr7)", (138, 68, 38)), ("", (40, 40, 200)), ("", (1, 2, 3)))
     window.controls.set_always_use(always)
     _settle(window)
     assert window.controls.snapshot().always_use == always
     assert window.controls.always_use_button.text() == "Burnt sienna, #2828C8 and 1 more…"
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert (40, 40, 200) in window.current_page.palette_rgb
     window.undo()

@@ -31,15 +31,32 @@ class _Jobs:
         self.dropped.append(kind)
 
 
+class _Pages:
+    """What the export reads of the pages made (``PageController``), and what it tells them."""
+
+    def __init__(self, window):
+        self.window = window
+        self.previewed_image = None
+        self.ready_message = "Preview ready."
+
+    def no_picture(self):
+        self.window.calls.append("no picture")
+
+    def making(self):
+        return self.window.jobs.is_running(PREVIEW) or self.window.jobs.is_running(EXPORT)
+
+    def worker_cancelled(self):
+        self.window.calls.append("cancelled")
+
+
 class _Window:
     """What the export reads of the window, and what it tells it."""
 
     def __init__(self, jobs=None):
         self.jobs = jobs or _Jobs()
+        self.pages = _Pages(self)
         self.current_page = None
         self.current_image_bgr = None
-        self._previewed_image = None
-        self._ready_message = "Preview ready."
         self.said = []
         self.notified = []
         self.asked = []
@@ -51,17 +68,8 @@ class _Window:
     def notify(self, kind, text, actions=()):
         self.notified.append((kind, str(text)))
 
-    def _no_picture(self):
-        self.calls.append("no picture")
-
-    def _making(self):
-        return self.jobs.is_running(PREVIEW) or self.jobs.is_running(EXPORT)
-
     def _on_worker_failed(self, message):
         self.calls.append(("failed", message))
-
-    def _on_worker_cancelled(self):
-        self.calls.append("cancelled")
 
     def ask_export_path(self, start, file_filter):
         self.asked.append(start)
