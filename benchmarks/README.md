@@ -194,17 +194,21 @@ minutes:
   `git archive`) must be the same page, byte for byte. A ref's run once lacked the git-ignored cut-out model (fixed in
   2.0.84), so its Leave blank pages left nothing blank and every comparison against it measured that.
 
-A change meant to alter these pages records their new numbers in the same pull request:
+The numbers are the Linux runner's own. Pages made on Windows or macOS differ a little from Linux's (the photograph's
+by a few thousandths in ΔE00, its Leave blank page more, since ONNX Runtime's arithmetic for the cut-out isn't the
+same on every processor and system; the line art not at all), enough to miss a count whose tolerance is 0. So a
+change meant to alter these pages records the runner's numbers: when the check fails, the workflow uploads its pages
+and the numbers it measured (`benchmark-smoke`, its `smoke.json`); look at the pages, then commit that `smoke.json`
+as `benchmarks/smoke.json` in the same pull request:
 
 ```
-.venv\Scripts\python benchmarks\bench.py run WORKTREE=smoke --images tests\sample_images\l-photo-cats-face.jpg tests\sample_images\m-cartoon-bold-lines-girl.png --presets Medium --repeats 1 --warmup 0
-.venv\Scripts\python benchmarks\bench.py run WORKTREE=smoke-blank --images tests\sample_images\l-photo-cats-face.jpg --presets Medium --repeats 1 --warmup 0 --background "Leave blank"
-.venv\Scripts\python benchmarks\smoke.py record smoke smoke-blank
+gh run download <run id> -n benchmark-smoke -D smoke-artifact
+copy smoke-artifact\smoke.json benchmarks\smoke.json
 ```
 
-When the check fails, the workflow uploads its pages and its own numbers (`benchmark-smoke`, with `smoke.json` as this
-runner recorded it), for a page that differs on Linux. It is a smoke test, not the benchmark: two images can't show a
-regression the 22 would, and a change to the pipeline is still benchmarked in full against the branch it merges into.
+`smoke.py record SET ...` writes the numbers of result sets made anywhere, for a check run on the same system. It is
+a smoke test, not the benchmark: two images can't show a regression the 22 would, and a change to the pipeline is
+still benchmarked in full against the branch it merges into.
 
 ## Image manifest
 

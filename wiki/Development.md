@@ -193,7 +193,8 @@ What has been checked where:
 
 See [Quality and performance](Quality-and-Performance) for what is measured, and `benchmarks/README.md` for every
 metric and tolerance. The **benchmark** workflow's smoke test checks two images' pages against the numbers in
-`benchmarks/smoke.json`, each within its tolerance; a change meant to alter those pages records their new numbers
+`benchmarks/smoke.json`, each within its tolerance. They are the Linux runner's numbers, since pages differ a little
+between systems; a change meant to alter those pages commits the numbers the failing run uploads
 (`benchmarks/README.md`, "Smoke test").
 
 ## Releasing

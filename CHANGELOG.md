@@ -12,7 +12,8 @@ Each release's notes on GitHub are its section below.
   committed in `benchmarks/smoke.json`, each within three times its measured noise. It also makes a Leave blank page
   from the checkout and from the same commit as a git ref, which must be the same page: the check that would have
   caught a ref's runs lacking the cut-out model before 2.0.84. `benchmarks/smoke.py` checks, compares and records the
-  numbers. No page changes.
+  numbers, which are the Linux runner's own: a photograph's page differs a little on Windows, its Leave blank page
+  more (the cut-out's ONNX Runtime arithmetic). No page changes.
 
 ## [2.0.97] - 2026-12-14
 
