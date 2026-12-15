@@ -34,9 +34,9 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -58,7 +58,7 @@ jobs:
 
       - name: Restore the downloaded models
         id: models
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: src/tessellatum/resources/subject-birefnet-lite-768.onnx
           key: models-${{ hashFiles('src/tessellatum/resources/models.json') }}

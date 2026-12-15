@@ -34,9 +34,9 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"  # the release builds'
 
@@ -48,7 +48,7 @@ jobs:
           "$py" -m pip install -e . pyinstaller
           "$py" packaging/locks.py write ${{ matrix.platform }} "locks/${{ matrix.platform }}-requirements.txt"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lock-${{ matrix.platform }}
           path: locks
