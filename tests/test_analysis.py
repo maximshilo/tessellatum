@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication, QFormLayout  # noqa: E402
 
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB  # noqa: E402
 from tessellatum.core import difficulty, measures, page_facts, pipeline, print_size  # noqa: E402
-from tessellatum.gui import analysis, main_window  # noqa: E402
+from tessellatum.gui import analysis, main_window, overlays  # noqa: E402
 from tessellatum.gui.actions import ANALYSIS  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 from tessellatum.gui.preview_widget import DIAGNOSTICS  # noqa: E402
@@ -144,8 +144,8 @@ def window(monkeypatch, tmp_path):
     window.resize(1400, 860)
     window.show()
     _app.processEvents()
-    window.open_path(_picture_file(tmp_path / "patches.png"))
-    window.generate_preview()
+    window.files.open_path(_picture_file(tmp_path / "patches.png"))
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -177,7 +177,7 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
     window.controls.controls["num_colors"].step(-3)
     _app.processEvents()
     window._record_settings()
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert calls == [1, 1] and window.analysis.measures() is not None
     # Hidden, a new page isn't measured until the analysis is shown.
@@ -185,7 +185,7 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
     window.controls.controls["num_colors"].step(-2)
     _app.processEvents()
     window._record_settings()
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert calls == [1, 1] and window.analysis.measures() is None
     assert not window.jobs.is_running(ANALYSIS_JOB)
@@ -193,7 +193,7 @@ def test_the_analysis_is_measured_only_while_shown_once_a_page(window, monkeypat
 
 # -- The page facts ----------------------------------------------------------------------------------------------------
 def test_the_page_facts_show_once_the_page_is_measured(window):
-    facts = window.page_facts()
+    facts = window.pages.page_facts()
     assert facts is not None and window.analysis.facts() == facts
     assert 1 <= facts.difficulty.score <= 10 and 0 < facts.hours[0] < facts.hours[1] and facts.total_ml > 0
     assert window.analysis.facts_layout.rowCount() == len(analysis.fact_rows(facts)) == 3
@@ -206,10 +206,10 @@ def test_the_page_facts_show_once_the_page_is_measured(window):
 
 def test_a_page_facts_setting_changes_them_at_once_and_not_the_page(window):
     page, made = window.current_page, window.controls.snapshot()
-    before = window.page_facts()
+    before = window.pages.page_facts()
     assert window.controls.controls["coats"].type_text("3")
     _app.processEvents()
-    after = window.page_facts()
+    after = window.pages.page_facts()
     assert after.total_ml == pytest.approx(before.total_ml * 1.5)
     assert window.analysis.facts() == after and window.inspector.paint() == after.color_ml
     assert after.difficulty == before.difficulty and after.hours[0] > before.hours[0]  # a third coat to fill in
@@ -225,7 +225,7 @@ def test_on_a_screen_the_facts_are_the_difficulty_and_the_coloring_time(window):
     names = [layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text() for row in range(layout.rowCount())]
     assert names == ["Difficulty", "Coloring time"]
     regions = window.current_page.num_regions
-    assert window.page_facts().hours[0] == pytest.approx(regions * page_facts.SCREEN_REGION_SECONDS / 3600, rel=0.05)
+    assert window.pages.page_facts().hours[0] == pytest.approx(regions * page_facts.SCREEN_REGION_SECONDS / 3600, rel=0.05)
     assert not window.analysis.facts_note.isHidden()
     assert window.inspector.paint() is None
 
@@ -306,10 +306,10 @@ def test_an_issue_picks_its_region_and_the_overlays_are_off_until_asked(window):
 def test_the_overlays_draw_what_they_say():
     mask = np.zeros((10, 12), dtype=bool)
     mask[2:5, 3:9] = True
-    image = main_window.diagnostic_image(mask, "#B8322A", 150)
+    image = overlays.diagnostic_image(mask, "#B8322A", 150)
     assert image.pixelColor(4, 3).alpha() == 150 and image.pixelColor(4, 3).red() == 0xB8
     assert image.pixelColor(0, 0).alpha() == 0
-    leaders = main_window.leader_image((40, 40), [(((2, 2), (30, 30)), (0, 0, 4, 4))], "#0D7468")
+    leaders = overlays.leader_image((40, 40), [(((2, 2), (30, 30)), (0, 0, 4, 4))], "#0D7468")
     assert leaders.pixelColor(16, 16).alpha() > 0 and leaders.pixelColor(35, 5).alpha() == 0
 
 
@@ -331,6 +331,6 @@ def test_the_zoom_is_under_the_page(window):
     assert window.version_bar.parentWidget() is window.canvas_bar
     assert window.canvas_footer.isVisible() and window.zoom_bar.isVisible()
     assert window.canvas_footer.geometry().top() >= window.canvas_stack.geometry().bottom()
-    window.close_document()
+    window.files.close_document()
     _settle(window)
     assert window.canvas_stack.currentWidget() is window.welcome and window.canvas_footer.isHidden()

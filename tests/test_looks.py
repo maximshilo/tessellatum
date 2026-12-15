@@ -242,6 +242,29 @@ def _cut_out(path, shape):
 
 
 @pytest.mark.skipif(subject.cutout_state() != subject.READY, reason="needs the subject model")
+def test_an_eraser_stroke_over_a_keep_stroke_makes_the_page_as_a_fresh_start_would():
+    # The subject kept in color is cut by the Keep, Blank and eraser strokes together: the look's blend was once kept
+    # under the Keep and Blank strokes alone, so an eraser stroke over a Keep stroke drew the page from the blend before.
+    from dataclasses import replace
+
+    from tessellatum.core import strokes as brush
+
+    image = pipeline.load_image_bgr(SAMPLES / "l-photo-cats-face.jpg")
+    params = difficulty.params_for_preset("Medium")
+    keep = brush.DetailStroke(brush.KEEP, 0.15, ((0.1, 0.1), (0.25, 0.2)))
+    erase = brush.DetailStroke(brush.ERASE, 0.2, ((0.15, 0.15),))
+    kept = Handling(look=looks.GRAYS, subject_in_color=True, strokes=(keep,))
+    erased = replace(kept, strokes=(keep, erase))
+    pipeline.clear_cache()
+    before = pipeline.generate(image, params, 600, handling=kept)
+    warm = pipeline.generate(image, params, 600, handling=erased)
+    pipeline.clear_cache()
+    fresh = pipeline.generate(image, params, 600, handling=erased)
+    assert before.palette_rgb != fresh.palette_rgb  # the eraser changes the page
+    assert warm.palette_rgb == fresh.palette_rgb and np.array_equal(np.asarray(warm.page), np.asarray(fresh.page))
+
+
+@pytest.mark.skipif(subject.cutout_state() != subject.READY, reason="needs the subject model")
 @pytest.mark.parametrize("look", [looks.GRAYS, looks.SEPIA])
 def test_a_subject_in_color_keeps_its_colors_and_its_background_takes_the_look(look):
     import cv2

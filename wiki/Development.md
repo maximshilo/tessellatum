@@ -9,7 +9,8 @@
   branch off `main`.
 - Bump the version in both `pyproject.toml` and `src/tessellatum/__init__.py`, and add an entry to `CHANGELOG.md`.
 - Push the branch and open a pull request. The **tests** workflow runs the suite on Windows, Linux and macOS for every
-  pull request, into `main` or a milestone's branch, and every push to `main`.
+  pull request, into `main` or a milestone's branch, and every push to `main`. The **benchmark** workflow makes a few
+  benchmark pages on Linux and checks their quality metrics against committed numbers (see Benchmarks below).
 - Changes to the pipeline (`src/tessellatum/core/`) are benchmarked for speed and quality against the branch they
   merge into before review.
 
@@ -24,6 +25,10 @@ region enclosed and numbered, no number on ink), the vector PDF against the rast
 Qt's offscreen platform) and the benchmark harness itself. The region and rendering stages are checked for
 pixel-identical output against the original implementations kept in `tests/reference_impl.py` and
 `tests/reference_line_art.py`; a change meant to alter their output updates the reference deliberately.
+`tests/test_page_properties.py` checks the page's rules on pictures Hypothesis generates (shapes, gradients, noise,
+text, line art and mixes, on every preset): touching regions differ, every region is numbered and in one piece, the
+legend's colors stay apart, the brush reaches into every region of a plain picture, and the same picture makes the
+same page. It is derandomized (`derandomize=True`), so every run tests the same pictures and a failure reproduces.
 
 **The subject model.** Leave blank's cut-out (91 MB) isn't in the repository: fetch it once into the checkout with
 `.venv\Scripts\python -m tessellatum.cli models download --to src\tessellatum\resources` (git ignores it there), or
@@ -38,6 +43,50 @@ needs a store uses a throwaway `.ini` file in a temporary folder. Offscreen font
 so a test checks layout by relation (a row stacks where it doesn't fit; the inspector folds away below a width), never
 by pixels; what the window looks like is checked on a desktop session, below. `tests/test_parity.py` holds the
 window to every capability the app had before its workspace was rebuilt (1.0.21): each is still reachable.
+
+## Dependency traps
+
+What the libraries do that their documentation doesn't say, each found the hard way. Each is the symptom, then the
+rule the code follows.
+
+- **OpenCV 5 dropped the cascades.** `cv2.CascadeClassifier`, `cv2.groupRectangles`, the cascade files and
+  `cv2.saliency` are gone. The anime-face cascade runs on the app's own kernel (`core/faces.py`), checked against
+  OpenCV 4's outputs recorded from a scratch environment (inputs made with NumPy alone, so both versions see the same
+  pixels). Compare a re-implementation of a removed API that way, and read OpenCV 4's source when outputs differ.
+- **OpenCV 5's `cv2.dnn.ENGINE_ORT` loads without error and runs OpenCV's own engine:** the pip wheel is built
+  without ONNX Runtime (`cv2.getBuildInformation()` says so). A model that loads proves nothing. Models that need
+  ONNX Runtime are run by it directly (`core/text.py`, the cut-out in `core/subject.py`).
+- **ONNX Runtime keeps its CPU memory arena.** With the arena on (the default), a session held about 1 GB after
+  pictures of a dozen sizes; off, about 40 MB, for about 10% more time and the same output. Every session turns it off
+  (`enable_cpu_mem_arena = False`). Measure a model's memory over several input sizes, not one.
+- **ONNX Runtime's arithmetic differs between systems.** The cut-out's mask differs slightly on Linux and Windows, so
+  a Leave blank page does too (the smoke test's cat: 476 regions on Linux, 533 on Windows); pages without it differ
+  far less, line art not at all. Numbers that have to match exactly are recorded on the system that checks them
+  (`benchmarks/smoke.json` is the Linux runner's).
+- **A model's own preprocessing is in its model card,** not in the wrapper that usually runs it: PP-OCRv6's
+  `inference.yml` asks for ImageNet's mean and deviation where RapidOCR feeds it 0.5 and 0.5, and finds clearly more
+  text that way. Read the card before measuring a model through a wrapper.
+- **OpenCV's precise distance transform varies in its last bit.** `cv2.distanceTransform` with `DIST_MASK_PRECISE`
+  can return the same distance one unit in the last place apart on repeated calls with the same input, so an `argmax`
+  over it picks either of two equally far pixels and the page stops being the same twice. Its distances are square
+  roots of whole numbers: compare them squared and rounded (`labels._farthest`), so ties go to the first pixel in
+  reading order. The benchmark flags a case whose repeats differ.
+- **numba's cache is per source file.** Editing anything in `core/kernels.py` makes the next process recompile every
+  kernel it calls, which can double the first page's time. A slowdown on the first page after touching the kernels is
+  compilation: warm up before timing (the benchmark does a warm-up run per case).
+- **PDFium drops what a path costs past its cell limit.** Its rasterizer keeps at most 1024 x 4096 coverage cells per
+  path and silently drops the rest, filling the row where it stopped to the page's edge. `core/export.py` keeps every
+  path within `PATH_CELL_BUDGET` (`_stroke_groups`, `_nests`, `_fill_bands`); a new large path in the PDF goes through
+  them. To check a large render, render the same PDF in tiles through a swapped `/MediaBox` and compare.
+- **QtPdf's clipped render is offset.** `setScaledClipRect` renders the clip 3-28 device pixels from where a whole
+  sheet puts it, growing with the distance from the corner. Widths read from a clip are right, positions aren't: a test
+  that checks positions renders the whole sheet (`tests/pdf_reading.py`).
+- **Qt's offscreen platform has no fonts.** Every glyph is a box, so a screenshot shows nothing readable, though tests
+  that read a widget's text work. To look at a widget, build it on the native platform and `grab()` it without
+  `show()` (see "Layout at every size" and "Screenshots").
+- **`git archive` leaves out what git ignores.** A git ref's benchmark run is extracted that way, so it lacked the
+  downloaded cut-out model and its Leave blank pages left nothing blank (until 2.0.84). The harness now copies the
+  checkout's downloaded models in, and the **benchmark** workflow checks a ref's page is the checkout's.
 
 ## Translations
 
@@ -62,6 +111,78 @@ is gone as vanished rather than deleting them. Two checks help a translation:
 
 The tests check that every string the interface asks for is in the catalog and that the pseudo-locale leaves no English
 shown (`tests/test_i18n.py`).
+
+## Adding to the app
+
+The registry (`core/settings.py`) is the one list of the settings: the panel, the presets, undo, projects, recovery,
+the search, the Python API, the command line and the [Settings reference](Settings-Reference) are made from it. What a
+new setting, stage or edit needs is below, each step with the test that notices when it is missing.
+
+### A setting
+
+1. **Its entry in `core/settings.py`.** A number is a `Setting` (its owner, range, step, unit and tooltip); a switch is
+   a `Choice` of kind `BOOL`, named in `SWITCHES`. Either also has its line in the registry's descriptions: its
+   category and section in the panel, its level, its unit kind, the words it is searched by, and when it means nothing.
+   *Checked by* `tests/test_registry.py` (every entry described, every field of the owners a setting or a choice's).
+2. **Its field on the object it sets.** `Handling` (`core/pipeline.py`), `DifficultyParams` (`core/difficulty.py`, set
+   by the presets), `PageStyle` (`core/render.py`) or `FactsSettings` (`core/page_facts.py`). A switch, or any choice,
+   also has its field in `DocumentSettings` and its line in `CHOICE_FIELDS` (`app/snapshot.py`); what a project keeps
+   and what the API takes are read from it. *Checked by* `tests/test_settings.py` (every field the pipeline takes is
+   offered or set otherwise) and `tests/test_project.py` (every choice kept).
+3. **The stage that reads it declares it** in its `reads` (`handling.name`, say; see below), then the code that uses
+   it. *Checked by* the stage itself: reading a field it doesn't declare raises `UndeclaredRead`.
+4. **The version, and the reference made again:** `.venv\Scripts\python docs\make_settings_reference.py` brings
+   [Settings reference](Settings-Reference) up to date. *Checked by* `tests/test_settings_reference.py`.
+
+A number then has its slider in its section of the panel, and a switch its checkbox, with nothing written for them in
+the interface: a new number touches three source files (the registry, the module that owns it, the version), a switch
+four (and `app/snapshot.py`), plus the code that uses it. A choice of one of a list, or anything shown otherwise, also
+needs its widget in `gui/controls_panel.py`: made, named in `choice_widgets` (where the panel places it, by its
+section), kept in the settings store, and read into and out of a snapshot (`tests/test_registry.py` checks every
+choice has a widget).
+
+### A pipeline stage
+
+A page is made in stages (`core/stages.py`). A stage's result has a key made of what it was made from: its inputs'
+keys, the values it was given and the settings fields it declares. A cached stage is kept under that key, so it is made
+again exactly when one of those changes, and no key is written by hand.
+
+1. **Its step:** a function given its inputs' values, its values, and a guarded copy of each settings object it reads
+   (`params`, `handling`, `style`), in `core/pipeline.py` or the module that does the work.
+2. **Its `Stage(name, step, reads=..., cached=..., cancellable=...)`** beside the others in `core/pipeline.py`. `reads`
+   lists every field the step reads (`params.num_colors`, `handling.text`, `style.tone`).
+3. **Run where it belongs.** `_make_page` is the order of the page's parts (`_seen`, `_colors`, `_cut`, `_drawn`); each
+   runs its stages with `Stage.run(cache, image, *inputs, settings=..., check_cancelled=...)`.
+4. **If the painter waits for it,** its key and words in `pipeline.STAGES`, which the status bar shows as the page is
+   made, started with `stages.start(key)`.
+
+*Checked by* `tests/test_stages.py` (keys, the read guard, and no key written by hand anywhere in the pipeline),
+`tests/test_stage_cache.py` (the stages announced in order, made again when what they read changes, and the page the
+same made from kept stages as from scratch), `tests/test_regions_equivalence.py` (the region and rendering stages
+pixel for pixel against `tests/reference_impl.py`) and `tests/test_page_properties.py` (the page's rules). A change to
+the pipeline is also benchmarked against the branch it merges into (below).
+
+### An edit kind
+
+1. **`core/edits.py`:** its name in `KINDS` (and in `COLORED` if it carries a color), how many points it takes
+   (`_POINTS`), and what it does in `apply_edits`, with a reason for each way it can miss (`NO_REGION`, `TOO_THIN`...).
+2. **`gui/region_edits.py`:** how the edits list says it (`EditRow.text`), and its reasons in words (`reason_text`).
+3. **`gui/edit_controller.py`:** the tool or command that makes it, with the command in `gui/actions.py`.
+4. **`app/project.py`:** nothing, if it is a kind, its points and a color. A new field is read and checked there, and an
+   edit an older version of the app couldn't read raises `FORMAT_VERSION`.
+
+*Checked by* `tests/test_edits.py` (what it does to the regions), `tests/test_region_editor.py` (the tool on the
+window), `tests/test_frame.py` (kept on the picture whatever its framing) and `tests/test_project.py` (kept in a
+project).
+
+### The window
+
+`gui/main_window.py` builds and lays out the widgets; its work is in five controllers, each a plain class that reads the
+window as its host: `page_controller` (pages made, their freshness, the pages kept), `file_controller` (opening,
+saving, recovery), `export_controller`, `brush_controller` and `edit_controller`. A controller asks the window for its
+dialogs (`ask_open_path`, `ask_export_path`, `_ask_unsaved`...), which tests answer in the window's place, and has
+tests of its own with a fake host (`tests/test_*_controller.py`). `tests/test_main_window.py` checks that every
+`window.x.y` the app's start-up names is there, since no test starts the app itself.
 
 ## Layout at every size
 
@@ -95,6 +216,9 @@ What has been checked where:
 | | Windows 11 | macOS (CI, Apple silicon) | Linux (CI, X11 under Xvfb) |
 |---|---|---|---|
 | Test suite | every pull request | every pull request | every pull request |
+| Test suite, oldest dependency versions (Python 3.11) | | | every pull request |
+| Test suite, newest dependency versions | every week (**newest**) | | every week (**newest**) |
+| Benchmark smoke test (two images' quality, a ref's page) | | | every pull request touching the pipeline (**benchmark**) |
 | Standalone build and self-test | every release, and every pull request touching the packaging | same | same |
 | Layout at 100-200%, both themes | `check_layout.py`, 1280×720 to 3840×2160 | the **layout** workflow, to 2560×1440 | the **layout** workflow, to 2560×1440 |
 | Pseudo-locale (strings 40% longer) | locally and in CI | in CI | in CI |
@@ -112,7 +236,10 @@ What has been checked where:
 ```
 
 See [Quality and performance](Quality-and-Performance) for what is measured, and `benchmarks/README.md` for every
-metric and tolerance.
+metric and tolerance. The **benchmark** workflow's smoke test checks two images' pages against the numbers in
+`benchmarks/smoke.json`, each within its tolerance. They are the Linux runner's numbers, since pages differ a little
+between systems; a change meant to alter those pages commits the numbers the failing run uploads
+(`benchmarks/README.md`, "Smoke test").
 
 ## Releasing
 
@@ -131,9 +258,25 @@ metric and tolerance.
    **release-macos** (Actions > release-macos > Run workflow, or `gh workflow run release-macos.yml -f tag=v1.2.3`).
    It builds the tag on macOS, checks the build as the others are checked, attaches
    `Tessellatum-1.2.3-macos-arm64.zip` to the release and changes its notes' macOS line to say how to open it. Its notes
-   (`packaging/release_notes.py`) are every version's `CHANGELOG.md` section since the previous release's tag, then how
-   to download and run the app. A pull request that touches the packaging builds and checks both without
-   publishing.
+   (`packaging/release_notes.py`) are every version's `CHANGELOG.md` section since the previous release's tag, then the
+   pinned packages that changed since it, then how to download and run the app. A pull request that touches the
+   packaging builds and checks both without publishing.
+
+### Pinned dependencies
+
+A release build installs the exact versions in its platform's lock file, `packaging/locks/<platform>-requirements.txt`
+(Python 3.12), into a fresh virtual environment, so two builds of one tag install the same packages;
+`packaging/locks.py check` lists them in the build log and fails the build if the environment has anything else. To refresh the files after `pyproject.toml`'s dependencies
+change, or to move every pin at once, run **lock** (Actions > lock > Run workflow), download its `lock-*` artifacts
+and commit their files in a pull request, whose release builds then check them. Dependabot moves pins in between,
+in one pull request a week (`.github/dependabot.yml`, which also keeps the workflows' actions current), and that
+pull request's release builds check them the same way.
+
+The tests run at both ends of what `pyproject.toml` allows. Pull requests test the newest versions, and the Linux
+Python 3.11 job tests the oldest: the oldest release each lower bound allows, resolved with uv. A lower bound is the
+oldest release the whole suite passes with, so raise it when a test needs a newer one. Every Monday the **newest**
+workflow runs the suite against the newest release of everything on Windows and Linux, so a new OpenCV, NumPy, ONNX
+Runtime, Numba or PySide6 that breaks something shows up between pull requests; a failure opens an issue.
 
 ## Keeping the docs current
 

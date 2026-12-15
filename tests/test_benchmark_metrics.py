@@ -1693,3 +1693,86 @@ def test_a_found_subject_is_scored_against_an_exact_mask_with_void_left_out():
     # No subject in the mask, or a found subject of another size: nothing to score.
     assert set(bm.subject_mask_match(found, np.zeros_like(reference)).values()) == {None}
     assert set(bm.subject_mask_match(found[:50], reference).values()) == {None}
+
+
+def _blobs(shape=(300, 400)) -> np.ndarray:
+    """A label map of overlapping disks: regions with curved boundaries everywhere."""
+    rng = np.random.default_rng(0)
+    labels = np.zeros(shape, dtype=np.int32)
+    yy, xx = np.mgrid[: shape[0], : shape[1]]
+    for k in range(12):
+        cx, cy, r = rng.integers(0, shape[1]), rng.integers(0, shape[0]), rng.integers(20, 80)
+        labels[(xx - cx) ** 2 + (yy - cy) ** 2 < r * r] = k + 1
+    return labels
+
+
+def _page_of(labels: np.ndarray, long_edge: int = 220) -> np.ndarray:
+    h, w = labels.shape
+    size = (round(w * long_edge / max(h, w)), round(h * long_edge / max(h, w)))
+    return cv2.resize(labels.astype(np.float32), size, interpolation=cv2.INTER_NEAREST).astype(np.int32)
+
+
+def test_a_picture_is_changed_in_its_lightness_by_the_l_asked_or_cut_or_resized():
+    gray = np.full((50, 60, 3), 128, dtype=np.uint8)
+    lightness = bm.bgr_to_lab_exact(gray)[0, 0, 0]
+    for change in bm.PERTURBATIONS:
+        changed = bm.perturb(gray, change)
+        assert changed.dtype == np.uint8 and changed.flags.c_contiguous
+        assert bm.bgr_to_lab_exact(changed)[0, 0, 0] - lightness == pytest.approx(change.lightness, abs=0.3)
+    assert bm.perturb(gray, bm.Perturbation("shift", crop_px=1)).shape == (49, 59, 3)
+    assert bm.perturb(gray, bm.Perturbation("scale", scale=0.5)).shape == (25, 30, 3)
+    assert bm.perturb(gray, bm.Perturbation("jpeg", jpeg_quality=85)).shape == gray.shape
+    # White stays white: lightness is clipped at L* 100.
+    assert (bm.perturb(np.full((4, 4, 3), 255, dtype=np.uint8), bm.Perturbation("up", lightness=5)) == 255).all()
+
+
+def test_a_page_of_the_picture_cut_or_resized_is_set_on_the_first_page_s_pixels():
+    labels = _blobs()
+    page = _page_of(labels)
+    for crop_px, scale in ((1, 1.0), (40, 1.0), (0, 0.97), (0, 0.5)):
+        changed = labels[crop_px:, crop_px:]
+        if scale != 1.0:
+            size = (round(changed.shape[1] * scale), round(changed.shape[0] * scale))
+            changed = cv2.resize(changed.astype(np.float32), size, interpolation=cv2.INTER_NEAREST).astype(np.int32)
+        first, other = bm.page_onto_page(page, labels.shape, _page_of(changed), changed.shape, crop_px)
+        assert first.shape == other.shape
+        assert bm.boundary_f1(first, other) > 0.99
+    # Without being set on the first page's pixels, the page of a picture cut by 40 px lines up with nothing.
+    cut = _page_of(labels[40:, 40:])
+    assert bm.boundary_f1(page[: cut.shape[0], : cut.shape[1]], cut) < 0.5
+    # The edges are left out, as far in as STABILITY_MARGIN_PX.
+    first, _ = bm.page_onto_page(page, labels.shape, page, labels.shape)
+    assert first.shape == (page.shape[0] - 2 * bm.STABILITY_MARGIN_PX, page.shape[1] - 2 * bm.STABILITY_MARGIN_PX)
+
+
+def test_a_legend_color_is_kept_when_the_other_legend_has_one_close_paired_once():
+    legend = np.array([[30, 60, 200], [200, 200, 200], [20, 20, 20], [90, 160, 40]], dtype=np.uint8)
+    assert bm.colors_kept(legend, legend) == 1.0
+    assert bm.colors_kept(legend, legend[:2]) == 0.5
+    assert bm.colors_kept(legend[:1], np.repeat(legend[:1], 3, axis=0)) == 1.0
+    # One color of the other legend keeps one of the first's, however close another is to it.
+    grays = np.array([[100, 100, 100], [101, 101, 101]], dtype=np.uint8)
+    assert bm.colors_kept(grays, grays[:1]) == 0.5
+    assert bm.colors_kept(legend[:0], legend) is None and bm.colors_kept(legend, legend[:0]) == 0.0
+    # The picture made lighter: its colors are expected that much lighter.
+    lighter = bm.perturb(legend.reshape(1, -1, 3), bm.Perturbation("up", lightness=5)).reshape(-1, 3)
+    assert bm.colors_kept(legend, lighter) < 1.0
+    assert bm.colors_kept(legend, lighter, lightness=5) == 1.0
+
+
+def test_stability_is_the_mean_of_the_changes_and_its_least_f1():
+    labels = _blobs()
+    page = _page_of(labels)
+    legend = np.array([[30, 60, 200], [200, 200, 200]], dtype=np.uint8)
+    same = bm.stability_change(page, labels.shape, 10, legend, page, labels.shape, 10, legend, bm.PERTURBATIONS[4])
+    assert same == {"change": "JPEG 85", "boundary_f1": 1.0, "regions": 10, "regions_change": 0.0, "colors_kept": 1.0}
+    changes = [
+        {"boundary_f1": 0.9, "regions_change": -0.1, "colors_kept": 1.0},
+        {"boundary_f1": 0.7, "regions_change": 0.3, "colors_kept": 0.5},
+    ]
+    scores = bm.stability_scores(changes)
+    assert scores == pytest.approx(
+        {"stability_boundary_f1": 0.8, "stability_boundary_f1_min": 0.7, "stability_regions_change": 0.2,
+         "stability_colors_kept": 0.75}
+    )
+    assert set(bm.stability_scores([]).values()) == {None}

@@ -265,7 +265,7 @@ class _Window:
 
     def settle(self) -> None:
         deadline = time.monotonic() + TIMEOUT_S
-        while not self.window.jobs.is_idle() or self.window._redraw_timer.isActive():
+        while not self.window.jobs.is_idle() or self.window.pages._redraw_timer.isActive():
             _app.processEvents()
             assert time.monotonic() < deadline
             time.sleep(0.003)
@@ -295,37 +295,37 @@ def win(monkeypatch, tmp_path):
 
 def test_unsaved_work_is_kept_only_while_it_is_unsaved(win):
     win.open(win.picture)
-    assert not win.window._keep_for_recovery() and not win.store.has_snapshot()  # nothing changed yet
+    assert not win.window.files.keep_for_recovery() and not win.store.has_snapshot()  # nothing changed yet
     win.edit()
-    assert win.window._keep_for_recovery() and win.store.has_snapshot()
-    assert not win.window._keep_for_recovery()  # nothing new since: not written again
+    assert win.window.files.keep_for_recovery() and win.store.has_snapshot()
+    assert not win.window.files.keep_for_recovery()  # nothing new since: not written again
     win.edit()
-    assert win.window._keep_for_recovery()
+    assert win.window.files.keep_for_recovery()
     kept = projects.read_project(win.store.path)
     assert kept.settings == win.window.controls.snapshot() and kept.source_bytes == win.picture.read_bytes()
     win.window.undo()
     win.window.undo()
-    win.window._keep_for_recovery()  # back as it was opened: nothing to keep
+    win.window.files.keep_for_recovery()  # back as it was opened: nothing to keep
     assert not win.store.has_snapshot()
 
 
 def test_saving_and_closing_remove_the_snapshot(win):
     win.open(win.picture)
     win.edit()
-    win.window._keep_for_recovery()
+    win.window.files.keep_for_recovery()
     path = win.tmp / "cub.tessellatum"
     win.monkeypatch.setattr(main_window.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(path), "")))
-    assert win.window.save_project()
+    assert win.window.files.save_project()
     assert not win.store.has_snapshot()
     win.edit()
-    win.window._keep_for_recovery()
-    assert win.window.close_document() and not win.store.has_snapshot()
+    win.window.files.keep_for_recovery()
+    assert win.window.files.close_document() and not win.store.has_snapshot()
 
 
 def test_a_clean_exit_leaves_nothing_to_recover(win):
     win.open(win.picture)
     win.edit()
-    win.window._keep_for_recovery()
+    win.window.files.keep_for_recovery()
     win.close()  # unsaved changes let go (the tests' answer)
     assert list(win.folder.iterdir()) == []
 
@@ -347,13 +347,13 @@ def test_after_a_crash_the_work_is_offered_back_unsaved(monkeypatch, tmp_path):
     w = _Window(monkeypatch, tmp_path, folder)
     try:
         w.choose = lambda dialog: dialog.restore()
-        w.window.offer_recovery()
+        w.window.files.offer_recovery()
         w.settle()
         assert len(w.dialogs) == 1
         window = w.window
         assert window.controls.snapshot().values["num_colors"] == 11
         assert window.document.source().name == "crashed.png"
-        assert window.has_unsaved_work() and window.isWindowModified()  # recovered, not saved
+        assert window.files.has_unsaved_work() and window.isWindowModified()  # recovered, not saved
         assert window.document.project_path() is None
         assert "Recovered crashed.png" in window.notification.text.text()
         assert window.document.result_is_current()  # its page made
@@ -368,14 +368,14 @@ def test_keep_for_later_offers_it_again_at_the_next_start(monkeypatch, tmp_path)
     folder = tmp_path / "recovery"
     _crash(folder, tmp_path)
     w = _Window(monkeypatch, tmp_path, folder)
-    w.window.offer_recovery()
+    w.window.files.offer_recovery()
     assert len(w.dialogs) == 1 and w.window.current_image_bgr is None
     w.close()
     assert len(RecoveryStore(folder).pending()) == 1
 
 
 def test_nothing_to_recover_shows_no_dialog(win):
-    win.window.offer_recovery()
+    win.window.files.offer_recovery()
     assert win.dialogs == []
 
 

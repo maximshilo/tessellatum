@@ -114,9 +114,9 @@ class Bench:
         deadline = time.perf_counter() + timeout
         while True:
             self.app.processEvents()
-            if window.jobs.is_idle() and not window._redraw_timer.isActive() and not window._auto_timer.isActive():
+            if window.jobs.is_idle() and not window.pages._redraw_timer.isActive() and not window.pages._auto_timer.isActive():
                 self.app.processEvents()
-                if window.jobs.is_idle() and not window._redraw_timer.isActive():
+                if window.jobs.is_idle() and not window.pages._redraw_timer.isActive():
                     return
             if time.perf_counter() > deadline:
                 raise TimeoutError("the window didn't settle")
@@ -127,7 +127,7 @@ class Bench:
         self.window.preview.viewport().repaint()
 
     def open(self, name: str) -> None:
-        self.window.open_path(SAMPLES / IMAGES[name])
+        self.window.files.open_path(SAMPLES / IMAGES[name])
         self.idle()
 
     def clear_caches(self, stages: bool = True) -> None:
@@ -142,7 +142,7 @@ class Bench:
         the background), and draw it."""
         window = self.window
         deadline = time.perf_counter() + timeout
-        while (window.jobs.is_running("preview") or window._redraw_timer.isActive() or window.current_page is None
+        while (window.jobs.is_running("preview") or window.pages._redraw_timer.isActive() or window.current_page is None
                or window.freshness.state() != "current"):
             self.app.processEvents()
             if time.perf_counter() > deadline:
@@ -154,7 +154,7 @@ class Bench:
         """Generate Preview: the seconds until its page is shown, and until the window is idle again (the inspectors'
         measures of the page done)."""
         start = time.perf_counter()
-        self.window.generate_preview()
+        self.window.pages.generate_preview()
         self.shown()
         shown = time.perf_counter() - start
         self.idle()
@@ -200,7 +200,7 @@ class Bench:
             window.results.clear()  # undone edits would come back from it: each edit draws its page
             start = time.perf_counter()
             field.step(1 if i % 2 == 0 else -1)
-            while window._redraw_timer.isActive() or window._record_scheduled:
+            while window.pages._redraw_timer.isActive() or window._record_scheduled:
                 self.app.processEvents()
                 time.sleep(0.0005)
             fired = time.perf_counter()
@@ -236,7 +236,7 @@ class Bench:
             (window.undo if i % 2 == 0 else window.redo)()
             self.shown()
             times.append(time.perf_counter() - start)
-            inside.append(window.last_restore_ms / 1000)
+            inside.append(window.pages.last_restore_ms / 1000)
             self.idle()
             settled.append(time.perf_counter() - start)
         self.result["cached_undo_redo"] = {"undo_or_redo_to_page": summary(times), "restore_itself": summary(inside),
@@ -311,7 +311,7 @@ class Bench:
         pan = frames(lambda i: bar.setValue(bar.value() + (20 if (i // 15) % 2 == 0 else -20)))
         start = time.perf_counter()
         view.zoom_to(2.5)  # past the preview's pixels: the page as it prints, drawn in the background
-        while window._print_page is None:
+        while window.exporter.print_page is None:
             self.app.processEvents()
             time.sleep(0.001)
         layout_s = time.perf_counter() - start
@@ -334,7 +334,7 @@ class Bench:
         rows = []
         for delay in (0.3, 0.8, 1.5) * self.reps:
             self.clear_caches()
-            window.generate_preview()
+            window.pages.generate_preview()
             start = time.perf_counter()
             while time.perf_counter() - start < delay:
                 self.app.processEvents()
@@ -343,7 +343,7 @@ class Bench:
                 rows.append({"after_s": delay, "finished_first": True})
                 continue
             pressed = time.perf_counter()
-            window.abort_generation()
+            window.pages.abort_generation()
             window.status.repaint()
             acknowledged = time.perf_counter() - pressed
             said = window.status.text()
@@ -385,7 +385,7 @@ class Bench:
             steps.append(time.perf_counter() - start)
             self.idle()
             moved.append(memory_mb())
-        window.close_document()
+        window.files.close_document()
         self.idle()
         self.clear_caches()
         self.app.processEvents()

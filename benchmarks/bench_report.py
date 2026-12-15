@@ -34,6 +34,9 @@ STAGE_ORDER = (
 JOBS = ("resembles", "paintable", "clean drawing", "palette")
 # The scorecard's group of every case, listed after the image categories.
 ALL_CASES = "all"
+# The image sets the verdict judges apart (a case's "set"): the images tuned on, and the holdout no tuning looks at.
+TUNED = "tuned"
+HOLDOUT = "holdout"
 # A group of cases regresses on a metric when its mean change is worse than this many standard errors of the mean.
 STANDARD_ERRORS = 3.0
 # The trade a palette may make (see ``traded``): these metrics may get worse on a case whose legend paper tells apart
@@ -429,6 +432,13 @@ METRICS = (
     Metric("labels_on_text", "labels on text ↓", "{:d}", "clean drawing", "lower", sigma=1.3, sigma_export=2.7, target=Target(0)),
     Metric("undersized_regions", "undersized ↓", "{:d}", "paintable", "lower", sigma=0.0, sigma_export=0.0),
     Metric("ink_fraction", "ink", "{:.1%}"),
+    # Stability (foundations C2, `run --stability`): how much the page of a picture changed a little differs from its
+    # page, over seven small changes. Measured to know where the pipeline stands; it informs only, until a decision to
+    # improve it gives it tolerances and targets.
+    Metric("stability_boundary_f1", "stability F1", "{:.3f}"),
+    Metric("stability_boundary_f1_min", "stability F1 least", "{:.3f}"),
+    Metric("stability_regions_change", "stability Δ regions", "{:.1%}"),
+    Metric("stability_colors_kept", "stability colors kept", "{:.1%}"),
 )
 METRICS_BY_KEY = {metric.key: metric for metric in METRICS}
 JUDGED = tuple(metric for metric in METRICS if metric.sigma is not None)
@@ -902,7 +912,12 @@ def _quality_section(
         "source (how much OCR reads there at all), the page and the painting (0 = read exactly, 1 = nothing read). "
         "**labels on text**: numbers overlapping a text box. "
         "**undersized**: regions left below the merge threshold that had a neighbor to merge into. **ink**: share of "
-        "the page in ink, lines, numbers and printed ink alike.",
+        "the page in ink, lines, numbers and printed ink alike. "
+        "**stability** (with `run --stability`): the page made again from the picture changed a little (L* ±2 and ±5, "
+        "a JPEG re-encode at quality 85, a 1 px shift, a 0.97 scale), set against the case's page: **F1** the boundary "
+        f"F1 within {bm.BOUNDARY_TOLERANCE_PX:g} px, mean and **least** over the changes; **Δ regions** the mean share "
+        "by which the number of regions moved; **colors kept** the mean share of legend colors the changed page has one "
+        f"within {bm.STABILITY_KEPT_DE00:g} ΔE00 of (lightness added).",
         "",
         f"Millimeters and points are at print size on {papers} (see `benchmarks/README.md`). **targets missed**: the "
         "scorecard's "
@@ -1090,62 +1105,11 @@ def _verdict_section(
 ) -> list[str]:
     ref = sets[0]
     lines = ["## Verdict", ""]
+    parts = _image_sets(sets, case_ids)
     for s in sets[1:]:
-        ratios, problems = [], []
-        for cid in case_ids:
-            case = s.cases.get(cid)
-            if case is None:
-                continue
-            if case["status"] != "ok":
-                problems.append(f"{_case_title(cid)}: {case['status']}")
-                continue
-            if not case.get("deterministic", True):
-                problems.append(f"{_case_title(cid)}: non-deterministic output")
-            ratio, lower_bound = _speedup(ref.cases.get(cid), case)
-            if ratio is not None and not lower_bound:
-                ratios.append(ratio)
-        groups = _groups(s, ref, case_ids, categories)
-        found: dict[str, list[Regression]] = {}
-        for name, cids in groups:
-            for regression in judged_regressions(_quality_pairs(ref, s, cids), name, tol):
-                found.setdefault(regression.metric.key, []).append(regression)
-        paired = dict(groups).get(ALL_CASES, [])
-
-        speed = f"{_fmt_ratio(_geomean(ratios))} geometric-mean speedup" if ratios else "no comparable timings"
-        quality = f"**quality regressions on {len(found)} metric(s)**" if found else "no quality regressions beyond tolerance"
-        lines.append(f"- **{s.label}**: {speed}; {quality}.")
-        if found:
-            texts = []
-            for key in (metric.key for metric in JUDGED if metric.key in found):
-                metric = METRICS_BY_KEY[key]
-                where = ", ".join(
-                    f"{r.group} (by {_fmt_amount(metric, r.change)}, tolerance {_fmt_amount(metric, r.allowed)}, n = {r.cases})"
-                    for r in found[key]
-                )
-                texts.append(f"{metric.name} worse in {where}")
-            lines.append("  - **Regressions:** " + "; ".join(texts) + ".")
-        counts, new_misses, newly_met = _target_changes(ref, s, paired)
-        lines.append("  - **Target misses** (cases missing each target): " + ("; ".join(counts) or "none") + ".")
-        if new_misses:
-            texts = [f"{_case_title(cid)} ({', '.join(names)})" for cid, names in new_misses]
-            lines.append(f"  - **New target misses in {len(new_misses)} case(s):** " + "; ".join(texts) + ".")
-        if newly_met:
-            lines.append(f"  - Targets newly met: {newly_met} (case, target) pair(s).")
-        look_at = []
-        for cid in paired:
-            names = [r.metric.name for r in judged_regressions(_quality_pairs(ref, s, [cid]), _case_title(cid), tol)]
-            if names:
-                look_at.append(f"{_case_title(cid)} ({', '.join(names)})")
-        if look_at:
-            lines.append(f"  - Cases to look at, worse alone by more than {STANDARD_ERRORS:g} tolerances: " + "; ".join(look_at) + ".")
-        trades = [_case_title(before_after[0]) for before_after in _traded_cases(ref, s, paired, tol)]
-        if trades:
-            lines.append(
-                f"  - Color error traded for printed colors told apart, accepted ({len(trades)} case(s), not counted in "
-                f"{', '.join(METRICS_BY_KEY[key].name for key in TRADE_METRICS)}): " + "; ".join(trades) + "."
-            )
-        if problems:
-            lines.append("  - Problems: " + "; ".join(problems) + ".")
+        for name, cids in parts:
+            title = s.label if name is None else f"{s.label}, {name} images, {len(cids)} case(s)"
+            lines += _verdict_lines(ref, s, cids, categories, tol, title)
     lines += [
         "",
         f"A metric regresses in a category, or over all cases, when its mean change against the reference is worse than "
@@ -1155,9 +1119,89 @@ def _verdict_section(
         "of one size (see `benchmarks/README.md`). Target misses are counted separately, on the reference → the candidate; "
         "a new miss is a case that met the target on the reference.",
     ]
+    if len(parts) > 1:
+        lines.append(
+            "The tuned and the holdout images are judged apart. No tuning looks at the holdout images' pages "
+            "(`tests/sample_images/holdout/`, see `benchmarks/README.md`), so a gain on the tuned images that doesn't "
+            "show on them may be fitted to those images rather than to pictures in general."
+        )
     if tol.sigma:
         lines.append("Tolerances overridden: " + ", ".join(f"{METRICS_BY_KEY[k].name} σ = {v:g}" for k, v in tol.sigma.items()) + ".")
     return lines + [""]
+
+
+def _image_sets(sets: list[ResultSet], case_ids: list[str]) -> list[tuple[str | None, list[str]]]:
+    """(name, case ids) for each image set the verdict judges apart: ``[(None, case_ids)]`` if all are tuned."""
+    def set_of(cid: str) -> str:
+        case = next(s.cases[cid] for s in sets if cid in s.cases)
+        return case.get("set", TUNED)  # recorded from 2.0.101; every earlier image was tuned on
+
+    names = {cid: set_of(cid) for cid in case_ids}
+    if set(names.values()) <= {TUNED}:
+        return [(None, case_ids)]
+    return [(name, [cid for cid in case_ids if names[cid] == name]) for name in (TUNED, HOLDOUT) if name in names.values()]
+
+
+def _verdict_lines(
+    ref: ResultSet, s: ResultSet, case_ids: list[str], categories: dict[str, tuple[str, ...]], tol: Tolerances, title: str
+) -> list[str]:
+    """One candidate's verdict on ``case_ids`` against the reference, under ``title``."""
+    lines, ratios, problems = [], [], []
+    for cid in case_ids:
+        case = s.cases.get(cid)
+        if case is None:
+            continue
+        if case["status"] != "ok":
+            problems.append(f"{_case_title(cid)}: {case['status']}")
+            continue
+        if not case.get("deterministic", True):
+            problems.append(f"{_case_title(cid)}: non-deterministic output")
+        ratio, lower_bound = _speedup(ref.cases.get(cid), case)
+        if ratio is not None and not lower_bound:
+            ratios.append(ratio)
+    groups = _groups(s, ref, case_ids, categories)
+    found: dict[str, list[Regression]] = {}
+    for name, cids in groups:
+        for regression in judged_regressions(_quality_pairs(ref, s, cids), name, tol):
+            found.setdefault(regression.metric.key, []).append(regression)
+    paired = dict(groups).get(ALL_CASES, [])
+
+    speed = f"{_fmt_ratio(_geomean(ratios))} geometric-mean speedup" if ratios else "no comparable timings"
+    quality = f"**quality regressions on {len(found)} metric(s)**" if found else "no quality regressions beyond tolerance"
+    lines.append(f"- **{title}**: {speed}; {quality}.")
+    if found:
+        texts = []
+        for key in (metric.key for metric in JUDGED if metric.key in found):
+            metric = METRICS_BY_KEY[key]
+            where = ", ".join(
+                f"{r.group} (by {_fmt_amount(metric, r.change)}, tolerance {_fmt_amount(metric, r.allowed)}, n = {r.cases})"
+                for r in found[key]
+            )
+            texts.append(f"{metric.name} worse in {where}")
+        lines.append("  - **Regressions:** " + "; ".join(texts) + ".")
+    counts, new_misses, newly_met = _target_changes(ref, s, paired)
+    lines.append("  - **Target misses** (cases missing each target): " + ("; ".join(counts) or "none") + ".")
+    if new_misses:
+        texts = [f"{_case_title(cid)} ({', '.join(names)})" for cid, names in new_misses]
+        lines.append(f"  - **New target misses in {len(new_misses)} case(s):** " + "; ".join(texts) + ".")
+    if newly_met:
+        lines.append(f"  - Targets newly met: {newly_met} (case, target) pair(s).")
+    look_at = []
+    for cid in paired:
+        names = [r.metric.name for r in judged_regressions(_quality_pairs(ref, s, [cid]), _case_title(cid), tol)]
+        if names:
+            look_at.append(f"{_case_title(cid)} ({', '.join(names)})")
+    if look_at:
+        lines.append(f"  - Cases to look at, worse alone by more than {STANDARD_ERRORS:g} tolerances: " + "; ".join(look_at) + ".")
+    trades = [_case_title(before_after[0]) for before_after in _traded_cases(ref, s, paired, tol)]
+    if trades:
+        lines.append(
+            f"  - Color error traded for printed colors told apart, accepted ({len(trades)} case(s), not counted in "
+            f"{', '.join(METRICS_BY_KEY[key].name for key in TRADE_METRICS)}): " + "; ".join(trades) + "."
+        )
+    if problems:
+        lines.append("  - Problems: " + "; ".join(problems) + ".")
+    return lines
 
 
 def _traded_cases(ref: ResultSet, cand: ResultSet, case_ids: list[str], tol: Tolerances) -> list[tuple[str, float]]:

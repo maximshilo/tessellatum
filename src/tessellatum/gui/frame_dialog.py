@@ -52,7 +52,6 @@ GRAB_PX = 10  # how near a corner or an edge a press grabs it, on screen
 ANGLE_STEPS = 10  # the slider's steps per degree
 
 FREE, ORIGINAL, PAPER = "free", "original", "paper"
-SHAPES = (FREE, ORIGINAL, PAPER)
 
 
 def _crop_turned(crop, clockwise: bool):
@@ -410,6 +409,18 @@ class FrameDialog(QDialog):
         self.subject_note.hide()
         self._subjects: dict[tuple, np.ndarray] = {}  # the subject's pixels on the picture as framed, by its framing
 
+        self._lay_out()
+        self._connect()
+
+        self._show_picture()
+        self.canvas.set_crop(framing.crop)
+        self._show_angle()
+        self._show_size()
+        accessibility.name_parts(self)
+        self.canvas.setFocus()
+
+    def _lay_out(self) -> None:
+        """The canvas over the turns, the crop's shape, Straighten and the size."""
         turns = QHBoxLayout()
         for button in (self.turn_left_button, self.turn_right_button, self.mirror_button, self.subject_button):
             turns.addWidget(button)
@@ -431,6 +442,8 @@ class FrameDialog(QDialog):
         layout.addWidget(self.subject_note)
         layout.addWidget(self.buttons)
 
+    def _connect(self) -> None:
+        """Each control's signal to what it changes."""
         self.turn_left_button.clicked.connect(lambda: self.turn(clockwise=False))
         self.turn_right_button.clicked.connect(lambda: self.turn(clockwise=True))
         self.mirror_button.clicked.connect(self.mirror)
@@ -445,13 +458,6 @@ class FrameDialog(QDialog):
         self.canvas.crop_changed.connect(lambda _crop: self.subject_note.hide())
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-
-        self._show_picture()
-        self.canvas.set_crop(framing.crop)
-        self._show_angle()
-        self._show_size()
-        accessibility.name_parts(self)
-        self.canvas.setFocus()
 
     # -- Choices ----------------------------------------------------------------------------------------------------
     def turn(self, clockwise: bool) -> None:

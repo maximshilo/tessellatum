@@ -1,0 +1,55 @@
+name: lock
+
+# Makes the release builds' lock files, packaging/locks/<platform>-requirements.txt: every package a release build
+# installs (pip install -e . pyinstaller), pinned, resolved in a fresh virtual environment on each release platform
+# with the release's Python. Run it by hand (Actions > lock > Run workflow) after pyproject.toml's dependencies
+# change, or to move every pin to the newest versions at once; then download the run's lock-* artifacts and commit
+# their files in a pull request, whose release builds check them (packaging/locks.py check). Dependabot's weekly
+# pull requests move pins in between. A pull request that changes this workflow runs it too.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/lock.yml"
+      - "packaging/locks.py"
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    name: ${{ matrix.platform }} lock
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The release workflows' platforms and runners (release.yml, release-macos.yml).
+          - { platform: windows-x64, os: windows-latest }
+          - { platform: linux-x64, os: ubuntu-22.04 }
+          - { platform: macos-arm64, os: macos-latest }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # the release builds'
+
+      - name: Resolve in a fresh environment
+        run: |
+          python -m venv "$RUNNER_TEMP/lockenv"
+          if [ "${{ runner.os }}" = Windows ]; then py="$RUNNER_TEMP/lockenv/Scripts/python"; else py="$RUNNER_TEMP/lockenv/bin/python"; fi
+          "$py" -m pip install --upgrade pip
+          "$py" -m pip install -e . pyinstaller
+          "$py" packaging/locks.py write ${{ matrix.platform }} "locks/${{ matrix.platform }}-requirements.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock-${{ matrix.platform }}
+          path: locks
+          retention-days: 30

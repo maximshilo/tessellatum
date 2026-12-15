@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.app import project as projects  # noqa: E402
 from tessellatum.app.project import ProjectError  # noqa: E402
-from tessellatum.app.snapshot import MY_PAINTS, DocumentSettings, ExportOptions  # noqa: E402
+from tessellatum.app.snapshot import CHOICE_FIELDS, MY_PAINTS, DocumentSettings, ExportOptions  # noqa: E402
 from tessellatum.core import pipeline, settings  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
 from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit  # noqa: E402
@@ -119,6 +119,18 @@ def test_the_manifest_names_every_setting_by_its_registry_name(tmp_path):
     assert set(info["settings"]["values"]) == {s.name for s in settings.SETTINGS}
     assert info["source"]["member"] == "source.png" and names == {"manifest.json", "source.png", "thumbnail.png"}
     assert Image.open(io.BytesIO(projects.read_thumbnail(path))).size[0] <= projects.THUMBNAIL_EDGE
+
+
+def test_every_text_choice_and_switch_of_the_registry_is_kept_by_its_documents_field(tmp_path):
+    """Which choices a project keeps is read from the registry (``snapshot.choice_fields``): a new choice is kept with
+    nothing listed in ``project``. The paints and colors, lists, are kept apart."""
+    path = tmp_path / "work.tessellatum"
+    _save(path)
+    with zipfile.ZipFile(path) as archive:
+        kept = json.loads(archive.read(projects.MANIFEST))["settings"]
+    field = {entry: name for name, entry in CHOICE_FIELDS.items()}
+    assert set(kept["choices"]) == {field[c.name] for c in settings.CHOICES if c.kind == settings.ENUM}
+    assert set(kept["switches"]) == {field[c.name] for c in settings.CHOICES if c.kind == settings.BOOL}
 
 
 def test_a_project_saved_before_tiling_opens_printing_on_its_paper(tmp_path):
@@ -388,7 +400,7 @@ class _Window:
     def settle(self) -> None:
         deadline = time.monotonic() + TIMEOUT_S
         window = self.window
-        while not window.jobs.is_idle() or window._redraw_timer.isActive():
+        while not window.jobs.is_idle() or window.pages._redraw_timer.isActive():
             _app.processEvents()
             assert time.monotonic() < deadline
             time.sleep(0.003)
@@ -416,7 +428,7 @@ def win(monkeypatch, tmp_path):
 def test_save_then_open_gives_the_settings_the_picture_and_its_page_back(win):
     win.open(win.picture)
     win.edit()
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     win.settle()
     saved = win.window.controls.snapshot()
     path = win.tmp / "cub.tessellatum"
@@ -424,7 +436,7 @@ def test_save_then_open_gives_the_settings_the_picture_and_its_page_back(win):
     assert path.exists() and win.window.history.is_clean() and not win.window.isWindowModified()
     assert win.window.windowTitle() == "cub.tessellatum[*] — Tessellatum"
     assert win.window.document.project_path() == path
-    win.window.close_document()
+    win.window.files.close_document()
     assert win.window.current_image_bgr is None and win.window.current_page is None
     win.window.controls.controls["num_colors"].step(5)  # the settings move on meanwhile
     made = win.made
@@ -444,7 +456,7 @@ def test_save_writes_to_the_project_it_is_in(win):
     assert win.window.isWindowModified()
     win.monkeypatch.setattr(main_window.QFileDialog, "getSaveFileName",
                             staticmethod(lambda *a, **k: pytest.fail("Save asked where")))
-    assert win.window.save_project()
+    assert win.window.files.save_project()
     assert projects.read_project(path).settings == win.window.controls.snapshot()
     assert not win.window.isWindowModified()
 
@@ -462,14 +474,14 @@ def test_a_picture_from_no_file_is_saved_as_png(win):
 ])
 def test_closing_with_unsaved_changes_asks_first(win, answer, closed):
     win.open(win.picture)
-    win.window.close_document()
+    win.window.files.close_document()
     assert win.asked == []  # nothing changed since it was opened: nothing asked
     win.open(win.picture)
     win.edit()
     win.answer = answer
     path = win.tmp / "asked.tessellatum"
     win.monkeypatch.setattr(main_window.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(path), "")))
-    assert win.window.close_document() is closed
+    assert win.window.files.close_document() is closed
     assert win.asked == ["lion cub.png"]
     assert (win.window.current_image_bgr is None) is closed
     assert path.exists() is (answer == main_window.SAVE_CHANGES)
@@ -499,7 +511,7 @@ def test_opening_a_project_asks_about_unsaved_changes_and_cancelling_keeps_the_w
 
 def test_a_damaged_project_says_why_and_leaves_the_work_as_it_was(win):
     win.open(win.picture)
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     win.settle()
     page, before = win.window.current_page, win.window.controls.snapshot()
     path = win.tmp / "damaged.tessellatum"
@@ -526,17 +538,17 @@ def test_recent_projects(win):
     win.open(win.picture)
     win.save_as(first)
     win.save_as(second)
-    assert win.window.recent_projects()[:2] == [second.absolute(), first.absolute()]
+    assert win.window.files.recent_projects()[:2] == [second.absolute(), first.absolute()]
     first.unlink()
-    win.window._show_recent()
+    win.window.files.show_recent()
     shown = [a.text() for a in win.window.recent_menu.actions() if not a.isSeparator()]
     assert shown == ["second.tessellatum", "lion cub.png", "&Clear Recent"]  # the project gone isn't shown
-    assert first.absolute() in win.window.recent_projects()  # but kept: the welcome page greys it, with Remove
+    assert first.absolute() in win.window.files.recent_projects()  # but kept: the welcome page greys it, with Remove
     win.window.recent_menu.actions()[0].trigger()
     win.settle()
     assert win.window.document.project_path() == second
     win.window.recent_menu.actions()[-1].trigger()
-    assert win.window.recent_projects() == [] and win.window.recent_pictures() == []
+    assert win.window.files.recent_projects() == [] and win.window.files.recent_pictures() == []
 
 
 def test_save_and_close_wait_for_a_picture(win):

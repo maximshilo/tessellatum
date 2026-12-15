@@ -52,6 +52,7 @@ from tessellatum.app.snapshot import (
     PIXELS,
     DocumentSettings,
     ExportOptions,
+    choice_fields,
     default_values,
 )
 from tessellatum.core import settings, swatches, tiling
@@ -85,9 +86,11 @@ IMAGE_FORMATS = {
     "WEBP",
     "TIFF",
     "GIF",
-}  # what Open Image reads (``gui.main_window.image_filter``)
+}  # what Open Image reads (``gui.file_controller.image_filter``)
 
-_CHOICES = ("preset", "tone", "paper", "medium", "legend", "colors_from", "background", "look")  # the text choices
+# The text choices and the switches (on or off) a project keeps, by the document's fields: the registry's, so that a
+# new one is kept with nothing listed here (the paints and colors, lists, are kept apart).
+_CHOICES = choice_fields(settings.ENUM)
 # The most detail strokes a project holds, and points in all of them: far more than a painter paints, and bounded, so
 # a file can't ask for unbounded work.
 MAX_STROKES = 10_000
@@ -95,7 +98,7 @@ MAX_STROKE_POINTS = 1_000_000
 # The most region edits a project holds, and points in all of them, likewise.
 MAX_EDITS = 10_000
 MAX_EDIT_POINTS = 1_000_000
-_SWITCHES = ("mix", "line_art", "detail", "text", "legend_facts", "subject_in_color", "fewest_paints")
+_SWITCHES = choice_fields(settings.BOOL)
 
 
 class ProjectError(TessellatumError):

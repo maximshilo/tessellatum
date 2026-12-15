@@ -79,14 +79,10 @@ class Job:
     details: str = ""  # a failure's traceback
     error_type: type | None = None  # a failure's exception class
     stages: list = field(default_factory=list)  # the pipeline's stages it went through, done (``StageEvent``)
-    queued_at: float = field(default_factory=time.monotonic)
     started_at: float | None = None
     finished_at: float | None = None
     cancelled_at: float | None = None  # when it was asked to stop
     _cancel_requested: bool = False
-
-    def cancel_requested(self) -> bool:
-        return self._cancel_requested
 
     def seconds(self) -> float | None:
         """How long it ran, once finished."""

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QMenu  # noqa: E402
 from tessellatum import selftest  # noqa: E402
 from tessellatum.core import export, paints, pipeline, swatches  # noqa: E402
 from tessellatum.core.painting import Version  # noqa: E402
-from tessellatum.gui import main_window, paints_dialog, preview_widget  # noqa: E402
+from tessellatum.gui import file_controller, paints_dialog, preview_widget  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
@@ -61,7 +61,7 @@ def _keys(window, command_id: str) -> set[str]:
 CHECKS = {
     # 1. Opening a picture and the workflow
     "FP-01": lambda w: _in_menu(w, "open") and "Ctrl+O" in _keys(w, "open") and w.welcome.open_picture_button
-    and all(p in main_window.IMAGE_PATTERNS for p in ("*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.tiff",
+    and all(p in file_controller.IMAGE_PATTERNS for p in ("*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.tiff",
                                                       "*.gif")),
     "FP-02": lambda w: callable(pipeline.load_image_bgr),
     "FP-03": lambda w: w.notification is not None,
@@ -91,7 +91,7 @@ CHECKS = {
     "FP-30": lambda w: callable(w.controls.set_paints),
     "FP-31": lambda w: _items(w.controls.tone_combo)[:3] == ["Light", "Medium", "Dark"],
     "FP-32": lambda w: w.controls.legend_combo.count() == 4,
-    "FP-33": lambda w: hasattr(w, "_recipes_for"),
+    "FP-33": lambda w: hasattr(w.exporter, "_recipes_for"),
     "FP-34": lambda w: all(c is not None for c in (w.controls.line_art_check, w.controls.detail_check,
                                                    w.controls.text_check)),
     "FP-35": lambda w: callable(getattr(w.controls, "_save", None) or getattr(w.controls, "save", None)),

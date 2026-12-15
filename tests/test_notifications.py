@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.app import jobs  # noqa: E402
 from tessellatum.core import pipeline  # noqa: E402
-from tessellatum.gui import main_window, notifications, status  # noqa: E402
+from tessellatum.gui import export_controller, main_window, notifications, status  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
 from tessellatum.gui.notifications import ERROR, INFO, SUCCESS, WARNING, DiagnosticsPanel, NotificationBar  # noqa: E402
 
@@ -115,13 +115,13 @@ def test_a_notification_never_takes_the_keyboard_focus_from_a_text_field(window)
 # -- The window's feedback -------------------------------------------------------------------
 def test_an_export_tells_what_it_wrote_and_can_show_it(window, tmp_path, monkeypatch):
     shown = []
-    monkeypatch.setattr(main_window, "show_in_folder", shown.append)
+    monkeypatch.setattr(export_controller, "show_in_folder", shown.append)
     monkeypatch.setattr(
         main_window.QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(tmp_path / "page.png"), ""))
     )
     window.controls.set_export_dpi(150)
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     assert window.status.state() == status.BUSY and not window.status.progress.isHidden()
     _wait(window)
     assert window.status.state() == status.DONE and window.status.progress.isHidden()
@@ -129,7 +129,7 @@ def test_an_export_tells_what_it_wrote_and_can_show_it(window, tmp_path, monkeyp
     assert f"{page.num_colors_used} colors" in window.status.page_label.text()
     assert "mm on A4" in window.status.size_label.text() and window.status.zoom_label.text().endswith("%")
 
-    window.export_page()
+    window.exporter.export_page()
     _wait(window)
     assert window.notification.level == SUCCESS and window.notification.text.text().startswith("Exported page.png: ")
     window.notification.trigger("Show in Folder")
@@ -147,7 +147,7 @@ def test_a_failure_is_told_with_its_details_a_click_away(window, monkeypatch):
 
     monkeypatch.setattr(pipeline, "generate", fail)
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
     assert window.status.state() == status.FAILED
     assert window.notification.level == ERROR and window.notification.text.text() == "The page couldn't be made: no luck"
@@ -169,7 +169,7 @@ def test_an_open_that_fails_is_told_not_shown_in_a_dialog(window, tmp_path, monk
     bad = tmp_path / "broken.png"
     bad.write_bytes(b"not a picture")
     monkeypatch.setattr(main_window.QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(bad), "")))
-    window.open_image()
+    window.files.open_image()
     assert window.notification.level == ERROR and "broken.png" in window.notification.text.text()
     assert window.diagnostics.counts() == (0, 1) and window.status.state() == status.FAILED
 

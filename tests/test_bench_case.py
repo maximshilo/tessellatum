@@ -22,6 +22,8 @@ from tessellatum.core import difficulty, pipeline, render  # noqa: E402
 
 from difficulty_levels import MIDDLE  # noqa: E402
 
+SAMPLES = Path(__file__).resolve().parent / "sample_images"
+
 
 def test_the_probe_times_the_vote_that_settles_a_picture_s_edges(sample_image_bgr, monkeypatch):
     for name in bench_case.PROBED_STAGES:
@@ -678,8 +680,8 @@ def test_the_subject_found_is_scored_against_the_images_mask_when_it_has_one(tmp
     assert bench_case.found_subject_scores(SimpleNamespace(subject=None), image) == none
 
 
-def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
-    images = Path(__file__).parent / "sample_images"
+@pytest.mark.parametrize("images", [SAMPLES, SAMPLES / "holdout"], ids=["tuned", "holdout"])
+def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size(images):
     manifest = json.loads((images / "manifest.json").read_text(encoding="utf-8"))["images"]
     outlined = [name for name, entry in manifest.items() if entry.get("subjects")]
     assert outlined
@@ -690,13 +692,14 @@ def test_every_image_with_a_subject_outline_has_an_exact_mask_of_its_size():
         assert set(np.unique(mask)) <= {0, 128, 255} and (mask == 255).any(), name
 
 
-def test_every_image_with_an_exact_mask_should_leave_its_background_blank():
-    images = Path(__file__).parent / "sample_images"
+@pytest.mark.parametrize("images", [SAMPLES, SAMPLES / "holdout"], ids=["tuned", "holdout"])
+def test_every_image_with_an_exact_mask_should_leave_its_background_blank(images):
     manifest = json.loads((images / "manifest.json").read_text(encoding="utf-8"))["images"]
     for name, entry in manifest.items():
         if bench_case.subject_mask_path(images / name).exists():
             assert entry.get("leave_blank") is True, name
-    assert any(entry.get("leave_blank") is False for entry in manifest.values())
+    if images == SAMPLES:
+        assert any(entry.get("leave_blank") is False for entry in manifest.values())
 
 
 def test_the_subject_is_scored_on_its_exact_mask_and_the_faces_within_it(tmp_path):
@@ -739,3 +742,33 @@ def test_the_cut_out_is_scored_only_with_a_mask_and_a_version_that_has_it(tmp_pa
     (tmp_path / "subjects").mkdir()
     (tmp_path / "subjects" / "lion.png").write_bytes(b"")
     assert bench_case.cutout_scores(SimpleNamespace(), None, (40, 60), image) == none  # no cut-out in that version
+
+
+def test_case_runner_scores_the_page_s_stability_over_the_picture_s_small_changes(tmp_path):
+    image = _drawing(tmp_path)
+    out = tmp_path / "case"
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "benchmarks" / "bench_case.py"),
+            *_case_arguments(image, out, repeats=1),
+            "--stability",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    case = json.loads((out / "case.json").read_text(encoding="utf-8"))
+    assert [change["change"] for change in case["stability"]] == [change.name for change in bm.PERTURBATIONS]
+    assert len(case["runs"]) == 1  # the changed pictures' pages aren't timed
+    quality = case["quality"]
+    # A square in a frame: its lines stay where they were...
+    assert quality["stability_boundary_f1"] > 0.9 and quality["stability_boundary_f1_min"] <= quality["stability_boundary_f1"]
+    assert quality["stability_regions_change"] >= 0 and 0.0 <= quality["stability_colors_kept"] <= 1.0
+    # ...and its flat colors made lighter or darker are the same regions in the same colors, made lighter or darker.
+    lighter_or_darker = [change for change in case["stability"] if change["change"].startswith("L*")]
+    assert len(lighter_or_darker) == 4
+    assert all(change["regions_change"] == 0 and change["colors_kept"] == 1 for change in lighter_or_darker)

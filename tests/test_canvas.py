@@ -13,7 +13,7 @@ pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt  # noqa: E402
-from PySide6.QtGui import QImage, QKeyEvent, QMouseEvent  # noqa: E402
+from PySide6.QtGui import QFocusEvent, QImage, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QWidget  # noqa: E402
 
@@ -210,7 +210,8 @@ def test_a_space_typed_in_a_text_field_stays_there():
 def test_the_focus_leaving_lets_go_of_space(canvas):
     canvas.setFocus()
     QApplication.sendEvent(canvas, QKeyEvent(QEvent.KeyPress, Qt.Key_Space, Qt.NoModifier, " "))
-    QApplication.sendEvent(canvas, QEvent(QEvent.FocusOut))
+    QApplication.sendEvent(canvas, QFocusEvent(QEvent.FocusOut, Qt.OtherFocusReason))  # what Qt sends; a bare
+    # QEvent crashed PySide6 6.8, which read it as a focus event
     assert not canvas.space_held()
 
 
@@ -360,8 +361,8 @@ def _settle(window):
 
 
 def test_the_window_shows_the_picture_as_its_original_view(window, tmp_path):
-    window.open_path(_picture_file(tmp_path / "noise.png"))
-    window.generate_preview()
+    window.files.open_path(_picture_file(tmp_path / "noise.png"))
+    window.pages.generate_preview()
     _settle(window)
     assert window.preview.has_page() and ORIGINAL in window.preview.views()
     window.commands["show_original"].trigger()
@@ -376,7 +377,7 @@ def test_the_window_shows_the_picture_as_its_original_view(window, tmp_path):
     window.commands["show_page"].trigger()
     assert window.preview.view() == Version.PAGE
     # Closed: the picture goes with the page.
-    window.close_document()
+    window.files.close_document()
     assert window._original_kept is None and not window.preview.has_page()
 
 

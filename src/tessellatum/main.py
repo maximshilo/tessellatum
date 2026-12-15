@@ -27,7 +27,7 @@ def window_icon():
 
 def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] == "--self-test":  # a check of a build (see ``selftest``), no window
-        from tessellatum import selftest
+        from tessellatum import selftest  # imported here: it imports this module, and only a build's check needs it
 
         sys.exit(selftest.run(Path(sys.argv[2])))
 
@@ -103,7 +103,7 @@ def _window() -> None:
     window = MainWindow(store=QSettings(), presets=PresetStore(config / PRESETS_FILE), recovery=keeper)
     window.show()
     # What a crash left, offered once the window is up.
-    QTimer.singleShot(0, window.offer_recovery)
+    QTimer.singleShot(0, window.files.offer_recovery)
     # Closing the window stops its jobs without waiting for them; quitting waits for them, bounded (see ``app.jobs``).
     app.aboutToQuit.connect(lambda: jobs.wait_for_all())
 

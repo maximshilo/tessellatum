@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from PySide6.QtGui import QColor, QPalette
 
-from tessellatum.gui.theme import icons
-from tessellatum.gui.theme.tokens import RADIUS, Colors
+from tessellatum.gui.theme.icons import svg_file  # the module, not the package, which imports this one
+from tessellatum.gui.theme.tokens import RADIUS, WEIGHT_STRONG, Colors
 
 
 def build_palette(c: Colors) -> QPalette:
@@ -40,10 +40,10 @@ def build_palette(c: Colors) -> QPalette:
 
 def build_stylesheet(c: Colors) -> str:
     r, rs = RADIUS["m"], RADIUS["s"]
-    chevron = icons.svg_file("down", c.text_secondary)
-    chevron_off = icons.svg_file("down", c.text_disabled)
-    up = icons.svg_file("up", c.text_secondary)
-    up_off = icons.svg_file("up", c.text_disabled)
+    chevron = svg_file("down", c.text_secondary)
+    chevron_off = svg_file("down", c.text_disabled)
+    up = svg_file("up", c.text_secondary)
+    up_off = svg_file("up", c.text_disabled)
     fields = "QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox"
 
     def each(selector_list: str, state: str) -> str:
@@ -73,7 +73,7 @@ QToolBar#canvasToolbar, QToolBar#toolsToolbar {{ background: {c.window}; border:
     border-bottom: 1px solid {c.border}; padding: 2px 6px; spacing: 6px; }}
 QToolBar#canvasFooter {{ background: {c.window}; border: none; border-top: 1px solid {c.border}; padding: 2px 6px;
     spacing: 6px; }}
-QToolButton#runButton {{ background: {c.accent}; color: {c.on_accent}; font-weight: 600; padding: 3px 10px; }}
+QToolButton#runButton {{ background: {c.accent}; color: {c.on_accent}; font-weight: {WEIGHT_STRONG}; padding: 3px 10px; }}
 QToolButton#runButton:hover {{ background: {c.accent_hover}; }}
 QToolButton#runButton:pressed {{ background: {c.accent_pressed}; }}
 QToolButton#runButton:focus {{ border: 2px solid {c.text}; }}
@@ -87,7 +87,7 @@ QWidget#activityBar {{ background: {c.chrome}; border-right: 1px solid {c.border
 QToolButton#activityButton {{ padding: 6px; border-radius: {r}px; border-left: 2px solid transparent; }}
 QToolButton#activityButton:checked {{ background: {c.selected}; border-left: 2px solid {c.accent}; }}
 QToolButton#activityButton:focus {{ border: 1px solid {c.accent}; border-left: 2px solid {c.accent}; }}
-QLabel#sidebarTitle, QLabel#panelTitle {{ background: {c.sidebar}; color: {c.text}; font-weight: 600;
+QLabel#sidebarTitle, QLabel#panelTitle {{ background: {c.sidebar}; color: {c.text}; font-weight: {WEIGHT_STRONG};
     padding: 8px 12px 4px; }}
 QWidget#sidebarFooter {{ background: {c.sidebar}; border-top: 1px solid {c.border}; }}
 QWidget#inspector {{ background: {c.sidebar}; border-left: 1px solid {c.border}; }}
@@ -98,7 +98,7 @@ QListWidget#paletteList {{ background: {c.sidebar}; color: {c.text}; border: non
 QListWidget#paletteList::item {{ padding: 3px 4px; border-radius: {rs}px; }}
 QListWidget#paletteList::item:hover {{ background: {c.hover}; }}
 QListWidget#paletteList::item:selected {{ background: {c.selected}; color: {c.text}; border: 2px solid {c.accent}; }}
-QLabel#detailTitle {{ font-weight: 600; }}
+QLabel#detailTitle {{ font-weight: {WEIGHT_STRONG}; }}
 QWidget#paletteDetail {{ background: {c.sidebar}; border-top: 1px solid {c.border}; }}
 QFrame#notification {{ background: {c.raised}; border: 1px solid {c.border}; border-left: 4px solid {c.info};
     border-radius: {rs}px; margin: 6px 8px 0px; }}
@@ -149,7 +149,7 @@ QPushButton:focus {{ border: 2px solid {c.accent}; padding: 3px 11px; }}
 QPushButton:disabled {{ color: {c.text_disabled}; background: {c.window}; border-color: {c.border}; }}
 QPushButton#abortButton, QPushButton#abortButton:focus {{ padding: 0px; }}
 QPushButton[primary="true"] {{ background: {c.accent}; color: {c.on_accent}; border-color: {c.accent};
-    font-weight: 600; }}
+    font-weight: {WEIGHT_STRONG}; }}
 QPushButton[primary="true"]:hover {{ background: {c.accent_hover}; border-color: {c.accent_hover}; }}
 QPushButton[primary="true"]:pressed {{ background: {c.accent_pressed}; border-color: {c.accent_pressed}; }}
 QPushButton[primary="true"]:focus {{ border: 2px solid {c.text}; }}
@@ -167,12 +167,12 @@ QToolButton[popupMode="2"]::menu-indicator {{ subcontrol-origin: padding; subcon
 QToolButton[popupMode="1"] {{ padding-right: 17px; }}
 QToolButton[popupMode="1"]::menu-button {{ width: 14px; border-left: 1px solid {c.border}; }}
 QToolButton#sectionHeader {{ background: transparent; border: 1px solid transparent; color: {c.text};
-    font-weight: 600; padding: 3px 2px; }}
+    font-weight: {WEIGHT_STRONG}; padding: 3px 2px; }}
 QToolButton#sectionHeader:hover {{ background: {c.hover}; }}
 QToolButton#sectionHeader:focus {{ border: 1px solid {c.accent}; }}
 QToolButton#sectionReset {{ color: {c.accent}; padding: 1px 6px; }}
 QToolButton#subsectionHeader {{ background: transparent; border: 1px solid transparent; color: {c.text_secondary};
-    font-weight: 600; padding: 2px 2px; }}
+    font-weight: {WEIGHT_STRONG}; padding: 2px 2px; }}
 QToolButton#subsectionHeader:hover {{ background: {c.hover}; color: {c.text}; }}
 QToolButton#subsectionHeader:focus {{ border: 1px solid {c.accent}; }}
 QRadioButton::indicator {{
@@ -236,7 +236,7 @@ QSlider::handle:horizontal:focus {{ border: 2px solid {c.accent}; }}
 QSlider::handle:horizontal:disabled {{ background: {c.window}; border-color: {c.border}; }}
 
 QGroupBox {{ border: 1px solid {c.border}; border-radius: {RADIUS['l']}px; margin-top: 1.1em; padding: 6px 4px 4px; }}
-QGroupBox::title {{ subcontrol-origin: margin; left: 8px; padding: 0 4px; color: {c.text}; font-weight: 600; }}
+QGroupBox::title {{ subcontrol-origin: margin; left: 8px; padding: 0 4px; color: {c.text}; font-weight: {WEIGHT_STRONG}; }}
 QProgressBar {{ background: {c.border}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
 QProgressBar::chunk {{ background: {c.accent}; border-radius: 3px; }}
 """

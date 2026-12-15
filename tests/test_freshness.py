@@ -110,10 +110,10 @@ class _Window:
         deadline = start + TIMEOUT_S
         while True:
             _app.processEvents()
-            done = window.jobs.is_idle() and not window._redraw_timer.isActive()
+            done = window.jobs.is_idle() and not window.pages._redraw_timer.isActive()
             if done and time.monotonic() - start >= seconds:
                 _app.processEvents()
-                if window.jobs.is_idle() and not window._redraw_timer.isActive():
+                if window.jobs.is_idle() and not window.pages._redraw_timer.isActive():
                     return
             assert time.monotonic() < deadline, "the window didn't settle"
             time.sleep(0.005)
@@ -122,7 +122,7 @@ class _Window:
         return self.window.freshness.state()
 
     def preview(self) -> None:
-        self.window.generate_preview()
+        self.window.pages.generate_preview()
         self.settle()
 
 
@@ -216,7 +216,7 @@ def test_a_redraw_asked_for_while_a_page_is_made_supersedes_it_and_the_last_page
     win.hold = threading.Event()
     win.started.clear()
     win.window.controls.controls["num_colors"].step(-1)
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     assert win.started.wait(TIMEOUT_S)
     _app.processEvents()
     assert win.state() == PROCESSING and win.window.freshness.text() == "Generating…"
@@ -234,9 +234,9 @@ def test_a_cancelled_preview_keeps_the_earlier_page_labeled_until_something_chan
     win.hold = threading.Event()
     win.started.clear()
     win.window.controls.controls["num_colors"].step(-1)
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     assert win.started.wait(TIMEOUT_S)
-    win.window.abort_generation()
+    win.window.pages.abort_generation()
     win.settle()
     assert win.window.current_page is shown
     assert win.state() == CANCELLED and win.window.freshness.text() == "Cancelled · earlier preview"

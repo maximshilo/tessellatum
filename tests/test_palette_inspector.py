@@ -21,7 +21,8 @@ from PySide6.QtWidgets import QApplication, QListView  # noqa: E402
 from tessellatum.core import difficulty, measures, pipeline  # noqa: E402
 from tessellatum.core.print_size import A4, print_scale  # noqa: E402
 from tessellatum.gui import main_window  # noqa: E402
-from tessellatum.gui.main_window import MainWindow, highlight_image  # noqa: E402
+from tessellatum.gui.main_window import MainWindow  # noqa: E402
+from tessellatum.gui.overlays import HIGHLIGHT_ALPHA, ISOLATE_ALPHA, highlight_image  # noqa: E402
 from tessellatum.gui.palette_inspector import (  # noqa: E402
     COVERAGE,
     GRID,
@@ -245,11 +246,11 @@ def test_the_highlight_tints_outlines_and_isolates():
     mask = np.zeros((20, 30), dtype=bool)
     mask[5:15, 5:20] = True
     pixels = _pixels(highlight_image(mask, (13, 116, 104), isolate=False))
-    assert tuple(pixels[10, 10]) == (13, 116, 104, main_window.HIGHLIGHT_ALPHA)  # inside
+    assert tuple(pixels[10, 10]) == (13, 116, 104, HIGHLIGHT_ALPHA)  # inside
     assert tuple(pixels[5, 10]) == (13, 116, 104, 255)  # its edge
     assert pixels[0, 0, 3] == 0  # elsewhere: clear
     isolated = _pixels(highlight_image(mask, (13, 116, 104), isolate=True))
-    assert tuple(isolated[0, 0]) == (255, 255, 255, main_window.ISOLATE_ALPHA)
+    assert tuple(isolated[0, 0]) == (255, 255, 255, ISOLATE_ALPHA)
     assert tuple(isolated[10, 10]) == tuple(pixels[10, 10])
 
 
@@ -266,8 +267,8 @@ def window(monkeypatch, tmp_path):
     window.resize(1400, 860)
     window.show()
     _app.processEvents()
-    window.open_path(_picture_file(tmp_path / "noise.png"))
-    window.generate_preview()
+    window.files.open_path(_picture_file(tmp_path / "noise.png"))
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -305,7 +306,7 @@ def test_the_window_measures_the_page_and_highlights_a_color(window):
     assert (shown[..., 3] > 0).sum() == mask.sum()
     window.inspector.isolate_check.setChecked(True)
     shown = _pixels(window.preview.overlay(ANNOTATION, "color").pixmap().toImage())
-    assert (shown[~mask][:, 3] == main_window.ISOLATE_ALPHA).all()
+    assert (shown[~mask][:, 3] == ISOLATE_ALPHA).all()
     # Side by side, the second canvas shows it too.
     window.commands["compare_side"].trigger()
     assert window.compare_view.overlay(ANNOTATION, "color") is not None

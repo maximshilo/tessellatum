@@ -67,7 +67,6 @@ CANVASES = tuple(
     for w, h in ((12, 16), (16, 20), (18, 24))
 )
 PAPERS = {paper.name: paper for paper in (A4, A3, A2, A1, LETTER, LEGAL, TABLOID, *CANVASES)}
-US_PAPERS = frozenset({LETTER.name, LEGAL.name, TABLOID.name})
 # A sheet of one's own size, width and height given (see ``custom_paper``): from 100 mm across, which leaves 80 mm
 # inside the margins, room for two of the legend's cells, up to A0's long side.
 CUSTOM = "Custom"

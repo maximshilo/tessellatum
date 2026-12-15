@@ -24,6 +24,7 @@ from tessellatum.core.strokes import MORE  # noqa: E402
 from tessellatum.gui import frame_dialog, main_window  # noqa: E402
 from tessellatum.gui.frame_dialog import FREE, ORIGINAL, PAPER, FrameDialog, level_angle  # noqa: E402
 from tessellatum.gui.main_window import MainWindow  # noqa: E402
+from tessellatum.gui.region_edits import reason_text  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -59,8 +60,8 @@ def window(monkeypatch, tmp_path):
     _app.processEvents()
     path = tmp_path / "blocks.png"
     Image.fromarray(_blocks()).save(path)
-    window.open_path(path)
-    window.generate_preview()
+    window.files.open_path(path)
+    window.pages.generate_preview()
     _settle(window)
     yield window
     window.close()
@@ -183,7 +184,7 @@ def test_framing_makes_the_page_of_the_picture_framed_and_undo_takes_it_back(win
     _settle(window)
     assert window.controls.framing() == IDENTITY
     assert window.controls.picture_label.text().endswith(f"{W:,} × {H:,} px")
-    window.generate_preview()
+    window.pages.generate_preview()
     _settle(window)
     assert window.current_page.page.size == before
 
@@ -227,7 +228,7 @@ def test_the_tools_bar_holds_frame_the_brush_and_the_regions(window, monkeypatch
     window.commands["focus_mode"].trigger()
     assert bar.isVisible()
     window.commands["focus_mode"].trigger()
-    window.close_document()
+    window.files.close_document()
     _settle(window)
     assert bar.isHidden() and window.canvas_footer.isHidden()
 
@@ -238,13 +239,13 @@ def test_a_phone_photo_opens_turned_as_its_camera_held_it(window, tmp_path):
     exif[0x0112] = 6  # stored sideways: to be turned a quarter turn clockwise
     path = tmp_path / "phone.jpg"
     stored.save(path, "JPEG", exif=exif, quality=95)
-    window.open_path(path)
+    window.files.open_path(path)
     _settle(window)
     assert window.controls.framing() == framings.from_exif(6, (W, H))
     assert window.current_image_bgr.shape[:2] == (W, H)  # upright: taller than wide
     assert window.controls.picture_label.text().endswith(f"{H:,} × {W:,} px")
     # A picture without the tag opens as it is, the last one's framing gone with it.
-    window.open_path(_png(tmp_path / "plain.png"))
+    window.files.open_path(_png(tmp_path / "plain.png"))
     _settle(window)
     assert window.controls.framing() == IDENTITY
 
@@ -258,9 +259,9 @@ def test_the_region_tools_keep_edits_on_the_picture_whatever_the_framing(window)
     window.set_framing(Framing(size=(W, H), quarter_turns=2))  # upside down
     _settle(window)
     # The first block, red, is at the bottom right once turned: recolor it there.
-    region = window._region_at_point((0.9, 0.9))
+    region = window.edits.region_at_point((0.9, 0.9))
     window.select_region(region)
-    window.recolor_region((10, 10, 10))
+    window.edits.recolor_region((10, 10, 10))
     _settle(window)
     (edit,) = window.controls.edits()
     x, y = edit.points[0]
@@ -275,20 +276,20 @@ def test_the_region_tools_keep_edits_on_the_picture_whatever_the_framing(window)
     _settle(window)
     assert window.current_page.model.edit_outcomes[0].reason == OUTSIDE_FRAME
     assert window.controls.edits() == (edit,)
-    (row,) = window.edit_rows()
+    (row,) = window.edits.edit_rows()
     assert row.applied is False and row.reason == OUTSIDE_FRAME
-    assert "frame" in main_window.region_reason_text(OUTSIDE_FRAME)
+    assert "frame" in reason_text(OUTSIDE_FRAME)
 
 
 def test_the_detail_brush_paints_on_the_picture_whatever_the_framing(window):
     window.set_framing(Framing(size=(W, H), mirrored=True, crop=(0.5, 0.0, 1.0, 1.0)))
     _settle(window)
-    window._on_stroke_painted(MORE, 0.1, [(0.25, 0.5)])
+    window.brushes.stroke_painted(MORE, 0.1, [(0.25, 0.5)])
     (stroke,) = window.controls.strokes()
     assert stroke.points[0] == pytest.approx((0.375, 0.5))  # the crop's left quarter, unmirrored
     assert stroke.radius == pytest.approx(0.1 * H / W)  # the frame's long edge is the picture's height
     # On the page, where it was painted.
-    (on_page,) = window._page_strokes()
+    (on_page,) = window.edits.page_strokes()
     assert on_page.points[0] == pytest.approx((0.25, 0.5), abs=1e-9)
 
 
@@ -297,7 +298,7 @@ def test_a_project_keeps_the_framing(window, tmp_path):
     window.set_framing(framing)
     _settle(window)
     path = tmp_path / "framed.tessellatum"
-    assert window._write_project(path)
+    assert window.files._write_project(path)
     assert projects.read_project(path).settings.framing == framing
 
 

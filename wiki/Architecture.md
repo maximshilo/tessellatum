@@ -22,8 +22,10 @@ flowchart TB
     AN & RG & DR --> K
 ```
 
-The core (`src/tessellatum/core/`) never imports the GUI or Qt: the pipeline is a plain function of an image and three
-settings objects, which is what lets the tests and the benchmark harness call it directly. All work runs off the UI
+The core (`src/tessellatum/core/`) never imports the GUI, and imports Qt only where a PNG is drawn (`export.py`
+renders the page's PDF with QtPdf, loaded when it's called), so the pipeline is a plain function of an image and three
+settings objects, which is what lets the tests and the benchmark harness call it directly. `tests/test_layers.py`
+checks that the layers stay apart. All work runs off the UI
 thread. The application layer (`src/tessellatum/app/`) holds what the user edits, apart from any widget, so it is
 tested without a window.
 
@@ -45,7 +47,7 @@ src/tessellatum/
   api.py           the public Python API (Qt-free)
   core/            the pipeline: 38 modules
   app/             the document and its settings snapshot (QtCore only)
-  gui/             the Qt interface: 27 modules, and theme/ (tokens, style, icons, motion)
+  gui/             the Qt interface: 33 modules, and theme/ (tokens, style, icons, motion)
   resources/       the four models kept in the source and their licenses (MODELS.md); models.json, the models
                    downloaded instead (the subject cut-out); fonts/ (Inter, OFL) and icons/
                    (Lucide, ISC); the logo (logo.svg, logo-small.svg) and the app's icons rendered from it
@@ -62,6 +64,7 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | Module | Role |
 |---|---|
 | `core/pipeline.py` | Orchestration: working size, stage cache, the full generation, drawing a page at print size |
+| `core/stages.py` | The stages a page is made in: each declares the settings fields it reads, its result's cache key is derived from what it was made of, and a read it doesn't declare raises |
 | `core/settings.py`, `core/difficulty.py` | The settings registry: every user setting, slider or choice, with its range, default and description; the five presets |
 | `core/print_size.py` | The print model: A4, A3 and A2 geometry, pixels per millimetre, unit conversions |
 | `core/looks.py` | The page's look: the picture mapped (Grays) after detection and before quantize, the palette put back on the look and kept 4 ΔE00 apart |
@@ -91,7 +94,13 @@ wiki/              these pages (published to the GitHub wiki on every push to ma
 | `app/recovery.py` | Recovery: a session per window, locked with a `QLockFile` while it runs; its unsaved work written atomically as a project plus a small JSON note to the app's data folder; snapshots of sessions whose lock is free (the process gone) offered at the start, then discarded or pruned (age, count) |
 | `app/results.py` | `ResultCache`: the pages made (and their print layouts), by the picture's content hash, the settings' generation key and the pipeline's version, within a memory budget measured from their buffers; the page shown and its undo and redo neighbors protected |
 | `gui/actions.py` | Every command as one `QAction`: text, icon, shortcut, menu |
-| `gui/main_window.py`, `workspace.py` | The window: toolbar, activity bar, sidebar, canvas and inspector in a splitter; over the canvas, the views' bar and the tools bar (Frame, Brush, Regions: the tools that change the page, room for more); focus mode, reflow, the layout kept between runs |
+| `gui/main_window.py`, `workspace.py` | The window: toolbar, activity bar, sidebar, canvas and inspector in a splitter; over the canvas, the views' bar and the tools bar (Frame, Brush, Regions: the tools that change the page, room for more); focus mode, reflow, the layout kept between runs. The window builds and lays out the widgets; its work is in five controllers (pages, files, export, brushes, edits), plain classes that read it as their host and ask it for the dialogs, which tests answer in its place |
+| `gui/brush_controller.py` | The detail brush and Keep and Blank, for the window: the brush on and its size, the strokes painted on the page and kept on the picture, the detail areas shown, the brush commands' states; the window lays out the brush's button and island |
+| `gui/edit_controller.py` | The region tools and the palette's edits, for the window: recoloring, merging and splitting regions, a color changed or merged everywhere, painting over regions, the edits' marks and list, the page without its edits, the edit commands' states; the window lays out their menus and island |
+| `gui/overlays.py` | The images drawn over the page in the canvas: a mask highlighted, the analysis's diagnostics, the numbers' leader lines |
+| `gui/page_controller.py` | The pages made, for the window: a page started and cancelled and what each job comes to, whether the page shown is the one the settings make (its freshness), the page redrawn or made again by itself after a change, the pages kept for undo and redo, the notices and why a page went wrong, the page facts and the analysis |
+| `gui/file_controller.py` | The document's life, for the window: a picture opened from a file, an example, a paste or a drop; projects opened, saved and closed; the unsaved work asked about; crash recovery's snapshots and restore; the recent projects and pictures; the window's title; the subject model's download. The file dialogs and the questions are asked through the window, which tests answer in its place |
+| `gui/export_controller.py` | The export, for the window: the dialog's state, writing the page or the palette in the background, the preview's page laid out to print (for the export and the zoom), the legend's recipes. It reads the window through `ExportHost`, so its tests stand a fake in for the window |
 | `gui/palette_inspector.py`, `core/measures.py` | The palette inspector: the legend's colors in a list or grid, sorted without renumbering, found by number or name, copied; the coverage per color, measured off the GUI thread by an inspection job from the region map (`measures.color_coverage`: pixels and regions per color, summing to the painted area); the color picked highlighted in the canvas's annotation layer. `core/measures.py` depends on NumPy and OpenCV alone, so the benchmark loads it by its path (as it loads `print_size.py`): the slivers, corners' tips, undersized and unnumbered regions and the numbers' sizes the benchmark scores are the functions the Analysis page shows, one implementation |
 | `gui/analysis.py` | The Analysis page of the sidebar (`ControlsPanel.add_page`, a page that isn't settings): `measures.measure_page` run by an analysis job while the page is open, once a page; its measures, its issues (regions to pick, through the region inspector), and overlays drawn in the canvas's diagnostics layer, off until asked for |
 | `gui/brush_island.py` | The detail brush's tools over the canvas while it is on: the three brushes as buttons on the Edit menu's own commands, a size slider on a log scale with a dot as large as the brush, Clear and Done, and below them the brush's two strengths (0 to 3 steps for the regions and for the smoothing, named for the brush on); it floats over the top of the canvas, following its geometry, and shows the brushes by their icons alone where their names don't fit |
@@ -167,11 +176,17 @@ never draws the page again, and none of them but the artwork from the page's own
 - **Other threads.** A warm-up thread compiles the kernels at start-up (a failure is logged); a shared thread pool
   runs row stripes and per-region work in parallel, which is effective because OpenCV, NumPy and every Numba kernel
   release the GIL.
-- **Cancellation.** Cooperative: the pipeline polls a cancel flag between stages and between numbers.
+- **Cancellation.** Cooperative: the pipeline polls a cancel flag between stages, inside the long ones (a cancellable
+  stage is given the check, never part of its key) and between numbers.
 - **Caching.** A per-image stage cache (a weak reference to the image, LRU, 9 entries per page kept, 2 pages by
-  default, set in Preferences) keeps resizes, detections, palettes and the region stage's output. The regions are
-  keyed by the page's size, the difficulty, the handling and the paper, and by nothing else the style says, so a change
-  to the lines or numbers draws the page again from the regions kept (on line art, the regions merged for want of room
+  default, set in Preferences) keeps resizes, detections, palettes and the region stage's output. A page is made in
+  stages (`core/stages.py`), which `_make_page` runs in order: what is found on the picture, its colors, its regions
+  and edits, the drawing. Each result's key is derived from the keys of the results it was made of, the values it was
+  given and the settings fields its stage declares, and the step is given a guarded copy of the settings that raises
+  on any other field, so no key can leave out what its result depends on; none is written by hand
+  (`tests/test_stages.py`). The regions are made of the picture in its look, its palette, the ink, the detail, the
+  faces, the text and the subject kept, and of nothing the style says but the paper, so a change to the lines or
+  numbers draws the page again from the regions kept (on line art, the regions merged for want of room
   for a number are merged again, after the cache). Their arrays are read-only, so nothing downstream can change a kept
   result; generation is deterministic, which the keys rely on, and tests check a page drawn from kept regions against
   one drawn from scratch, pixel for pixel (`tests/test_stage_cache.py`).
@@ -194,7 +209,7 @@ never draws the page again, and none of them but the artwork from the page's own
 `gui/theme/` gives the interface its look, separately from what it shows:
 
 - **Tokens** (`tokens.py`): every color, size and duration, as a light and a dark set of the same names (surfaces,
-  text, borders, the Viridian accent, states, status colors), plus the type scale, spacing, radii, icon sizes and
+  text, borders, the Viridian accent, states, status colors), plus the font and its weights, spacing, radii, icon sizes and
   motion durations. `CONTRAST_PAIRS` lists every text/surface and boundary/surface pairing the interface draws, and
   a test checks each against WCAG AA (4.5:1 for text, 3:1 for boundaries) in both schemes.
 - **Style** (`style.py`): a `QPalette` and one application stylesheet built from the tokens, on Qt's Fusion style
@@ -211,7 +226,8 @@ The page, its versions and its legend are never themed: the canvas shows their o
 
 ## Packaging
 
-`pyproject.toml` declares the package and its dependencies (PySide6 6.8 or newer, OpenCV, NumPy, Pillow, Numba, ONNX Runtime).
+`pyproject.toml` declares the package and its dependencies (PySide6 6.11.2 or newer, OpenCV 5, NumPy 2, Pillow,
+Numba, ONNX Runtime), each from the oldest release the suite passes with.
 PyInstaller builds a standalone "onedir" app from `packaging/tessellatum.spec`, bundling the models, the font and
 the icons (the self-test checks the last two are there, and the app's icons). The app's icons are rendered from the
 logo's two SVG masters by `packaging/icons/make_icons.py` (the masters themselves by `make_logo.py`, from the

@@ -17,7 +17,10 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from tessellatum.app.jobs import PREVIEW, PRINT_LAYOUT, SAVE, Job  # noqa: E402
 from tessellatum.core import pipeline  # noqa: E402
+from tessellatum.core.painting import Version  # noqa: E402
 from tessellatum.gui import freshness, preferences  # noqa: E402
+from tessellatum.gui.controls_panel import DPI  # noqa: E402
+from tessellatum.gui.export_controller import PendingExport  # noqa: E402
 from test_results import _Window  # noqa: E402  (the counting window)
 
 _app = QApplication.instance() or QApplication([])
@@ -31,9 +34,9 @@ class _Auto(_Window):
         start = time.monotonic()
         while True:
             super().settle()
-            if not self.window._auto_timer.isActive() and time.monotonic() - start >= seconds:
+            if not self.window.pages._auto_timer.isActive() and time.monotonic() - start >= seconds:
                 _app.processEvents()
-                if self.window.jobs.is_idle() and not self.window._auto_timer.isActive():
+                if self.window.jobs.is_idle() and not self.window.pages._auto_timer.isActive():
                     return
             assert time.monotonic() - start < TIMEOUT_S, "the window didn't settle"
             time.sleep(0.003)
@@ -90,24 +93,24 @@ def test_when_it_s_quick_follows_the_picture_s_last_page(win, monkeypatch):
     win.settle(AFTER_S + 0.3)
     assert win.made == 2 and win.state() == freshness.MODIFIED
     tip = win.window.freshness.toolTip()
-    assert "too long to make by itself" in tip and f"{win.window._last_full_s:.1f} s" in tip
+    assert "too long to make by itself" in tip and f"{win.window.pages._last_full_s:.1f} s" in tip
     assert "too long to make by itself" in win.window.status.text()
 
 
 def test_a_redraw_s_time_doesn_t_count_as_a_page_made_afresh(win, monkeypatch):
     win.mode(preferences.QUICK)
     win.preview()
-    full = win.window._last_full_s
+    full = win.window.pages._last_full_s
     win.window.controls.controls["line_width_mm"].step(1)  # a redraw, by itself
     win.settle(0.6)
-    assert win.made == 2 and win.window._last_full_s == full
+    assert win.made == 2 and win.window.pages._last_full_s == full
 
 
 def test_a_new_picture_forgets_the_last_page_s_time(win):
     win.preview()
-    assert win.window._last_full_s is not None
+    assert win.window.pages._last_full_s is not None
     win.window.current_image_bgr = win.window.current_image_bgr.copy()
-    assert win.window._last_full_s is None
+    assert win.window.pages._last_full_s is None
 
 
 def test_putting_the_change_back_calls_it_off(win):
@@ -116,10 +119,10 @@ def test_putting_the_change_back_calls_it_off(win):
     colors = win.window.controls.controls["num_colors"]
     colors.step(-2)
     _app.processEvents()
-    assert win.window._auto_timer.isActive()
+    assert win.window.pages._auto_timer.isActive()
     colors.step(2)
     _app.processEvents()
-    assert not win.window._auto_timer.isActive()
+    assert not win.window.pages._auto_timer.isActive()
     win.settle(AFTER_S + 0.2)
     assert win.made == 1 and win.state() == freshness.CURRENT
 
@@ -130,12 +133,12 @@ def test_it_supersedes_a_page_being_made_and_the_last_page_is_current(win):
     win.hold = threading.Event()
     win.started.clear()
     win.colors(-2)
-    win.window.generate_preview()
+    win.window.pages.generate_preview()
     assert win.started.wait(TIMEOUT_S)
     _app.processEvents()
     win.colors(-2)
     deadline = time.monotonic() + TIMEOUT_S
-    while win.window._auto_timer.isActive():  # due: it cancels the page being made and starts again
+    while win.window.pages._auto_timer.isActive():  # due: it cancels the page being made and starts again
         _app.processEvents()
         assert time.monotonic() < deadline
         time.sleep(0.003)
@@ -150,13 +153,14 @@ def test_it_supersedes_a_page_being_made_and_the_last_page_is_current(win):
 def test_it_waits_for_an_export_and_goes_ahead_after(win, monkeypatch):
     win.mode(preferences.ALWAYS)
     win.preview()
-    monkeypatch.setattr(win.window, "_pending_export_path", Path("page.png"))  # an export waiting for its page
+    waiting = PendingExport(Path("page.png"), "PNG", Version.PAGE, (DPI, 300))  # an export waiting for its page
+    monkeypatch.setattr(win.window.exporter, "pending", waiting)
     win.colors(-3)
     win.settle(AFTER_S + 0.3)
     assert win.made == 1
-    monkeypatch.setattr(win.window, "_pending_export_path", None)
-    win.window._on_job_finished(Job(SAVE, lambda *_: None))  # the export written
-    assert win.window._auto_timer.isActive()
+    monkeypatch.setattr(win.window.exporter, "pending", None)
+    win.window.pages._on_job_finished(Job(SAVE, lambda *_: None))  # the export written
+    assert win.window.pages._auto_timer.isActive()
     win.settle(AFTER_S + 0.2)
     assert win.made == 2 and win.state() == freshness.CURRENT
 
@@ -171,7 +175,7 @@ def test_a_page_kept_is_shown_at_once_under_every_setting(win, mode):
     made = win.made
     win.colors(3)
     assert win.window.current_page is first and _nothing_made(win.window)
-    assert not win.window._auto_timer.isActive()
+    assert not win.window.pages._auto_timer.isActive()
     win.settle(AFTER_S + 0.2)
     assert win.made == made and win.state() == freshness.CURRENT
 

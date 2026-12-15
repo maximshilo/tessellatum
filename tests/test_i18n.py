@@ -109,7 +109,7 @@ def _blocks(size=(400, 300)) -> np.ndarray:
 
 def _previewed(window: MainWindow) -> None:
     window.current_image_bgr = _blocks()
-    window.generate_preview()
+    window.pages.generate_preview()
     _wait(window)
 
 
@@ -328,10 +328,10 @@ def test_files_with_any_characters_in_their_paths(monkeypatch, tmp_path):
     assert image.save(str(picture))
     window = _window(monkeypatch)
     try:
-        window.open_path(picture)
+        window.files.open_path(picture)
         _app.processEvents()
         assert window.current_image_bgr is not None and window.document.source().name == picture.name
-        window.generate_preview()
+        window.pages.generate_preview()
         _wait(window)
         for radio, name in ((window.controls.png_radio, "Seite ü.png"), (window.controls.pdf_radio, "Seite 画.pdf"),
                             (window.controls.palette_radio, "Palette é.gpl")):
@@ -339,12 +339,12 @@ def test_files_with_any_characters_in_their_paths(monkeypatch, tmp_path):
             if radio is window.controls.palette_radio:
                 window.controls.palette_combo.setCurrentIndex(window.controls.palette_combo.findData(".gpl"))
             _save_to(monkeypatch, folder / name)
-            window.export_page()
+            window.exporter.export_page()
             _wait(window)
             assert (folder / name).stat().st_size > 0, name
         project = folder / f"Projekt ö 猫{projects.SUFFIX}"
-        assert window._write_project(project)
-        assert window.open_project(project) and window.document.source().name == picture.name
+        assert window.files._write_project(project)
+        assert window.files.open_project(project) and window.document.source().name == picture.name
     finally:
         _close(window)
     store = RecoveryStore(folder / "Wiederherstellung ä")
@@ -377,7 +377,7 @@ def test_right_to_left_the_artwork_s_coordinates_are_the_same(monkeypatch, tmp_p
             assert window.region_at(got[-1]) == window.region_at(point)
             window.controls.png_radio.setChecked(True)
             _save_to(monkeypatch, tmp_path / f"{direction.name}.png")
-            window.export_page()
+            window.exporter.export_page()
             _wait(window)
             exported[direction] = (tmp_path / f"{direction.name}.png").read_bytes()
         finally:

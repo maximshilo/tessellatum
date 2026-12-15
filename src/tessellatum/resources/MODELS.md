@@ -19,6 +19,13 @@ notices are below.
 
 The SHA-256 of the XML file is of its bytes as downloaded, with LF line endings.
 
+**Replacing a model.** A model kept in the source is replaced in a pull request, as any change to the pipeline is:
+the new file, its row here with its SHA-256 (`tests/test_faces.py`, `test_subject.py` and `test_text.py` check that
+every file's hash is listed), its notice below if the license changes, and a benchmark against the branch it merges
+into, since any page whose faces, subject or text it finds can change. The downloaded model is replaced as the wiki's
+Development page says: a new file in a `models-N` release, and its line in `models.json` (size, SHA-256, address),
+which the app checks the file against when it loads it.
+
 ## YuNet
 
 ```

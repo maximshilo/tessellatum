@@ -84,7 +84,6 @@ WITHOUT_EDITS = QT_TRANSLATE_NOOP("preview_widget", "Without edits")
 # How two views are compared: not at all; side by side, in two canvases that move together; or split, the second view
 # past a divider dragged across the page, up and down or across.
 COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL = "off", "side by side", "split vertical", "split horizontal"
-COMPARE_MODES = (COMPARE_OFF, SIDE_BY_SIDE, SPLIT_VERTICAL, SPLIT_HORIZONTAL)
 # How near the divider, in the screen's logical pixels, the mouse takes hold of it.
 DIVIDER_GRAB_PX = 6
 
@@ -221,6 +220,63 @@ class PreviewWidget(QGraphicsView):
         self.setAccessibleName(translate("preview_widget", "Canvas"))
         # Where the page is drawn: a screen reader reaches it on its own.
         self.viewport().setAccessibleName(translate("preview_widget", "Page"))
+        self._build_page_items()
+        self.viewport().setMouseTracking(True)
+        self._captions = (QLabel(self.viewport()), QLabel(self.viewport()))
+        for caption in self._captions:
+            caption.setObjectName("canvasCaption")
+            caption.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            caption.hide()
+        self._page_size: tuple[int, int] | None = None
+        self._previews: dict[Hashable, QImage] = {}
+        self._details: dict[Hashable, QImage] = {}
+        self._legend: QImage | None = None
+        self._legend_size: tuple[float, float] = (0.0, 0.0)  # the legend's size in the scene, which its image may exceed
+        self._version: Hashable = Version.PAGE
+        self._print_scale = 1.0
+        self._paper = A4
+        self._fitted = True
+        # The last zoom's anchor, the point of the scene held there, and the view it left: the next zoom about the same
+        # anchor of the same view holds the same point, so that steps of a zoom don't add up their rounding.
+        self._held: tuple[QPointF, QPointF, QTransform] | None = None
+        self._shown: dict[str, tuple] = {}  # what each item shows: its image and the size it is drawn at
+        self._marks: dict[str, list] = {}  # paths drawn over the page, by key (see ``set_marks``)
+        self._vision = vision.NORMAL  # the color vision the canvas is shown as seen with (see ``gui.vision``)
+        self._sharpen_timer = QTimer(self)
+        self._sharpen_timer.setSingleShot(True)
+        self._sharpen_timer.setInterval(SHARPEN_DELAY_MS)
+        self._sharpen_timer.timeout.connect(self._sharpen)
+        self._build_tools()
+        # With the brush on, the pointer resting a moment shows what the detail is under it: ``level_text`` says it,
+        # given the point as shares of the page's width and height (the window sets it; None says nothing). Without
+        # the brush, ``mark_text`` says what is there instead: a mark's explanation, if any.
+        self.level_text = None
+        self.mark_text = None
+        self._resting = QPointF()
+        self._rest_timer = QTimer(self)
+        self._rest_timer.setSingleShot(True)
+        self._rest_timer.setInterval(LEVEL_TIP_DELAY_MS)
+        self._rest_timer.timeout.connect(self._show_level_tip)
+        # Panning: Space held, and the drag under way (where it was last, and whether it is a pan yet).
+        self._space = False
+        self._press: QPointF | None = None
+        self._panning = False
+        self._rulers = False
+        self._grid = False
+        self._bounds = False
+        self._units = MM
+        self.rulers = (_Ruler(self, True), _Ruler(self, False))
+        self._ruler_corner = _RulerCorner(self)
+        for widget in (*self.rulers, self._ruler_corner):
+            widget.hide()
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.valueChanged.connect(self._moved)
+        # Its zoom's keys are the window's View actions (see ``gui.actions``), and the menu's.
+        self._placeholder = None
+        self._show_placeholder()
+
+    def _build_page_items(self) -> None:
+        """The scene's layers and what is drawn in them: the page, the legend, the guides, the sheet and Split."""
         self.layers: dict[str, QGraphicsItemGroup] = {}
         for name, height in LAYERS.items():
             layer = QGraphicsItemGroup()
@@ -259,31 +315,9 @@ class PreviewWidget(QGraphicsView):
         self._split_fraction = 0.5
         self._dividing = False
         self._near = False
-        self.viewport().setMouseTracking(True)
-        self._captions = (QLabel(self.viewport()), QLabel(self.viewport()))
-        for caption in self._captions:
-            caption.setObjectName("canvasCaption")
-            caption.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-            caption.hide()
-        self._page_size: tuple[int, int] | None = None
-        self._previews: dict[Hashable, QImage] = {}
-        self._details: dict[Hashable, QImage] = {}
-        self._legend: QImage | None = None
-        self._legend_size: tuple[float, float] = (0.0, 0.0)  # the legend's size in the scene, which its image may exceed
-        self._version: Hashable = Version.PAGE
-        self._print_scale = 1.0
-        self._paper = A4
-        self._fitted = True
-        # The last zoom's anchor, the point of the scene held there, and the view it left: the next zoom about the same
-        # anchor of the same view holds the same point, so that steps of a zoom don't add up their rounding.
-        self._held: tuple[QPointF, QPointF, QTransform] | None = None
-        self._shown: dict[str, tuple] = {}  # what each item shows: its image and the size it is drawn at
-        self._marks: dict[str, list] = {}  # paths drawn over the page, by key (see ``set_marks``)
-        self._vision = vision.NORMAL  # the color vision the canvas is shown as seen with (see ``gui.vision``)
-        self._sharpen_timer = QTimer(self)
-        self._sharpen_timer.setSingleShot(True)
-        self._sharpen_timer.setInterval(SHARPEN_DELAY_MS)
-        self._sharpen_timer.timeout.connect(self._sharpen)
+
+    def _build_tools(self) -> None:
+        """The detail brush's and the line tool's state, and the items they draw."""
         # The detail brush: its kind, or None while it is off; its radius as a share of the page's long edge; the stroke
         # being painted, in the page's pixels; how it shows; and the ring that shows the brush's size under the cursor.
         self._brush: str | None = None
@@ -315,33 +349,6 @@ class PreviewWidget(QGraphicsView):
         self._line_shadow.setZValue(-1)
         self._line_item.hide()
         self._line_shadow.hide()
-        # With the brush on, the pointer resting a moment shows what the detail is under it: ``level_text`` says it,
-        # given the point as shares of the page's width and height (the window sets it; None says nothing). Without
-        # the brush, ``mark_text`` says what is there instead: a mark's explanation, if any.
-        self.level_text = None
-        self.mark_text = None
-        self._resting = QPointF()
-        self._rest_timer = QTimer(self)
-        self._rest_timer.setSingleShot(True)
-        self._rest_timer.setInterval(LEVEL_TIP_DELAY_MS)
-        self._rest_timer.timeout.connect(self._show_level_tip)
-        # Panning: Space held, and the drag under way (where it was last, and whether it is a pan yet).
-        self._space = False
-        self._press: QPointF | None = None
-        self._panning = False
-        self._rulers = False
-        self._grid = False
-        self._bounds = False
-        self._units = MM
-        self.rulers = (_Ruler(self, True), _Ruler(self, False))
-        self._ruler_corner = _RulerCorner(self)
-        for widget in (*self.rulers, self._ruler_corner):
-            widget.hide()
-        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
-            bar.valueChanged.connect(self._moved)
-        # Its zoom's keys are the window's View actions (see ``gui.actions``), and the menu's.
-        self._placeholder = None
-        self._show_placeholder()
 
     def _show_placeholder(self) -> None:
         self._placeholder = self._scene.addText(translate("preview_widget", "Open an image and click \"Generate "

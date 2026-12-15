@@ -21,6 +21,7 @@ from tessellatum.core.labels import (
     _LeaderRoom,
     _leader_end,
     _pixels_along,
+    _roomiest_box,
     cleared,
     min_font_size,
     place_labels,
@@ -780,3 +781,18 @@ def test_a_number_with_no_room_goes_smaller_in_its_region_rather_than_across_its
     for crowded in (None, 22.0):
         label, free = _walled_square(24.0, crowded)
         assert label.cramped and label.font_size == 24.0 and not free[_pixels(label.box)].all()
+
+
+def test_two_boxes_as_roomy_as_each_other_tie_though_the_distance_transform_differs_in_its_last_bit():
+    """A precise distance transform's clearances are square roots worked out to within a float's last bit, which can
+    differ from one call to the next on the same room: two boxes as roomy go to the first in reading order every time,
+    whichever of them came out a bit larger (a number on Times Square at Medium, 2,400 px, moved a pixel between runs)."""
+    clearance = np.zeros((6, 9), np.float32)
+    root2 = np.float32(math.sqrt(2))
+    clearance[1, 1] = root2
+    clearance[4, 6] = np.nextafter(root2, np.float32(np.inf))  # later in reading order, a last bit larger
+    assert _roomiest_box(clearance, 1, 1) == (1, 1)
+    clearance[1, 1], clearance[4, 6] = clearance[4, 6], root2  # the other way round
+    assert _roomiest_box(clearance, 1, 1) == (1, 1)
+    clearance[4, 6] = np.float32(math.sqrt(3))  # roomier by a whole step still wins
+    assert _roomiest_box(clearance, 1, 1) == (6, 4)

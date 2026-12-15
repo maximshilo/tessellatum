@@ -256,6 +256,27 @@ def test_verdict_lists_regressions_target_misses_and_cases_to_look_at_separately
     assert quality.count("| ΔE00 mean worse |") == 1
 
 
+def test_the_verdict_judges_the_tuned_and_the_holdout_images_apart(tmp_path):
+    def cases(holdout_de00: float) -> list[dict]:
+        tuned = [_case("lion.jpg", ["photo"], 5.0), _case("cat.jpg", ["photo"], 5.0)]
+        return [{**case, "set": "tuned"} for case in tuned] + [{**_case("dog.jpg", ["photo"], holdout_de00), "set": "holdout"}]
+
+    sets = [_write_set(tmp_path / "ref", cases(5.0)), _write_set(tmp_path / "cand", cases(8.0))]
+    verdict = _section(bench_report.build_report(sets, bench_report.Tolerances(sigma={"de00_mean": 0.05})), "## Verdict")
+
+    assert "- **cand, tuned images, 2 case(s)**: 1.00× geometric-mean speedup; no quality regressions beyond tolerance." in verdict
+    assert "- **cand, holdout images, 1 case(s)**: 1.00× geometric-mean speedup; **quality regressions on 1 metric(s)**." in verdict
+    assert "ΔE00 mean worse in photo (by 60.0%, tolerance 15.0%, n = 1), all (by 60.0%, tolerance 15.0%, n = 1)." in verdict
+    assert "The tuned and the holdout images are judged apart." in verdict
+
+
+def test_results_recorded_before_the_holdout_are_judged_as_one_set(tmp_path):
+    verdict = _section(bench_report.build_report(_sets(tmp_path), bench_report.Tolerances()), "## Verdict")
+
+    assert "- **cand**: " in verdict
+    assert "judged apart" not in verdict
+
+
 def test_every_case_table_uses_the_category_order(tmp_path):
     report = bench_report.build_report(_sets(tmp_path), bench_report.Tolerances())
     speed = _section(report, "## Speed", "## Where the time goes")
@@ -511,20 +532,21 @@ def test_columns_added_since_a_result_set_was_recorded_are_blank_for_it(tmp_path
         "| face ΔE00 ↓ | face SSIM ↑ | features lost ↓ | labels on features ↓ | face regions "
         "| subject ΔE00 ↓ | subject SSIM ↑ | subject S-CIELAB ΔE00 | subject detail | text lines found | text found recall ↑ "
         "| stray text lines ↓ | text CER source "
-        "| text CER page ↓ | text CER painting ↓ | labels on text ↓ | undersized ↓ | ink | targets missed |"
+        "| text CER page ↓ | text CER painting ↓ | labels on text ↓ | undersized ↓ | ink "
+        "| stability F1 | stability F1 least | stability Δ regions | stability colors kept | targets missed |"
     )
     assert header in old_alone
     assert (
         "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | – | 50.0% "
         "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
         "| – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – | – "
-        "| – | – | – | – | – | – | – | 0 | 10.0% | – |"
+        "| – | – | – | – | – | – | – | 0 | 10.0% | – | – | – | – | – |"
     ) in old_alone
     assert "| all | 1 | 1 | no targets | no targets | no targets | no targets |" in old_alone
     assert (
         "| lion / Easy / 1100 | 5.00 | 10.0 | 0.800 | – | – | 100 | 90 | 50.0% | 3 | – | 10.0% | – | 4 | 0.0% | 0 | 0 | 0 | – | 0.10 | 0.40 | 2.00 | 1.90 "
         "| 0.0% | 1.0% | 1.100 | 0.50 | 8 | – | 4.5 | 2 | – | – | – | – | – | – | 0.25 | – | – | 2 | 60.0% | 3.50 | – | 0.0% | – | – | 0.0% | 1 | 1.00 "
-        "| 0 | – | – | – | – | – | – | – | – | 7.50 | 0.600 | 1 | 2 | 12 | – | – | – | – | 5 | 0.920 | 0 | 0.10 | 0.95 | 0.98 | 1 | 0 | 10.0% | – → 10/19 | ok |"
+        "| 0 | – | – | – | – | – | – | – | – | 7.50 | 0.600 | 1 | 2 | 12 | – | – | – | – | 5 | 0.920 | 0 | 0.10 | 0.95 | 0.98 | 1 | 0 | 10.0% | – | – | – | – | – → 10/19 | ok |"
     ) in old_vs_new
     assert "| all | 1 | 1 | 0/1 met | 0/1 met | 0/1 met | 0/1 met |" in old_vs_new
 

@@ -7,6 +7,7 @@ import os
 
 import pytest
 
+from tessellatum.app.snapshot import CHOICE_FIELDS, DocumentSettings
 from tessellatum.core import difficulty, settings
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
@@ -62,6 +63,13 @@ def test_the_presets_and_defaults_match_difficulty():
         assert s.check(s.default) is None, s.name
     for c in settings.CHOICES:
         assert c.check(c.default) is None, c.name
+
+
+def test_every_choice_has_a_field_in_the_document():
+    """``snapshot.CHOICE_FIELDS`` is the one list of choices kept by hand: the API's names and what a project keeps are
+    read from it, so a choice missing from it would be kept nowhere."""
+    assert set(CHOICE_FIELDS.values()) == {c.name for c in settings.CHOICES}
+    assert all(hasattr(DocumentSettings(), name) for name in CHOICE_FIELDS)
 
 
 def test_validation_gives_a_reason_and_never_clamps():

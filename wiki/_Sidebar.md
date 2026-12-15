@@ -11,6 +11,7 @@
 - [How it works](How-It-Works)
 - [Techniques](Techniques)
 - [Architecture](Architecture)
+- [Design decisions](Design-Decisions)
 - [Quality and performance](Quality-and-Performance)
 - [Development](Development)
 

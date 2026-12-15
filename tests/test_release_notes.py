@@ -90,3 +90,40 @@ def test_a_release_s_notes_say_how_to_open_its_macos_build_once_it_is_attached(t
 
     subprocess.run([sys.executable, str(script), "--with-macos", "1.2.0", str(notes)], check=True)
     assert notes.read_text(encoding="utf-8") == added
+
+
+OLD_LOCK = "# A header.\nnumpy==2.3.1\nonnxruntime==1.25.0\nfoo==1.0\n"
+NEW_LOCK = "# A header.\nnumpy==2.3.2\nonnxruntime==1.25.0\nbar==0.5\n"
+
+
+def test_the_notes_list_the_pinned_packages_that_changed_since_the_last_release():
+    old = {"windows-x64": OLD_LOCK, "linux-x64": OLD_LOCK, "macos-arm64": OLD_LOCK}
+    new = {"windows-x64": NEW_LOCK, "linux-x64": NEW_LOCK, "macos-arm64": OLD_LOCK.replace("2.3.1", "2.3.2")}
+    assert release_notes.dependency_changes(old, new, "1.1.1").split("\n") == [
+        "## Dependencies",
+        "",
+        "The pinned packages that changed since 1.1.1:",
+        "",
+        "- bar 0.5 (added; Windows, Linux)",
+        "- foo 1.0 (removed; Windows, Linux)",
+        "- numpy 2.3.1 → 2.3.2",
+    ]
+
+
+def test_the_notes_have_no_dependencies_section_when_no_pin_changed():
+    locked = {"windows-x64": OLD_LOCK, "linux-x64": OLD_LOCK}
+    assert release_notes.dependency_changes(locked, dict(locked), "1.1.1") == ""
+
+
+def test_the_first_release_with_lock_files_says_its_builds_are_pinned():
+    section = release_notes.dependency_changes({"windows-x64": None}, {"windows-x64": NEW_LOCK}, "1.1.1")
+    assert section.startswith("## Dependencies\n\nRelease builds now install exact versions")
+
+
+def test_the_dependencies_section_comes_before_the_downloads():
+    text = release_notes.notes("1.2.0", CHANGELOG, "1.1.1", "## Dependencies\n\n- numpy 2.3.1 → 2.3.2")
+    assert text.index("- A new setting") < text.index("## Dependencies") < text.index("## Download")
+
+
+def test_the_lock_files_at_a_commit_that_has_none_are_missing():
+    assert set(release_notes.lock_files("no-such-ref-anywhere").values()) == {None}

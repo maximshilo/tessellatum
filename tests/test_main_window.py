@@ -131,11 +131,11 @@ def test_a_preview_is_made_at_its_paper_s_working_size(drive, tmp_path):
     # T3a: a larger sheet makes the page at more pixels, as many as its brush asks for there.
     Image.fromarray(_blocks((2400, 1600))[:, :, ::-1]).save(tmp_path / "blocks.png")
     drive.open_path = str(tmp_path / "blocks.png")
-    drive.window.open_image()
+    drive.window.files.open_image()
     controls = drive.window.controls
     controls.preset_combo.setCurrentText("Beginner")
     controls.paper_combo.setCurrentText("A2")
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     drive.wait()
     (image, params, long_edge), kwargs = drive.calls[-1]
     assert kwargs["style"].paper == "A2"
@@ -146,7 +146,7 @@ def test_a_preview_is_made_at_its_paper_s_working_size(drive, tmp_path):
 def test_an_opened_picture_is_previewed_with_the_panel_s_settings(drive, tmp_path):
     Image.fromarray(_blocks((600, 400))[:, :, ::-1]).save(tmp_path / "blocks.png")
     drive.open_path = str(tmp_path / "blocks.png")
-    drive.window.open_image()
+    drive.window.files.open_image()
     assert drive.window.current_image_bgr.shape == (400, 600, 3)
     assert "blocks.png" in drive.status()
 
@@ -157,7 +157,7 @@ def test_an_opened_picture_is_previewed_with_the_panel_s_settings(drive, tmp_pat
         control.slider.setValue(controls_panel.slider_position(control.setting, value))
     controls.tone_combo.setCurrentText("Dark")
     controls.text_check.setChecked(False)
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     assert not controls.generate_button.isEnabled()  # busy while it runs
     drive.wait()
 
@@ -186,7 +186,7 @@ def test_a_png_and_a_pdf_are_exported_at_300_dpi_on_a4(drive, tmp_path):
     drive.window.current_image_bgr = _blocks((4000, 2000))
     controls = drive.window.controls
     drive.save_path = str(tmp_path / "page")  # the suffix is added for the format
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
 
     (_image, _params, long_edge), kwargs = drive.calls[-1]
@@ -198,7 +198,7 @@ def test_a_png_and_a_pdf_are_exported_at_300_dpi_on_a4(drive, tmp_path):
 
     controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "page.pdf")
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     data = (tmp_path / "page.pdf").read_bytes()
     assert data.startswith(b"%PDF-1.4\n") and data.endswith(b"%%EOF\n")
@@ -218,11 +218,11 @@ def test_an_svg_export_is_the_page_as_vector_art_with_its_legend_and_regions(dri
     controls = drive.window.controls
     controls.svg_radio.setChecked(True)
     controls.version_combo.setCurrentIndex(controls.version_combo.findData(Version.LINES))
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     drive.wait()
-    assert drive.window.export_state().summary.startswith("An SVG of the lines: vector art")
+    assert drive.window.exporter.export_state().summary.startswith("An SVG of the lines: vector art")
     drive.save_path = str(tmp_path / "page.svg")
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     data = (tmp_path / "page.svg").read_bytes()
     assert data.startswith(b"<?xml") and b'id="page"' in data and b'id="legend"' in data and b'id="regions"' in data
@@ -235,19 +235,19 @@ def test_a_tiled_pdf_export_says_how_many_sheets_and_warns_when_one_would_do(dri
     controls.pdf_radio.setChecked(True)
     controls.paper_combo.setCurrentText("A2")
     controls.tile_combo.setCurrentIndex(controls.tile_combo.findData("A4"))
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     drive.wait()
-    state = drive.window.export_state()
+    state = drive.window.exporter.export_state()
     assert re.match(r"A PDF of the page over \d+ sheets of A4, \d+ × \d+, joined into vector art ", state.summary)
     assert not any("one sheet" in w for w in state.warnings)
     drive.save_path = str(tmp_path / "tiled.pdf")
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     sheets = pdf_reading.sheets((tmp_path / "tiled.pdf").read_bytes())
     assert "sheets of A4" in sheets[0]["content"] and len(sheets) > 3
     controls.paper_combo.setCurrentText("A4")
     assert "The page fits on one sheet of A4: it needs no tiling (Print on: Its paper)." in (
-        drive.window.export_state().warnings)
+        drive.window.exporter.export_state().warnings)
 
 
 def test_an_export_s_legend_prints_the_page_facts_once_asked(drive, tmp_path):
@@ -255,12 +255,12 @@ def test_an_export_s_legend_prints_the_page_facts_once_asked(drive, tmp_path):
     controls = drive.window.controls
     controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "plain.pdf")
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     assert "Difficulty" not in pdf_reading.sheets((tmp_path / "plain.pdf").read_bytes())[1]["content"]
     controls.legend_facts_check.setChecked(True)
     drive.save_path = str(tmp_path / "facts.pdf")
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     legend = pdf_reading.sheets((tmp_path / "facts.pdf").read_bytes())[1]["content"]
     assert "(Difficulty " in legend and "an estimate" in legend and re.search(r"\(\d+(\.5)? ml\) Tj", legend)
@@ -272,20 +272,20 @@ def test_an_export_is_its_preview_s_page_drawn_at_print_size(drive, tmp_path, mo
     real = pipeline.draw_page
     monkeypatch.setattr(pipeline, "draw_page", lambda page, *args, **kwargs: drawn.append(page) or real(page, *args, **kwargs))
     drive.window.current_image_bgr = _blocks((4000, 2000))
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     drive.wait()
     preview = drive.window.current_page
     calls = len(drive.calls)
 
     drive.save_path = str(tmp_path / "page")
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     assert len(drive.calls) == calls and drawn == [preview]  # drawn from the preview, not made again
     with Image.open(tmp_path / "page.png") as png:
         assert png.width == 3272
 
     drive.window.controls.preset_combo.setCurrentText("Hard")  # a setting the preview wasn't made with
-    drive.window.export_page()
+    drive.window.exporter.export_page()
     drive.wait()
     (_image, params, long_edge), _kwargs = drive.calls[-1]
     assert len(drive.calls) == calls + 1 and long_edge == 3272 and params == difficulty.params_for_preset("Hard")
@@ -298,16 +298,16 @@ def test_every_export_is_drawn_from_the_preview_s_print_layout(drive, drawn, tmp
     window = drive.window
     window.current_image_bgr = _blocks((2000, 1000))
     window.controls.preset_combo.setCurrentText("Realistic")
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     preview = window.current_page
     assert preview.page.size == (2216, 1108) and drive.calls[-1][0][2] == 2216
     calls = len(drive.calls)
 
     drive.save_path = str(tmp_path / "page")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
-    layout = window._print_page
+    layout = window.exporter.print_page
     assert len(drive.calls) == calls and drawn == [preview] and layout.page.size == (3272, 1636)
     expected = export.rasterize(layout.drawing, 300)
     with Image.open(tmp_path / "page.png") as png:
@@ -317,7 +317,7 @@ def test_every_export_is_drawn_from_the_preview_s_print_layout(drive, drawn, tmp
 
     window.controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "page.pdf")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     assert len(drive.calls) == calls and drawn == [preview]
     assert "0 0 3272 1636 re W n" in pdf_reading.sheets((tmp_path / "page.pdf").read_bytes())[0]["content"]
@@ -325,7 +325,7 @@ def test_every_export_is_drawn_from_the_preview_s_print_layout(drive, drawn, tmp
     # Fewer pixels across the brush: the preview is another setting's, so the export is made again, laid out to print.
     control = window.controls.controls["brush_px"]
     control.slider.setValue(controls_panel.slider_position(control.setting, 2.0))
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     (_image, _params, long_edge), kwargs = drive.calls[-1]
     assert len(drive.calls) == calls + 1 and long_edge == 3272 and kwargs["handling"].brush_px == 2.0
@@ -342,9 +342,9 @@ def test_a_running_generation_can_be_cancelled(drive, monkeypatch):
 
     monkeypatch.setattr(pipeline, "generate", until_cancelled)
     drive.window.current_image_bgr = _blocks((300, 200))
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     assert drive.window.jobs.is_running(PREVIEW)
-    drive.window.abort_generation()
+    drive.window.pages.abort_generation()
     assert drive.status() == "Cancelling: it stops after the current step…"
     drive.wait()
 
@@ -363,7 +363,7 @@ def test_the_x_beside_the_progress_bar_cancels_the_generation(drive, monkeypatch
 
     monkeypatch.setattr(pipeline, "generate", until_cancelled)
     drive.window.current_image_bgr = _blocks((300, 200))
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     assert drive.window.jobs.is_running(PREVIEW) and drive.window.controls.abort_button.isEnabled()
     drive.window.controls.abort_button.click()
     assert drive.status().startswith("Cancelling") and not drive.window.controls.abort_button.isEnabled()
@@ -377,7 +377,7 @@ def test_a_failure_is_reported_and_the_window_is_ready_again(drive, monkeypatch)
 
     monkeypatch.setattr(pipeline, "generate", failing)
     drive.window.current_image_bgr = _blocks((300, 200))
-    drive.window.generate_preview()
+    drive.window.pages.generate_preview()
     drive.wait()
 
     assert drive.dialogs == [("error", "The page couldn't be made: no luck")]
@@ -385,8 +385,8 @@ def test_a_failure_is_reported_and_the_window_is_ready_again(drive, monkeypatch)
 
 
 def test_nothing_is_generated_or_exported_without_a_picture(drive):
-    drive.window.generate_preview()
-    drive.window.export_page()
+    drive.window.pages.generate_preview()
+    drive.window.exporter.export_page()
 
     assert drive.dialogs == [("info", "Open a picture first.")] * 2
     assert drive.calls == []
@@ -417,7 +417,7 @@ def test_every_version_of_a_preview_is_drawn_with_it_and_the_bar_switches_betwee
     window.current_image_bgr = _blocks((600, 400))
     bar = window.version_bar
     assert not bar.isEnabled() and bar.version() is Version.PAGE  # nothing to show yet
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
 
     page = window.current_page
@@ -441,7 +441,7 @@ def test_every_version_of_a_preview_is_drawn_with_it_and_the_bar_switches_betwee
     transform = window.preview.transform()
     bar.buttons[Version.TINTED].click()
     assert window.preview.transform() == transform
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert bar.version() is Version.TINTED and window.preview.transform() == transform
     assert _pixmap_pixel(drive, *middle) == window.current_page.image(Version.TINTED).getpixel(middle)
@@ -450,13 +450,13 @@ def test_every_version_of_a_preview_is_drawn_with_it_and_the_bar_switches_betwee
 def test_opening_another_picture_leaves_the_last_one_s_versions_out_of_reach(drive, tmp_path):
     window = drive.window
     window.current_image_bgr = _blocks((600, 400))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert window.version_bar.isEnabled()
 
     Image.fromarray(_blocks((300, 200))[:, :, ::-1]).save(tmp_path / "other.png")
     drive.open_path = str(tmp_path / "other.png")
-    window.open_image()
+    window.files.open_image()
 
     assert not window.version_bar.isEnabled() and not window.controls.export_button.isEnabled()
 
@@ -506,7 +506,7 @@ def test_the_version_asked_for_is_exported(drive, tmp_path):
     controls = window.controls
     controls.version_combo.setCurrentIndex(controls.version_combo.findData(Version.COMPLETED))
     drive.save_path = str(tmp_path / "completed")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
 
     assert drive.save_names == ["coloring_page_completed.png"]
@@ -522,7 +522,7 @@ def test_the_version_asked_for_is_exported(drive, tmp_path):
     controls.version_combo.setCurrentIndex(controls.version_combo.findData(Version.TINTED))
     controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "tinted.pdf")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     assert drive.save_names[-1] == "coloring_page_tinted.pdf"
     page_sheet = pdf_reading.sheets((tmp_path / "tinted.pdf").read_bytes())[0]
@@ -558,7 +558,7 @@ def test_zoomed_in_the_preview_shows_its_page_as_it_prints_and_the_export_saves_
     # Made at Realistic's working size, where its 0.5 mm brush is 4 px across (D-012): a page whose sides both scale to
     # the print's by the same factor, so that at 100% a pixel of the screen is one of the print on both axes.
     window.controls.preset_combo.setCurrentText("Realistic")
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     preview = window.preview
     assert window.current_page.page.size == (2216, 1108) and window.jobs.current(PRINT_LAYOUT) is None  # nothing drawn yet
@@ -566,10 +566,10 @@ def test_zoomed_in_the_preview_shows_its_page_as_it_prints_and_the_export_saves_
     preview.zoom_to(1.5)
     assert window.jobs.is_running(PRINT_LAYOUT) and drive.status() == "Drawing the page as it prints, for the zoom…"
     drive.wait()
-    printed = window._print_page
+    printed = window.exporter.print_page
     assert drawn == [window.current_page] and printed.page.size == (3272, 1636)
     assert set(printed._images) == set(Version)  # every version drawn with it
-    assert drive.status() == window._ready_message
+    assert drive.status() == window.pages.ready_message
     assert (_array(preview.shown_image()) == _array(printed.image(Version.PAGE))).all()
 
     preview.zoom_to_printed_pixels()
@@ -582,7 +582,7 @@ def test_zoomed_in_the_preview_shows_its_page_as_it_prints_and_the_export_saves_
 
     window.controls.version_combo.setCurrentIndex(window.controls.version_combo.findData(Version.COMPLETED))
     drive.save_path = str(tmp_path / "page")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     assert drawn == [window.current_page]  # the export is the page drawn for the zoom, not drawn again
     assert drive.exported() and not window.controls.progress_row.isVisible()
@@ -599,7 +599,7 @@ def test_zoomed_in_the_preview_shows_its_page_as_it_prints_and_the_export_saves_
 def test_an_export_asked_for_while_the_zoom_draws_the_page_waits_for_it(drive, drawn, monkeypatch, tmp_path):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     release = threading.Event()  # the zoom's page is held until the export is asked for, so that it is still drawn then
     monkeypatch.setattr(pipeline, "draw_page", _held_until(pipeline.draw_page, release))
@@ -608,10 +608,10 @@ def test_an_export_asked_for_while_the_zoom_draws_the_page_waits_for_it(drive, d
 
     # A PNG: a PDF places its numbers for itself, on a page drawn for it (T2a).
     drive.save_path = str(tmp_path / "page.png")
-    window.export_page()
+    window.exporter.export_page()
     assert drive.status() == "Rendering the PNG at print resolution…"
     assert not window.controls.generate_button.isEnabled()
-    window.generate_preview()  # not while an export waits
+    window.pages.generate_preview()  # not while an export waits
     release.set()
     drive.wait()
 
@@ -630,23 +630,23 @@ def test_an_export_waiting_for_the_page_drawn_at_print_size_can_be_cancelled(dri
 
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     monkeypatch.setattr(pipeline, "draw_page", until_cancelled)
     drive.save_path = str(tmp_path / "page")
-    window.export_page()
+    window.exporter.export_page()
     assert window.jobs.is_running(PRINT_LAYOUT)
-    window.abort_generation()
+    window.pages.abort_generation()
     drive.wait()
 
     assert drive.status() == "Cancelled." and window.controls.generate_button.isEnabled()
-    assert window._pending_export_path is None and not (tmp_path / "page.png").exists() and drive.dialogs == []
+    assert window.exporter.pending is None and not (tmp_path / "page.png").exists() and drive.dialogs == []
 
 
 def test_a_new_preview_drops_the_page_drawn_for_the_last_one(drive, drawn, monkeypatch):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     first = window.current_page
     # The zoom's page is held where its drawing starts until the new preview has asked it to stop: a worker that has
@@ -659,7 +659,7 @@ def test_a_new_preview_drops_the_page_drawn_for_the_last_one(drive, drawn, monke
     assert stopped.state == jobs.RUNNING
 
     window.controls.preset_combo.setCurrentText("Hard")
-    window.generate_preview()  # while the zoom's page is still being drawn
+    window.pages.generate_preview()  # while the zoom's page is still being drawn
     assert window.jobs.current(PRINT_LAYOUT) is None and stopped.state == jobs.RUNNING  # dropped, still stopping
     release.set()
     drive.wait()
@@ -670,38 +670,38 @@ def test_a_new_preview_drops_the_page_drawn_for_the_last_one(drive, drawn, monke
     assert second.page.size == (1847, 924) and first.page.size == (1583, 792)
     assert second is not first and window.preview.printed_zoom() == pytest.approx(on_paper)
     assert window.preview.zoom() == pytest.approx(1.5 * 1583 / 1847)
-    assert drawn[-1] is second and window._print_page.model is second.model
-    assert (_array(window.preview.shown_image()) == _array(window._print_page.image(Version.PAGE))).all()
+    assert drawn[-1] is second and window.exporter.print_page.model is second.model
+    assert (_array(window.preview.shown_image()) == _array(window.exporter.print_page.image(Version.PAGE))).all()
 
 
 def test_a_small_picture_s_page_is_shown_as_it_prints_far_in(drive, drawn):
     # T3b: every page is laid out at 300 dpi to print, however few pixels its picture has, and the zoom shows that.
     window = drive.window
     window.current_image_bgr = _blocks((600, 400))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     page = window.current_page
     window.preview.zoom_to(3.0)
     drive.wait()
 
-    assert drawn == [page] and window._print_page.page.size == (3272, 2181)
-    assert (_array(window.preview.shown_image()) == _array(window._print_page.image(Version.PAGE))).all()
+    assert drawn == [page] and window.exporter.print_page.page.size == (3272, 2181)
+    assert (_array(window.preview.shown_image()) == _array(window.exporter.print_page.image(Version.PAGE))).all()
 
 
 def test_a_zoom_while_a_preview_is_made_draws_the_new_page_not_the_last(drive, drawn):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     first = window.current_page
     window.controls.preset_combo.setCurrentText("Hard")
-    window.generate_preview()
+    window.pages.generate_preview()
     window.preview.zoom_to(1.5)  # while the new page is made
     assert window.jobs.current(PRINT_LAYOUT) is None
     drive.wait()
 
     second = window.current_page
-    assert second is not first and drawn == [second] and window._print_page.model is second.model
+    assert second is not first and drawn == [second] and window.exporter.print_page.model is second.model
 
 
 def _until(condition) -> None:
@@ -748,17 +748,17 @@ def test_a_page_drawn_for_the_zoom_while_an_export_with_other_settings_is_made_i
 ):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     window.preview.zoom_to(1.5)  # the page as it prints, drawn for the zoom
     release, made = threading.Event(), []
     monkeypatch.setattr(pipeline, "generate", _held_back(pipeline.generate, release, done=made))
     window.controls.tone_combo.setCurrentText("Dark")  # lines of another tone
     drive.save_path = str(tmp_path / "page")
-    window.export_page()  # another page, made while the zoom's is drawn
-    _until(lambda: window._print_page is not None)
+    window.exporter.export_page()  # another page, made while the zoom's is drawn
+    _until(lambda: window.exporter.print_page is not None)
 
-    assert drive.dialogs == [] and window._pending_export_path is not None  # the export waits for its own page
+    assert drive.dialogs == [] and window.exporter.pending is not None  # the export waits for its own page
     assert drive.status() == "Rendering the PNG at print resolution…"
     release.set()
     drive.wait()
@@ -767,13 +767,13 @@ def test_a_page_drawn_for_the_zoom_while_an_export_with_other_settings_is_made_i
     with Image.open(tmp_path / "page.png") as png:
         exported = np.asarray(png.convert("RGB"))
     assert (exported[: 1636] == np.asarray(export.rasterize(made[0].drawing, 300))).all()
-    assert not (exported[: 1636] == np.asarray(export.rasterize(window._print_page.drawing, 300))).all()
+    assert not (exported[: 1636] == np.asarray(export.rasterize(window.exporter.print_page.drawing, 300))).all()
 
 
 def test_abort_cancels_an_export_with_other_settings_not_the_zoom_s_drawing(drive, monkeypatch, tmp_path):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     drawing, drawn_release = threading.Event(), threading.Event()
     held_back = _held_back(pipeline.draw_page, drawn_release, started=drawing, progress=77)
@@ -782,12 +782,12 @@ def test_abort_cancels_an_export_with_other_settings_not_the_zoom_s_drawing(driv
     monkeypatch.setattr(pipeline, "generate", _held_back(pipeline.generate, threading.Event()))
     window.controls.preset_combo.setCurrentText("Hard")
     drive.save_path = str(tmp_path / "page")
-    window.export_page()
+    window.exporter.export_page()
     assert drawing.wait(TIMEOUT_S)
     _app.processEvents()
     assert window.controls.progress_bar.value() != 77  # the zoom's drawing isn't the export's progress
 
-    window.abort_generation()
+    window.pages.abort_generation()
     _until(lambda: drive.status() == "Cancelled.")
     assert window.jobs.is_running(PRINT_LAYOUT)  # the zoom still wants its page
     assert not window.jobs.is_running(EXPORT)
@@ -795,38 +795,38 @@ def test_abort_cancels_an_export_with_other_settings_not_the_zoom_s_drawing(driv
     drive.wait()
 
     assert drive.dialogs == [] and not (tmp_path / "page.png").exists()
-    assert window._print_page is not None and window.controls.generate_button.isEnabled()
+    assert window.exporter.print_page is not None and window.controls.generate_button.isEnabled()
 
 
 def test_a_zoom_while_an_export_is_made_with_other_settings_draws_the_preview_s_page_after_it(drive, drawn, tmp_path):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     shown = window.current_page
     window.controls.preset_combo.setCurrentText("Hard")
     drive.save_path = str(tmp_path / "page")
-    window.export_page()  # another page: made at the preview's size and drawn at print size
+    window.exporter.export_page()  # another page: made at the preview's size and drawn at print size
     window.preview.zoom_to(1.5)
     assert window.jobs.current(PRINT_LAYOUT) is None
     drive.wait()
 
     assert drive.exported() and len(drawn) == 2
-    assert drawn[-1] is shown and window._print_page.model is shown.model  # the page the preview shows
+    assert drawn[-1] is shown and window.exporter.print_page.model is shown.model  # the page the preview shows
 
 
 def test_a_png_is_drawn_at_the_resolution_asked_for(drive, tmp_path):
     # T3c: in dots per inch, or in pixels along its long edge; the legend drawn at it too, the file recording it.
     window = drive.window
     window.current_image_bgr = _blocks((2000, 1000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     controls = window.controls
     controls.set_export_dpi(150)
     drive.save_path = str(tmp_path / "at150.png")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
-    layout = window._print_page
+    layout = window.exporter.print_page
     expected = export.rasterize(layout.drawing, 150)
     with Image.open(tmp_path / "at150.png") as png:
         assert png.width == expected.width == 1636 and png.info["dpi"] == pytest.approx((150, 150), abs=0.2)
@@ -837,17 +837,17 @@ def test_a_png_is_drawn_at_the_resolution_asked_for(drive, tmp_path):
     controls.resolution_unit.setCurrentIndex(controls.resolution_unit.findData(controls_panel.PIXELS))
     controls.resolution_spin.setValue(5000)
     drive.save_path = str(tmp_path / "wide.png")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     with Image.open(tmp_path / "wide.png") as png:
         assert png.width == 5000
-    assert window._print_page is layout  # every resolution drawn from the one layout
+    assert window.exporter.print_page is layout  # every resolution drawn from the one layout
 
 
 def test_the_legend_s_detail_changes_the_preview_s_legend_and_the_export_without_making_the_page_again(drive, tmp_path):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     calls = len(drive.calls)
     detailed = window.preview._legend
@@ -863,13 +863,13 @@ def test_the_legend_s_detail_changes_the_preview_s_legend_and_the_export_without
 
     window.controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "page.pdf")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     assert len(drive.calls) == calls  # drawn from the preview, not made again
     legend_sheet = pdf_reading.sheets((tmp_path / "page.pdf").read_bytes())[1]["content"]
     assert "RGB" not in legend_sheet
     window.controls.legend_combo.setCurrentText("Name, hex and RGB")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     assert len(drive.calls) == calls
     assert "RGB" in pdf_reading.sheets((tmp_path / "page.pdf").read_bytes())[1]["content"]
@@ -881,17 +881,17 @@ def test_the_palette_is_exported_from_the_preview_s_legend_without_drawing_the_p
 
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     calls = len(drive.calls)
     controls = window.controls
     controls.palette_radio.setChecked(True)
     controls.palette_combo.setCurrentIndex(controls.palette_combo.findData(suffix))
     drive.save_path = str(tmp_path / "colors")  # the suffix is added for the format
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     path = tmp_path / f"colors{suffix}"
-    assert len(drive.calls) == calls and window._print_page is None  # nothing made or drawn
+    assert len(drive.calls) == calls and window.exporter.print_page is None  # nothing made or drawn
     expected = tmp_path / f"expected{suffix}"
     swatches.save_palette(expected, window.current_page.palette_rgb, title="colors")
     assert path.read_bytes() == expected.read_bytes()
@@ -906,7 +906,7 @@ def test_a_page_made_from_the_paints_listed_is_painted_in_them_and_its_legend_ca
         ("Lemon", (60, 210, 210)), ("Titanium white", (255, 255, 255)), ("Ivory black", (20, 20, 22)),
     )
     window.controls.set_paints(paints)
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     _args, kwargs = drive.calls[-1]
     assert kwargs["handling"].paints == paints
@@ -919,7 +919,7 @@ def test_a_page_made_from_the_paints_listed_is_painted_in_them_and_its_legend_ca
 def test_the_legend_s_recipes_mix_each_color_from_the_paints_listed_and_follow_them(drive, tmp_path):
     window = drive.window
     window.current_image_bgr = _blocks((4000, 2000))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     calls = len(drive.calls)
     controls = window.controls
@@ -934,7 +934,7 @@ def test_the_legend_s_recipes_mix_each_color_from_the_paints_listed_and_follow_t
 
     controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "page.pdf")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     assert len(drive.calls) == calls
     legend_sheet = pdf_reading.sheets((tmp_path / "page.pdf").read_bytes())[1]["content"]
@@ -950,7 +950,7 @@ def test_mixed_colors_come_after_the_paints_on_the_preview_s_legend_the_pdf_and_
     # Blue, white and yellow: the green and the cyan block are mixes.
     controls.set_paints((("Blue", (40, 40, 200)), ("Titanium white", (250, 250, 250)), ("Yellow", (250, 220, 20))))
     controls.mix_check.setChecked(True)
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     _args, kwargs = drive.calls[-1]
     assert kwargs["handling"].mix_paints
@@ -962,7 +962,7 @@ def test_mixed_colors_come_after_the_paints_on_the_preview_s_legend_the_pdf_and_
     controls.palette_radio.setChecked(True)
     controls.palette_combo.setCurrentIndex(controls.palette_combo.findData(".gpl"))
     drive.save_path = str(tmp_path / "colors.gpl")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     text = (tmp_path / "colors.gpl").read_text(encoding="utf-8")
     for index in range(start, len(page.palette_rgb)):
@@ -971,7 +971,7 @@ def test_mixed_colors_come_after_the_paints_on_the_preview_s_legend_the_pdf_and_
 
     controls.pdf_radio.setChecked(True)
     drive.save_path = str(tmp_path / "page.pdf")
-    window.export_page()
+    window.exporter.export_page()
     drive.wait()
     legend_sheet = pdf_reading.sheets((tmp_path / "page.pdf").read_bytes())[1]["content"]
     assert "(Your paints)" in legend_sheet and all(f"({line})" in legend_sheet for line in page.mixes[start])
@@ -983,7 +983,7 @@ def test_a_preview_of_a_picture_replaced_while_it_was_made_is_never_shown(drive,
     release, started = threading.Event(), threading.Event()
     monkeypatch.setattr(pipeline, "generate", _held_back(pipeline.generate, release, started=started))
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     assert started.wait(TIMEOUT_S)
     window.current_image_bgr = _blocks((200, 300))  # a new picture, as a drop or a paste will bring one (W1, H5)
     release.set()
@@ -1000,7 +1000,7 @@ def test_a_preview_made_while_a_setting_changed_is_shown_as_made_with_the_settin
     release, started = threading.Event(), threading.Event()
     monkeypatch.setattr(pipeline, "generate", _held_back(pipeline.generate, release, started=started))
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     assert started.wait(TIMEOUT_S)
     made_with = window.document.settings()
     # A change that makes the page again, and so waits for Generate (the tone would draw it again by itself, G2).
@@ -1019,7 +1019,7 @@ def test_closing_the_window_while_a_page_is_made_returns_at_once(monkeypatch):
     monkeypatch.setattr(pipeline, "generate", _held_until(pipeline.generate, release))
     window = MainWindow()
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     began = time.monotonic()
     window.close()
     window.deleteLater()
@@ -1036,22 +1036,22 @@ def test_an_export_waiting_for_its_page_is_stopped_when_the_picture_is_replaced(
     # said, rather than wait for ever with Generate silently refused.
     window = drive.window
     window.current_image_bgr = _blocks((300, 200))
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     release, started = threading.Event(), threading.Event()
     monkeypatch.setattr(pipeline, "draw_page", _held_back(pipeline.draw_page, release, started=started))
     drive.save_path = str(tmp_path / "page.png")
-    window.export_page(previewed=True)
-    assert started.wait(TIMEOUT_S) and window._pending_export_drawn
+    window.exporter.export_page(previewed=True)
+    assert started.wait(TIMEOUT_S) and window.exporter.waits_for_print_page
     window._show_source(_blocks((200, 300)), None)
     release.set()
     drive.wait()
 
-    assert not window._exporting() and window.controls.progress_row.isHidden()
+    assert not window.exporter.exporting() and window.controls.progress_row.isHidden()
     assert drive.dialogs[-1] == ("warning", "The export was stopped: another picture was opened before its page "
                                             "was ready. Export again to write the new picture's page.")
     assert not (tmp_path / "page.png").exists()
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert window.current_page is not None and window.document.result_is_current()
 
@@ -1070,18 +1070,18 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     commands = window.commands
     assert not commands["brush_more"].isEnabled()  # no page to paint over yet
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert commands["brush_more"].isEnabled() and not commands["clear_strokes"].isEnabled()
     commands["brush_more"].trigger()
-    assert window.brush_kind() == MORE and window.preview.brush()[0] == MORE
+    assert window.brushes.brush_kind() == MORE and window.preview.brush()[0] == MORE
     commands["brush_simpler"].trigger()  # one brush at a time
-    assert window.brush_kind() == SIMPLER and not commands["brush_more"].isChecked()
+    assert window.brushes.brush_kind() == SIMPLER and not commands["brush_more"].isChecked()
     commands["brush_erase"].trigger()
-    assert window.brush_kind() == ERASE and window.preview.brush()[0] == ERASE
+    assert window.brushes.brush_kind() == ERASE and window.preview.brush()[0] == ERASE
     commands["brush_simpler"].trigger()
     radius = window.preview.brush()[1]
     commands["brush_larger"].trigger()
@@ -1092,7 +1092,7 @@ def test_the_detail_brush_paints_strokes_into_the_document_one_undo_each_and_mak
     assert window.controls.strokes() == (DetailStroke(SIMPLER, 0.05, ((0.2, 0.2), (0.4, 0.3))),)
     # While the brush is on, the detail areas show, the stroke not yet made into the page among them.
     assert window.preview.overlay(ANNOTATION, "detail areas") is not None
-    levels = window.detail_levels()
+    levels = window.brushes.detail_levels()
     assert levels[round(0.25 * levels.shape[0]), round(0.3 * levels.shape[1])] < 0  # on the stroke's line
     _until(lambda: len(drive.calls) > calls)  # made again, a moment after the stroke
     drive.wait()
@@ -1121,14 +1121,14 @@ def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     island, button = window.brush_island, window.brush_button
     assert not button.isEnabled() and island.isHidden()  # no page to paint over yet
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert button.isEnabled() and button.menu() is None
     button.click()  # More Detail, at first
-    assert window.brush_kind() == MORE and button.isChecked() and not island.isHidden()
+    assert window.brushes.brush_kind() == MORE and button.isChecked() and not island.isHidden()
     # Over the canvas, inside it; on a canvas too narrow for the brushes' names, their icons alone.
     for size in ((1440, 900), (900, 700)):
         window.resize(*size)
@@ -1138,9 +1138,9 @@ def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush
         # Named only where the names fit.
         assert not island.named() or island.width() <= canvas.width() - 16
     island.brush_buttons["brush_erase"].click()
-    assert window.brush_kind() == ERASE and island.brush_buttons["brush_erase"].isChecked()
+    assert window.brushes.brush_kind() == ERASE and island.brush_buttons["brush_erase"].isChecked()
     island.brush_buttons["brush_simpler"].click()
-    assert window.brush_kind() == SIMPLER and not island.brush_buttons["brush_erase"].isChecked()
+    assert window.brushes.brush_kind() == SIMPLER and not island.brush_buttons["brush_erase"].isChecked()
     # The slider sizes the brush, and [ and ] move the slider.
     island.size_slider.setValue(island.size_slider.maximum())
     assert window.preview.brush()[1] == main_window.MAX_BRUSH_RADIUS
@@ -1148,16 +1148,16 @@ def test_the_brush_button_shows_the_brush_s_island_and_its_tools_drive_the_brush
     assert island.size_slider.value() < island.size_slider.maximum()
     # Done turns the brush off; the button turns the last brush on again.
     island.done_button.click()
-    assert window.brush_kind() is None and island.isHidden() and not button.isChecked()
+    assert window.brushes.brush_kind() is None and island.isHidden() and not button.isChecked()
     button.click()
-    assert window.brush_kind() == SIMPLER and not island.isHidden()
+    assert window.brushes.brush_kind() == SIMPLER and not island.isHidden()
     button.click()
-    assert window.brush_kind() is None and island.isHidden()
+    assert window.brushes.brush_kind() is None and island.isHidden()
     # Clear follows the command: off with no strokes, and takes them all away.
     assert not island.clear_button.isEnabled()
     window.controls.add_stroke(DetailStroke(MORE, 0.1, ((0.5, 0.5),)))
     _app.processEvents()
-    window._sync_brush_commands()
+    window.brushes.sync_commands()
     assert island.clear_button.isEnabled()
     island.clear_button.click()
     _app.processEvents()
@@ -1171,16 +1171,16 @@ def test_the_island_s_strengths_go_into_the_strokes_and_are_named_for_the_brush(
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
-    window.generate_preview()
+    window.files.open_image()
+    window.pages.generate_preview()
     drive.wait()
     island = window.brush_island
-    window.brush_on()
+    window.brushes.brush_on()
     assert [label.text() for label in island.strength_labels] == ["More regions", "Less smoothing"]
-    assert island.strengths() == window.brush_strengths() == (1, 1)
+    assert island.strengths() == window.brushes.brush_strengths() == (1, 1)
     island.strength_groups[0].button(3).click()
     island.strength_groups[1].button(0).click()
-    assert window.brush_strengths() == (3, 0)
+    assert window.brushes.brush_strengths() == (3, 0)
     window.preview.stroke_painted.emit(MORE, 0.05, [(0.5, 0.5)])
     assert window.controls.strokes()[-1] == DetailStroke(MORE, 0.05, ((0.5, 0.5),), 3, 0)
     window.commands["brush_simpler"].trigger()
@@ -1206,22 +1206,22 @@ def test_the_parts_at_the_most_and_the_least_detail_are_marked(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
-    window.generate_preview()
+    window.files.open_image()
+    window.pages.generate_preview()
     drive.wait()
-    window.brush_on()
+    window.brushes.brush_on()
     assert window.preview.marks("detail limits") == []
     window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.1, 0.1),), 3, 0))
     window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.1, 0.1),), 3, 0))
     window.controls.add_stroke(DetailStroke(SIMPLER, 0.05, ((0.9, 0.9),), 3, 2))
-    window._show_detail_areas()
+    window.brushes.show_detail_areas()
     marks = window.preview.marks("detail limits")
     styles = {(item.pen().style(), item.brush().style()) for item in marks}
     assert styles == {(Qt.SolidLine, Qt.BDiagPattern), (Qt.DashLine, Qt.FDiagPattern)} and len(marks) == 2
     assert all(item.pen().isCosmetic() for item in marks)
-    text = window.detail_level_text(0.9, 0.9)
+    text = window.brushes.detail_level_text(0.9, 0.9)
     assert "the limit" in text and "Smoothing here: 2 steps more, the limit" in text
-    window.brush_off()
+    window.brushes.brush_off()
     assert window.preview.marks("detail limits") == []
     drive.wait()
 
@@ -1232,21 +1232,21 @@ def test_the_canvas_says_the_detail_under_the_resting_pointer(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
-    window.generate_preview()
+    window.files.open_image()
+    window.pages.generate_preview()
     drive.wait()
-    window.brush_on()
+    window.brushes.brush_on()
     base = window.current_page.model.detail_base
     h, w = window.current_page.model.region_id_map.shape
     corner = (0.02, 0.02)
     chosen = 0 if base is None else int(base[round(0.02 * h), round(0.02 * w)])
     assert window.preview.level_text is not None
     if chosen == 0:
-        assert window.detail_level_text(*corner) == "Detail here: the page's own"
+        assert window.brushes.detail_level_text(*corner) == "Detail here: the page's own"
     for _ in range(6):
         window.controls.add_stroke(DetailStroke(MORE, 0.05, (corner,)))
     _app.processEvents()
-    text = window.detail_level_text(*corner)
+    text = window.brushes.detail_level_text(*corner)
     assert text.startswith(f"Detail here: {MOST_STEPS} steps more, the limit") and "Eraser" in text
     drive.wait()
 
@@ -1257,12 +1257,12 @@ def test_a_new_picture_takes_the_last_one_s_strokes_away(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.controls.add_stroke(DetailStroke(MORE, 0.05, ((0.5, 0.5),)))
     _app.processEvents()
     Image.fromarray(_photo((600, 800))[:, :, ::-1]).save(tmp_path / "other.png")
     drive.open_path = str(tmp_path / "other.png")
-    window.open_image()
+    window.files.open_image()
     _app.processEvents()
     assert window.controls.strokes() == ()
     window.undo()  # the Open
@@ -1279,7 +1279,7 @@ def test_region_edits_undo_and_a_new_picture_takes_them_away(drive, tmp_path):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     edit = RegionEdit(RECOLOR, ((0.5, 0.5),), (255, 0, 255))
     window.controls.add_edit(edit, "Recolor Region")
     _app.processEvents()
@@ -1293,7 +1293,7 @@ def test_region_edits_undo_and_a_new_picture_takes_them_away(drive, tmp_path):
     assert window.controls.edits() == (edit,)
     Image.fromarray(_photo((600, 800))[:, :, ::-1]).save(tmp_path / "other.png")
     drive.open_path = str(tmp_path / "other.png")
-    window.open_image()
+    window.files.open_image()
     _app.processEvents()
     assert window.controls.edits() == ()
     window.undo()  # the Open
@@ -1312,8 +1312,8 @@ def test_the_detail_brush_is_off_on_line_art(drive, tmp_path):
     Image.fromarray(drawing[:, :, ::-1]).save(tmp_path / "drawing.png")
     drive.open_path = str(tmp_path / "drawing.png")
     window = drive.window
-    window.open_image()
-    window.generate_preview()
+    window.files.open_image()
+    window.pages.generate_preview()
     drive.wait()
     assert not window.current_page.model.drawn_from_colors
     assert not window.commands["brush_more"].isEnabled()
@@ -1327,15 +1327,15 @@ def test_keep_and_blank_wait_for_leave_blank(drive, tmp_path, monkeypatch):
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
-    window.generate_preview()
+    window.files.open_image()
+    window.pages.generate_preview()
     drive.wait()
     commands = window.commands
     assert commands["brush_more"].isEnabled()
     assert not commands["brush_keep"].isEnabled() and not commands["brush_blank"].isEnabled()
     assert "choose one first" in commands["brush_keep"].toolTip()
     window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert window.current_page.notice == pipeline.MODEL_MISSING  # made as is: no model here
     assert not commands["brush_blank"].isEnabled() and "subject model" in commands["brush_blank"].toolTip()
@@ -1364,15 +1364,15 @@ def test_the_lock_keeper_s_cut_is_fixed_with_two_blank_strokes_painted_on_the_ca
 
     drive.open_path = str(samples / f"{name}.jpg")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert window.current_page.notice is None and iou() < 0.8
     commands = window.commands
     commands["brush_blank"].trigger()
-    assert window.brush_kind() == BLANK and window.preview.brush()[0] == BLANK
-    assert window.detail_level_text(0.15, 0.7) == "Kept here: painted"  # the pole's end, kept
+    assert window.brushes.brush_kind() == BLANK and window.preview.brush()[0] == BLANK
+    assert window.brushes.detail_level_text(0.15, 0.7) == "Kept here: painted"  # the pole's end, kept
     calls = len(drive.calls)
     window.preview.stroke_painted.emit(BLANK, 0.082, [(0.148, 0.494), (0.148, 0.906)])
     window.preview.stroke_painted.emit(BLANK, 0.059, [(0.347, 0.81), (0.694, 0.81)])
@@ -1380,7 +1380,7 @@ def test_the_lock_keeper_s_cut_is_fixed_with_two_blank_strokes_painted_on_the_ca
     _until(lambda: len(drive.calls) > calls)
     drive.wait()
     assert iou() > 0.9
-    assert window.detail_level_text(0.15, 0.7) == "Left blank here"
+    assert window.brushes.detail_level_text(0.15, 0.7) == "Left blank here"
     window.undo()
     window.undo()
     _app.processEvents()
@@ -1396,16 +1396,16 @@ def test_a_page_that_can_t_leave_its_background_blank_says_why_once_and_offers_t
     Image.fromarray(_photo((800, 600))[:, :, ::-1]).save(tmp_path / "photo.png")
     drive.open_path = str(tmp_path / "photo.png")
     window = drive.window
-    window.open_image()
+    window.files.open_image()
     window.controls.background_combo.setCurrentText(pipeline.LEAVE_BLANK)
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     told = [d for d in drive.dialogs if d[0] == "warning" and d[1] == pipeline.NOTICES[pipeline.MODEL_MISSING]]
     assert len(told) == 1
     size = models.model(subject.CUTOUT_MODEL).size_mb
     assert window.notification.action_labels() == [f"Download ({size} MB)"]
     window.controls.preset_combo.setCurrentText("Beginner")  # another page of the same picture: told already
-    window.generate_preview()
+    window.pages.generate_preview()
     drive.wait()
     assert len([d for d in drive.dialogs if d[1] == pipeline.NOTICES[pipeline.MODEL_MISSING]]) == 1
 
@@ -1422,7 +1422,7 @@ def test_a_page_that_can_t_leave_its_background_blank_says_why_once_and_offers_t
     calls = len(drive.calls)
     button = window.notification._buttons.itemAt(0).widget()
     button.click()  # downloads at once, then makes the page again
-    _until(lambda: window.model_dialog is None and len(drive.calls) > calls)
+    _until(lambda: window.files.model_dialog is None and len(drive.calls) > calls)
     drive.wait()
     assert window.current_page.notice is None and window.current_page.model.left_blank
 
@@ -1439,3 +1439,36 @@ def test_leave_blank_s_model_is_let_go_when_another_background_is_chosen(drive, 
     controls.background_combo.setCurrentText(pipeline.SIMPLER)
     _app.processEvents()
     assert released
+
+
+def test_what_the_app_calls_on_its_window_as_it_starts_is_there(monkeypatch):
+    """``main`` makes the window and calls into it (``window.files.offer_recovery``, say); no test starts the app, so a
+    name the window no longer has (moved to a controller) would only fail as a real user starts it. Every
+    ``window.x.y`` that ``main`` names is looked up on a window made here."""
+    import ast
+    import inspect
+
+    from tessellatum import main
+
+    monkeypatch.setattr(main_window, "_warm_up_pipeline", lambda: None)
+    chains = set()
+    for node in ast.walk(ast.parse(inspect.getsource(main))):
+        if isinstance(node, ast.Attribute):  # window.x.y, and its prefix window.x
+            names, inner = [], node
+            while isinstance(inner, ast.Attribute):
+                names.insert(0, inner.attr)
+                inner = inner.value
+            if isinstance(inner, ast.Name) and inner.id == "window":
+                chains.add(tuple(names))
+    assert ("show",) in chains  # the walk finds what main calls
+    window = MainWindow()
+    try:
+        for chain in sorted(chains):
+            found = window
+            for name in chain:
+                assert hasattr(found, name), f"main calls window.{'.'.join(chain)}, which the window doesn't have"
+                found = getattr(found, name)
+    finally:
+        window.close()
+        window.deleteLater()
+        _app.processEvents()

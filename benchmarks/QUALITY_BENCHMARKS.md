@@ -48,6 +48,9 @@ first measured baseline is in [`REPORT.md`](REPORT.md).
   brush is 4 px across, 1100 px or more; 1100 px before) and at export size (the image's own size). Each image's
   manifest entry marks what the metrics need: its faces and their features, its text, its flat and ink colors, its
   gradients and its subject (`tests/sample_images/manifest.json`).
+- **The holdout set** (from 2.0.101) is ten more images of the same kinds, in `tests/sample_images/holdout/`, that
+  no tuning looks at: a change is judged on them once, as it will be merged, and the verdict reports them apart
+  (`bench.py run --holdout`; see "Holdout images" in `README.md`).
 
 ## 1. Resembles
 
@@ -337,6 +340,28 @@ preview's page drawn at print size, or the preview itself where it is made at th
 | same-color boundary 0 | the complex cartoon and the comic from Medium, at most 0.13% of the boundary; an export has it where its preview does |
 | labels on text 0 | the comic at every level (5 to 57 numbers), Times Square at Easy (1) and Realistic (3) |
 | text CER page | Times Square's preview at Max (made at 1100 px, as before) and its preview and export at Medium; the comic's from Easy on (at 1100 px from Medium on, its export from Hard) |
+
+## Stability
+
+A page should depend on the picture, not on its exact pixels: the same picture saved again as a JPEG, a shade lighter
+or darker, moved by a pixel or a little smaller should give nearly the same page, its lines where they were and its
+legend's colors the same. Otherwise the page a painter gets is partly chance, and a setting moved a notch can change
+more than the setting.
+
+`bench.py run --stability` (from 2.0.97) measures it on seven such changes: lightness L* ±2 and ±5, a JPEG re-encode at
+quality 85, a 1 px shift and a 0.97 scale. For each, the changed picture's page is set against the page, through the
+shift and the scale: **stability F1**, how many of the region boundaries are where they were (within 2 px), as the
+mean over the changes and the least; **Δ regions**, the share by which the number of regions moved; and **colors
+kept**, the share of the legend's colors the changed page has within 2 ΔE00 of (lightness added). See the benchmark
+[`README.md`](README.md#stability).
+
+No target yet: the metric was added to know where the pages stand (foundations C2), and whether to make them steadier
+is a decision of its own.
+
+Where they stand (2.0.96's pages at Medium, preview size): steady on bold lines and flat color, not on photographs
+and paintings. A bold-line cartoon keeps 97-98% of its boundaries and 92-95% of its legend's colors; a photograph's
+page, at the median, 64% of its boundaries and half its colors, the same whichever of the seven changes is made, a
+change of 2 in lightness as much as one of 5.
 
 ## Not measured
 

@@ -43,11 +43,11 @@ def test_the_defaults_are_the_pipeline_s_own():
 
 def test_every_field_the_pipeline_takes_a_number_for_is_offered_or_set_otherwise():
     offered = {s.name for s in settings.SETTINGS}
-    # The thinnest line and the leader's dot are drawing details, the switches (the legend's facts among them) are
-    # boxes. The paper, the legend and the background are combos, the paints and the colors always used lists, the
-    # detail strokes painted, the region edits made by hand.
-    otherwise = {"min_line_width_px", "leader_dot_ratio", "line_art", "detail", "text", "paper", "legend_detail", "paints", "mix_paints",
-                 "background", "look", "look_colors", "subject_in_color", "strokes", "edits", "on_legend", "always_use"}
+    # The choices (switches, combos, the paints and colors listed) set their fields, as the registry says
+    # (``Choice.field``). The thinnest line and the leader's dot are drawing details, the detail strokes painted, the
+    # region edits made by hand.
+    chosen = {c.field.split(".", 1)[1] for c in settings.CHOICES if c.field}
+    otherwise = chosen | {"min_line_width_px", "leader_dot_ratio", "strokes", "edits"}
     for owner in OWNERS.values():
         for field in dataclasses.fields(owner):
             assert field.name in offered | otherwise, field.name

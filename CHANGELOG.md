@@ -4,6 +4,241 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.106] - 2026-12-14
+
+### Fixed
+- The wiki's Architecture page said the core never imports Qt; it does where a PNG is drawn (`export.py` renders the
+  page's PDF with QtPdf, loaded when it's called). The page now says so, and names the test that keeps the layers
+  apart.
+
+## [2.0.105] - 2026-12-14
+
+### Added
+- A test that keeps the package's layers apart, as the Architecture page draws them: the core imports neither the
+  application layer nor the GUI, and the application layer doesn't import the GUI, not even inside a function. It
+  also checks that the imports run as the modules load form no cycle, so each cycle the package has stays broken by an
+  import inside a function.
+
+## [2.0.104] - 2026-12-14
+
+### Fixed
+- A number could land a pixel higher or lower from one run to the next on the very same page (on Times Square at
+  Medium, made at 2,400 px). Where two places for its box are as roomy as each other, the precise distance transform
+  that measures their room can differ in its last bit between calls; those distances are now squared and rounded
+  before they are compared, as they already were for a leader's end, so the first place in reading order wins every
+  time.
+
+## [2.0.103] - 2026-12-14
+
+### Changed
+- The wiki's Quality and performance page has its numbers measured afresh: 0.1.17 against 2.0.101 in one session on
+  an idle machine, on the 22 benchmark images and the 10 holdout images apart (at Max, the setting both share, 395 → 20
+  target misses on the benchmark images and 188 → 39 on the holdout), with what carries over to pictures nothing was
+  tuned on and what doesn't; the preview times over all 32 images (median 0.9 s at Beginner to 4.8 s at Realistic).
+  The page also describes `--holdout` and `--stability`. The README and the wiki's home page say a preview takes
+  about 1–5 s.
+
+## [2.0.102] - 2026-12-14
+
+### Added
+- The wiki's Design decisions page: why Tessellatum works the way it does (models find what matters and rules build
+  the page, limits set in millimeters at print size, everything on your computer, every change measured, edits kept
+  as places), and the ideas it tried and left out, each with the evidence behind it. Linked from the wiki's home
+  page and sidebar.
+
+## [2.0.101] - 2026-12-14
+
+### Added
+- A holdout set: ten more images in `tests/sample_images/holdout/` (a group portrait, a cat, a sea cliff, townhouses,
+  a still life in low light, a Van Gogh, snowy slopes, a 1938 lettered poster, a bold-line cartoon and a hand-colored
+  comics page), each CC0 or public domain, annotated like the others. No tuning looks at their pages:
+  `bench.py run --holdout` adds them to a change's last run, and the verdict judges them apart from the 22 tuned
+  images, so a gain that shows only on the tuned images reads as fitted to them.
+- Each case records the set its image is in; results from before it count as one set. Two images of the same name
+  are refused, since they would share their cases.
+- `make_subject_masks.py --images` makes the subject masks for another folder of images.
+
+## [2.0.100] - 2026-12-14
+
+### Changed
+- The window's longest functions are split by part, their lines moved as they were: the settings panel's
+  construction (353 lines) into a builder for each section and one that connects its controls, and its layout's
+  scroll areas and footer; the Preferences dialog's into one per page; the canvas's into its scene and its tools; the
+  palette inspector's color pane; the frame dialog's layout and connections; the main window's tools bar and what the
+  document's changes connect to. 12 functions are over 100 lines now, down from 20, all in the pipeline.
+- Each import made inside a function to break a cycle says so (`cli` and `convert`, `main` and `selftest`); the
+  theme's stylesheet imports its icons' module rather than the package, which imports it.
+
+## [2.0.99] - 2026-12-14
+
+### Changed
+- The wiki's Development page lists the dependency traps the project has found: what OpenCV 5 dropped, its ONNX engine
+  that runs OpenCV's own, ONNX Runtime's memory arena and its arithmetic that differs between systems, a model card's
+  preprocessing, the precise distance transform's last bit, numba's per-file cache, PDFium's cell limit, QtPdf's
+  clipped render, Qt's offscreen fonts and what `git archive` leaves out. Each is the symptom and the rule the code
+  follows.
+- `MODELS.md` says how a model is replaced: in the source, or the downloaded one.
+
+## [2.0.98] - 2026-12-14
+
+### Added
+- A benchmark smoke test in CI: the **benchmark** workflow makes the cat's face and the bold-line girl at Medium on
+  Linux, for every pull request that touches the pipeline, and checks every judged quality metric against the numbers
+  committed in `benchmarks/smoke.json`, each within three times its measured noise. It also makes a Leave blank page
+  from the checkout and from the same commit as a git ref, which must be the same page: the check that would have
+  caught a ref's runs lacking the cut-out model before 2.0.84. `benchmarks/smoke.py` checks, compares and records the
+  numbers, which are the Linux runner's own: a photograph's page differs a little on Windows, its Leave blank page
+  more (the cut-out's ONNX Runtime arithmetic). No page changes.
+
+## [2.0.97] - 2026-12-14
+
+### Added
+- The benchmark measures how steady a page is: `bench.py run --stability` also makes a page from seven small changes to
+  the picture (L* ±2 and ±5, a JPEG re-encode at quality 85, a 1 px shift, a 0.97 scale) and scores how far each is from
+  the case's page: where the region boundaries lie (boundary F1, through the shift and the scale), how many regions
+  there are, and which legend colors are kept. It informs only, with no tolerance or target.
+  Its baseline, on the 22 benchmark images at Medium: bold-line cartoons keep 97-98% of their boundaries and most of
+  their colors; a photograph's page, at the median, 64% of its boundaries and half its legend's colors, whichever of
+  the changes is made. No page changes.
+
+## [2.0.96] - 2026-12-14
+
+### Changed
+- A new setting asks for fewer files. The Python API's names for the choices and the choices and switches a project
+  keeps are read from the one list of them (`snapshot.CHOICE_FIELDS`) rather than listed again, and the panel's
+  switches start from the registry's defaults, so a new switch needs nothing in the interface. Measured on throwaway
+  settings: a number touches three source files and a switch four, with the version (a switch touched seven before).
+  A project lists its choices in the registry's order; projects read as before, old and new.
+- The Development page of the wiki says what a new setting, pipeline stage or edit kind needs, step by step, with the
+  test that notices each step missing, and how the window's controllers fit.
+
+## [2.0.95] - 2026-12-14
+
+### Changed
+- Making pages moves out of the main window into a controller of its own (`gui/page_controller.py`): starting a page
+  and cancelling it, what each job comes to, whether the page shown is the one the settings make, the page redrawn or
+  made again by itself after a change, the pages kept for undo and redo, the notices, the page facts and the analysis.
+  The window's own setup is split into the canvas and the panels around it. With the export, the brushes, the edits
+  and the files, five controllers now hold the window's work, and the window builds and lays out what they use: it
+  goes from 4,670 lines and 305 methods before this work began to 1,586 and 98. Nothing a page does or says changes.
+
+## [2.0.94] - 2026-12-14
+
+### Changed
+- Opening, saving and closing the document move out of the main window into a controller of their own
+  (`gui/file_controller.py`): a picture opened from a file, an example, a paste or a drop, projects opened and saved,
+  the unsaved work asked about, crash recovery, the recent projects and pictures, the window's title and the subject
+  model's download. The file dialogs are asked through the window, as the export's are. The window is about 490 lines
+  and 34 methods shorter, and now meets the plan's size targets. Nothing opening or saving does or says changes.
+
+## [2.0.93] - 2026-12-14
+
+### Changed
+- The region tools and the palette's edits move out of the main window into a controller of their own
+  (`gui/edit_controller.py`): recoloring, merging and splitting regions, a color changed or merged everywhere,
+  painting over regions, the edits' marks and list, the page without its edits, and the edit commands' states. The
+  images drawn over the page (highlights, diagnostics, leader lines) move to `gui/overlays.py`, shared by the window
+  and the controllers. The window is about 1,230 lines and 87 methods shorter. Nothing an edit does or says changes.
+
+## [2.0.92] - 2026-12-13
+
+### Changed
+- The detail brush, Keep and Blank move out of the main window into a controller of their own
+  (`gui/brush_controller.py`): which brush is on and how large, the strokes painted, the detail areas shown and the
+  brush commands' states. Where the painter's strokes and edits are kept on a framed picture is now
+  `Framing.kept_on_picture`, beside `to_picture`. The window is 300 lines and 17 methods shorter. Nothing the brush
+  paints or says changes.
+
+## [2.0.91] - 2026-12-13
+
+### Changed
+- The export moves out of the main window into a controller of its own (`gui/export_controller.py`): the dialog's
+  state, writing the page or the palette, the preview's page laid out to print, and the legend's recipes. The window is
+  421 lines and 21 methods shorter, and the export is tested on its own, with a fake window. Nothing the export writes
+  or says changes.
+
+## [2.0.90] - 2026-12-13
+
+### Changed
+- Making a page is now stages from end to end: the colors, the palette on the look, the regions, the edits and the
+  background's sketch join the detections, the regions' step given a guarded copy of the settings it reads and the
+  cancel check. No stage-cache key is written by hand any more, and a test keeps it so. `_make_page` is the order of
+  its stages (24 lines, from 318). Every page is unchanged.
+
+### Fixed
+- Changing the difficulty's detail weight where strong "more" and "simpler" strokes overlap drew the page from colors
+  chosen at the old weight: the colors were kept without it, though the detail such strokes leave depends on it.
+
+## [2.0.89] - 2026-12-13
+
+### Changed
+- Making a page is being split into named stages (`core/stages.py`), each declaring the settings it reads; a stage's
+  cache key is derived from its inputs' keys, its values and those settings, rather than written by hand, and reading
+  a setting it doesn't declare is an error. The detections (line art, ink, faces, subject, cut-out, text), the working
+  sizes and the look come first; every page is unchanged.
+
+### Fixed
+- With a look and the subject kept in color, an eraser stroke over a Keep stroke drew the page from the blend made
+  before it: the blend was kept under the Keep and Blank strokes alone, though the eraser moves the cut too.
+
+## [2.0.88] - 2026-12-13
+
+### Changed
+- The oldest versions the package allows are now ones it is tested with: PySide6 6.11.2, OpenCV 5.0 and NumPy 2.0
+  (were 6.8, 4.9 and 1.26). At the old bounds the suite failed: OpenCV 4 made different pages and found a subject
+  in plain pictures, OpenCV 4.9 couldn't load with NumPy 2, and PySide6 before 6.11.2 left a deleted menu reachable
+  and a shortcut table's corner button unnamed.
+- CI: the Linux Python 3.11 job installs the oldest release each lower bound allows, so the bounds stay true.
+
+### Added
+- Dependabot opens one pull request a week for the release builds' pinned versions and one for the workflows'
+  actions; the pinned versions' pull requests run the release builds, which check them.
+- A weekly **newest** workflow runs the suite against the newest release of every dependency on Windows and Linux,
+  and opens an issue when it fails.
+
+### Fixed
+- Tests: a canvas test sent a bare focus-out event, which crashed PySide6 6.8; it now sends a focus event, as Qt
+  does.
+
+## [2.0.87] - 2026-12-13
+
+### Added
+- Release builds install exact versions: one lock file per platform in `packaging/locks/`, made in a fresh
+  environment on each release platform by a new **lock** workflow, so two builds of one tag install the same
+  packages. After installing, a release build lists its packages in the log and fails if it has any the lock file
+  doesn't pin, at another version, or lacks one it pins.
+- The release notes list the pinned packages that changed since the previous release.
+
+## [2.0.86] - 2026-12-13
+
+### Added
+- Tests: the page's rules checked on pictures Hypothesis generates (shapes, gradients, noise, text, line art and
+  mixes, on every preset): touching regions differ in color, every region is numbered and in one piece, the legend's
+  colors stay apart, the brush reaches into every region of a plain picture, and the same picture makes the same
+  page. The pictures are derandomized, so every run tests the same ones.
+
+### Changed
+- CI: the test jobs may run for 90 minutes instead of 60. A slow Windows runner reached its hour 85% of the way
+  through a passing suite.
+
+## [2.0.85] - 2026-12-13
+
+### Removed
+- Code nothing used, found by a dead-code audit and each checked against the whole repository: a job's unused
+  queue time and cancel query, the US paper list, an issue list's region lookup, an old name for the settings
+  fields, two lists of mode names, a recent-files setter, and theme tokens the stylesheet never applied (the type
+  scale, a control height, two font weights, the accent's name).
+
+### Changed
+- The stylesheet takes its strong font weight from the theme's tokens instead of repeating the number; the
+  stylesheet itself is unchanged.
+- Development: Hypothesis, vulture and coverage join the `dev` extras, with vulture's and coverage's settings in
+  `pyproject.toml`.
+
+### Fixed
+- Tests: the self-test's tests pass when run on their own. The cleanup after each test asked the application for its
+  windows, which a plain GUI application (the self-test's) doesn't have.
+
 ## [2.0.84] - 2026-12-12
 
 ### Changed

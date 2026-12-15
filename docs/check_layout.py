@@ -86,7 +86,7 @@ def child(args: argparse.Namespace) -> int:
     window.export_dialog.setAttribute(Qt.WA_DontShowOnScreen)
     window.show()
     window.current_image_bgr = pipeline.load_image_bgr(PICTURE)
-    window.generate_preview()
+    window.pages.generate_preview()
     deadline = time.monotonic() + 300
     while window.current_page is None or not window.jobs.is_idle():
         app.processEvents()

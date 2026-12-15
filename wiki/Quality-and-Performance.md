@@ -27,6 +27,12 @@ paintings, two digital cartoons, two scanned drawings and a synthetic scene) at 
 - about 80 quality metrics are computed from what the page is made of (its regions, lines, numbers and printed ink),
   against annotations in `tests/sample_images/manifest.json` (faces and their features, text, flat colors, gradients,
   the subject);
+- **ten holdout images** (a group portrait, a cat asleep, a sea cliff, townhouses, a still life in low light, a Van Gogh,
+  snowy slopes, a 1938 lettered poster, a cartoon and a hand-colored comics page) join with `--holdout`, on a change's
+  last run only. No tuning looks at their pages, and the verdict judges them apart from the 22, so a gain that shows
+  only on the 22 reads as fitted to them;
+- `--stability` also makes each page from seven small changes to its picture (a little lighter or darker, a JPEG
+  re-encode, a one-pixel shift, a 3% smaller scale) and scores how much the page changes;
 - `compare` reports targets missed and **regressions**: a category's mean that got worse by more than three standard
   errors of the case-to-case noise;
 - the app's own difficulty score (see [Page facts](How-It-Works#page-facts)) is reported for every case, to inform:
@@ -34,22 +40,37 @@ paintings, two digital cartoons, two scanned drawings and a synthetic scene) at 
 
 ## Results
 
-Against the version before any quality work (0.1.17), on 96 cases (from `benchmarks/REPORT.md`, measured at 0.1.45):
+Against the version before any quality work (0.1.17), in one session on 2026-12-14 (result sets `c5-baseline` and
+`c5-now`, version 2.0.101): each image at Easy, Medium, Hard and Max, as a preview (1,100 px) and as an export
+(2,400 px). The 22 benchmark images are the ones the work was tuned on; the 10 holdout images came after it, and
+nothing was tuned on them.
 
-| Measure | Before | After |
+| Measure | 22 benchmark images (176 cases) | 10 holdout images (80 cases) |
 |---|---|---|
-| Target misses, (case, target) pairs | 719 | 4 |
-| Slivers, share of the page | 12.9% | 0.3% |
-| Unnumbered regions per page | 118 | 0 |
-| Lines per boundary | 1.80 | 1.00 |
-| Area where white areas leak together | 52% | 0% |
-| Smallest ΔE00 between two legend colors (mean) | 6.0 | 11.7 |
-| "Tubes" (ink drawn as regions) per line-art page | 7.9 | 0 |
-| OCR character error rate on pages with text | 0.98 | 0.12 |
+| Target misses at Max, (case, target) pairs | 395 → 20 | 188 → 39 |
+| Target misses at all four levels | 1,446 → 303 | 688 → 228 |
+| Slivers, share of the page | 13.6% → 0.35% | 16.5% → 0.44% |
+| Unnumbered regions per page | 128 → 0 | 127 → 0 |
+| Lines per boundary | 1.83 → 1.00 | 1.83 → 1.00 |
+| Area where white areas leak together | 55% → 0% | 53% → 0% |
+| Cases with two legend colors closer than the level allows | 152 → 0 | 71 → 4 |
+| "Tubes" (ink drawn as regions) per line-art page | 7.9 → 2.0 | 7.9 → 6.9 |
+| OCR character error rate on pages with text | 0.99 → 0.37 | 0.92 → 0.15 |
+| ΔE00 mean / SSIM | 6.95 → 5.21 / 0.678 → 0.719 | 7.32 → 5.76 / 0.643 → 0.692 |
+| Preview time, median | 0.30 → 1.25 s | 0.31 → 1.43 s |
 
-The four remaining misses are one feature, a cat's mouth. The five difficulty levels ask for more detail than the
-targets allow (finer brushes, closer colors), and the spec lists where they miss them, mainly jaggedness on detailed
-photographs and numbers without room on the densest pages.
+Max is the one setting every version shares, so its misses compare like with like. The levels ask for more detail
+than the targets allow (finer brushes, closer colors), and most of their misses are that: jaggedness on detailed
+photographs, and small numbers or numbers on lines on the densest pages.
+
+What carries over to pictures nothing was tuned on is what the rules guarantee: every region numbered, no leaks, one
+line per boundary, slivers under half a percent. What carries over less is what the detection models find. At Max,
+the 20 misses on the benchmark images are the name tags on two astronaut portraits, a Labrador's face, one feature of
+a cat's face and a line of a comic. The 39 on the holdout images are a sleeping cat's face; one of four small faces
+in the group portrait, with a second found but 2% short of the cover a match needs; a face seen in the rocks of the
+snowy slope; the cartoon beaver, not taken for line art, so its outlines become regions; and lettering the text
+detector partly misses on the poster and the comics page (the poster's black is drawn as ink, where its annotation
+counts it as one of its flat colors).
 
 ## Platforms and scaling
 
@@ -86,18 +107,22 @@ that can differ from the one seen where it was saved; the exported PNG or PDF is
 
 ## Speed
 
-Median preview time and region count over 12 benchmark images (before the dark portrait was added), at each level's working size:
+Median preview time and region count over the 32 benchmark images (the 22 and the 10 holdout), at each level's
+working size:
 
 | Level | Median preview | Slowest | Median regions | Most regions |
 |---|---|---|---|---|
-| Beginner | 0.8 s | 2.4 s | 290 | 826 |
-| Easy | 1.1 s | 3.8 s | 417 | 1,199 |
-| Medium | 1.5 s | 5.1 s | 552 | 1,887 |
-| Hard | 2.2 s | 9.1 s | 750 | 2,632 |
-| Realistic | 3.6 s | 16.4 s | 1,292 | 4,124 |
+| Beginner | 0.9 s | 3.0 s | 368 | 877 |
+| Easy | 1.3 s | 4.6 s | 473 | 1,338 |
+| Medium | 1.9 s | 6.3 s | 632 | 1,887 |
+| Hard | 2.7 s | 11.2 s | 938 | 2,857 |
+| Realistic | 4.8 s | 19.3 s | 1,406 | 5,065 |
 
-Measured on a 16-thread desktop (November 2026, version 1.0.10), on A4. The slowest are the small cartoons, scaled up
-2-3 times to their working size. An export lays the preview's page out at 300 dpi on its paper, about 2 s more at
+Measured on a 16-thread desktop with nothing else running (December 2026, version 2.0.101, result set `c5-speed`), on
+A4; memory peaked at 1.2 GB. The slowest is the complex cartoon, small and scaled up 2-3 times to its working size;
+the most regions are on the sea cliff. On 1.0.10 the slowest page took 16.4 s at Realistic, so previews take about a
+fifth longer than then; what added the time hasn't been traced. The export figures that follow are from 1.0.10: an
+export lays the preview's page out at 300 dpi on its paper, about 2 s more at
 Beginner and Medium and 4 to 7 s at Realistic, and draws a PNG from that layout in 1 to 2 s at 150 to 600 dpi on A4
 (the lion at Realistic: 6 s to lay out, 1.6 s to draw at 600 dpi, 1.1 GB at most; on A2, 37 s, 7.6 s and 3.3 GB).
 
