@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.110] - 2026-12-18
+
+### Changed
+- **Straightness** runs from 1 to 8 mm and is 3 by default (it was 1 to 15 and 5): measured on the lion, the portrait
+  and the roses, past about 3 mm a boundary between two junctions is already one side, so more changed almost nothing.
+- The Straight sides row counts a side where a page's line leaves its straight run by more than 2 pixels (it counted
+  the rounded corners of the lines too, nearly twice as many) and gives the middle side's length instead of how many are
+  short: on a busy page nearly every side is short, which told nothing.
+
 ## [2.0.109] - 2026-12-18
 
 ### Added

@@ -306,8 +306,8 @@ answers, for the page as made (its region edits included):
   acrylic brushed on), with 20% to spare. Each color's own is in the palette inspector. With colors mixed from your
   paints, **Paints to have** lists how much of each paint the page takes, as itself and in the colors mixed from it,
   by the recipes' parts.
-- On a page of **Edges: Straight**, **Straight sides** (how many sides its boundaries make, and how many are under
-  15 mm, fiddly to mask with tape) and, on paper, **Masking tape**: the length of tape along every boundary once, on
+- On a page of **Edges: Straight**, **Straight sides** (how many sides its boundaries make, and how long the middle one
+  is: a short side is fiddly to mask with tape) and, on paper, **Masking tape**: the length of tape along every boundary once, on
   the printed page.
 
 Coloring on a screen, the page facts are the difficulty and the **coloring time**: 12 seconds a region for a quick
@@ -563,9 +563,10 @@ records the resolution that prints it on this paper.
 **Edges** (on the Generation page, under **Shape**) is how the regions' boundaries run.
 - **Smooth**, the default: the picture's own curves, smoothed.
 - **Straight**: every region a facet, its boundaries a few straight sides: shapes to mask with tape, or paint with
-  crisp corners, like cut paper. **Straightness** (1 to 15 mm on the printed page, 5 by default) is how far a side may
+  crisp corners, like cut paper. **Straightness** (1 to 8 mm on the printed page, 3 by default) is how far a side may
   stray from the boundary it replaces: higher, fewer, longer sides and bolder facets, with more of the picture's own
-  shapes lost; lower, the picture's shapes in short sides. The brush's rule still holds, so no part of a facet is
+  shapes lost; lower, the picture's shapes in short sides. Past about 3 mm it changes little, as a boundary between
+  two junctions is already one side: how bold the facets are is set mostly by how many regions the page has. The brush's rule still holds, so no part of a facet is
   narrower than the brush, and a small region stays a small polygon.
 
 It shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a

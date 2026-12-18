@@ -27,11 +27,9 @@ from tessellatum.core import redraw
 from tessellatum.core.boundaries import straighten_boundaries
 from tessellatum.core.regions import _regions_from_labels, absorb_thin_parts
 
-# A side shorter than this is fiddly to mask with tape (about 15 mm; output-modes M8).
-SHORT_SIDE_MM = 15.0
-# How far a drawn line may stray from the straight sides that are counted in it, on the page's pixels: the staircase of
-# a facet's side, which the page's lines are smoothed off, never more than a pixel from it.
-_SIDE_PX = 1.0
+# How far a drawn line may stray from the straight side counted in it, on the page's pixels: the page's lines are the
+# facets' sides smoothed, which rounds each corner, so a tighter count would add a side at every one.
+_SIDE_PX = 2.0
 
 
 def straighten_regions(
@@ -63,12 +61,12 @@ def straighten_regions(
 
 @dataclass(frozen=True)
 class Facets:
-    """What a page of facets asks of a painter who masks them: how many straight ``sides`` its boundaries have, how many
-    of them are ``short`` (under ``SHORT_SIDE_MM``, fiddly to tape), and ``tape_mm`` of masking tape along every
+    """What a page of facets asks of a painter who masks them: how many straight ``sides`` its boundaries have, how long
+    the middle one is (``median_mm``, a short side is fiddly to tape), and ``tape_mm`` of masking tape along every
     boundary once, on paper."""
 
     sides: int
-    short: int
+    median_mm: float
     tape_mm: float
 
 
@@ -77,7 +75,7 @@ def facet_facts(strokes: list[np.ndarray], size: tuple[int, int], px_per_mm: flo
     (width, height)): each line is a boundary between two regions, once, so the tape along them all is every boundary
     masked once; its sides are the straight runs it makes within a pixel. The page's own edge is no boundary to tape."""
     width, height = size
-    sides = short = 0
+    lengths_px: list[np.ndarray] = []
     tape_px = 0.0
     for stroke in strokes:
         if len(stroke) < 2:
@@ -90,7 +88,7 @@ def facet_facts(strokes: list[np.ndarray], size: tuple[int, int], px_per_mm: flo
             continue  # a dot
         tape_px += float(run.sum())
         simple = straighten_boundaries([stroke], _SIDE_PX)[0]
-        lengths = np.hypot(*np.diff(simple, axis=0).T)
-        sides += len(lengths)
-        short += int(np.count_nonzero(lengths < SHORT_SIDE_MM * px_per_mm))
-    return Facets(sides, short, tape_px / px_per_mm)
+        lengths_px.append(np.hypot(*np.diff(simple, axis=0).T))
+    sides = np.concatenate(lengths_px) if lengths_px else np.zeros(0)
+    median = float(np.median(sides)) / px_per_mm if sides.size else 0.0
+    return Facets(int(sides.size), median, tape_px / px_per_mm)

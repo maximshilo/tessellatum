@@ -228,11 +228,12 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     # The facets of a page with Edges: Straight (see ``straight``).
     Setting(
-        "straightness_mm", HANDLING, REGIONS, "Straightness", "mm", 1.0, 15.0, 0.5,
+        "straightness_mm", HANDLING, REGIONS, "Straightness", "mm", 1.0, 8.0, 0.5,
         "With Edges: Straight: how far a straight side may stray from the boundary it replaces, on the printed page. "
         "Higher, fewer and longer sides and bolder facets, and more of the picture's shapes lost; lower, the "
-        "picture's own shapes in short sides. About 5 gives facets a thumb across on a busy picture; a page made "
-        "of fewer, larger regions (a lower Difficulty, or a larger Smallest region) shows them best.",
+        "picture's own shapes in short sides. Past about 3 the facets change little, as a boundary between two "
+        "junctions is already one side: how bold they are is set mostly by how many regions the page has (a lower "
+        "Difficulty, or a larger Smallest region).",
     ),
     # When a color mixed from the painter's paints earns its place (Mix colors from my paints; see quantize.MixRule).
     Setting(

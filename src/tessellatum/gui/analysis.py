@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from tessellatum.core import page_facts, straight
+from tessellatum.core import page_facts
 from tessellatum.gui.i18n import number, term, translate
 
 NARROW_PARTS, SMALL_REGIONS, LEADERS = "narrow", "small", "leaders"
@@ -87,9 +87,10 @@ def facet_rows(facets, paint: bool = True) -> list[tuple[str, str, str]]:
     and with ``paint`` (on paper, where tape is used) the masking tape along them."""
     rows = [(
         translate("analysis", "Straight sides"),
-        translate("analysis", "{0:,} ({1:,} under {2:g} mm)").format(facets.sides, facets.short, straight.SHORT_SIDE_MM),
-        translate("analysis", "The straight sides the page's boundaries make. Sides this short are fiddly to mask "
-                              "with tape: a higher Straightness makes fewer, longer ones."),
+        translate("analysis", "{0:,} (the middle one {1:.1f} mm long)").format(facets.sides, facets.median_mm),
+        translate("analysis", "The straight sides the page's boundaries make, and how long the middle one is on the "
+                              "printed page: short ones are fiddly to mask with tape. Fewer regions (a lower "
+                              "Difficulty, a larger Smallest region) make fewer, longer ones."),
     )]
     if paint:
         rows.append((
