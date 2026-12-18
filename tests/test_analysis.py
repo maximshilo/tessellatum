@@ -334,3 +334,16 @@ def test_the_zoom_is_under_the_page(window):
     window.files.close_document()
     _settle(window)
     assert window.canvas_stack.currentWidget() is window.welcome and window.canvas_footer.isHidden()
+
+
+def test_a_page_of_straight_edges_lists_its_sides_and_tape_with_the_page_facts(window):
+    names = lambda: [window.analysis.facts_layout.itemAt(row, QFormLayout.ItemRole.LabelRole).widget().text()
+                     for row in range(window.analysis.facts_layout.rowCount())]
+    assert names() == ["Difficulty", "Painting time", "Paint"]  # a smooth page has no facets
+    window.controls.edges_combo.setCurrentText("Straight")
+    _app.processEvents()
+    window._record_settings()
+    window.pages.generate_preview()
+    _settle(window)
+    assert window.current_page.model.straight
+    assert names() == ["Difficulty", "Painting time", "Paint", "Straight sides", "Masking tape"]

@@ -362,3 +362,37 @@ def test_the_sidebar_remembers_edges_and_reset_puts_it_back(panel, tmp_path):
     assert second.edges_combo.currentText() == STRAIGHT
     for widget in (first, second):
         widget.deleteLater()
+
+
+# -- the facts of a page of facets --------------------------------------------------------------------------------------
+def test_the_tape_and_the_sides_are_counted_along_every_boundary_once_but_the_page_s_edge():
+    size = (200, 100)
+    edge = np.array([[0.0, 0.0], [199.0, 0.0]])  # the page's own edge: no boundary
+    long_side = np.array([[10.0, 10.0], [110.0, 60.0]])  # 111.8 px
+    wavy = np.column_stack([np.arange(10.0, 70.0), 40 + 0.3 * np.sin(np.arange(60) / 2)])  # one straight side, 59 px
+    corner = np.array([[20.0, 20.0], [20.0, 40.0], [30.0, 40.0]])  # two sides: 20 px and 10 px
+    dot = np.repeat(np.array([[50.0, 50.0]]), 2, axis=0)
+    facets = straight.facet_facts([edge, long_side, wavy, corner, dot], size, px_per_mm=2.0)
+    assert facets.sides == 1 + 1 + 2
+    assert facets.short == 2  # the corner's sides, 10 mm and 5 mm; the others are 29 mm and more
+    assert facets.tape_mm == pytest.approx((111.80 + wavy_length(wavy) + 30.0) / 2.0, rel=1e-3)
+
+
+def wavy_length(line):
+    return float(np.hypot(*np.diff(line, axis=0).T).sum())
+
+
+def test_a_straight_page_knows_it_is_straight_and_a_smooth_or_line_art_page_does_not():
+    assert _page(Handling(edges=STRAIGHT)).model.straight
+    assert not _page(Handling()).model.straight
+
+
+def test_the_facets_are_listed_as_rows_with_no_tape_on_a_screen():
+    pytest.importorskip("PySide6")
+    from tessellatum.gui.analysis import facet_rows
+
+    facets = straight.Facets(sides=120, short=7, tape_mm=3456.0)
+    rows = facet_rows(facets)
+    assert [name for name, _value, _tip in rows] == ["Straight sides", "Masking tape"]
+    assert rows[0][1] == "120 (7 under 15 mm)" and rows[1][1] == "about 3.5 m"
+    assert [name for name, _value, _tip in facet_rows(facets, paint=False)] == ["Straight sides"]  # no tape on a screen
