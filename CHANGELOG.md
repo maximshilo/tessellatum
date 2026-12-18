@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.111] - 2026-12-18
+
+### Added
+- The wiki's gallery shows a page in straight edges (the lion at Beginner); `docs/make_assets.py` makes it with the
+  gallery's other strips.
+
 ## [2.0.110] - 2026-12-18
 
 ### Changed
