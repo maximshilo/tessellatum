@@ -4,6 +4,19 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.107] - 2026-12-18
+
+### Added
+- **Edges: Straight.** A new choice on the Generation page, in a Shape section beside Detail: Smooth, as every page
+  has been, or Straight, where every boundary between two regions is a few straight sides, so the regions are facets
+  to mask with tape or paint with crisp corners, like cut paper. Straightness sets how far a side may stray from the
+  boundary it replaces (1 to 15 mm on the printed page, 5 by default). Each boundary is simplified on its own, with
+  the junctions held, so two neighbors keep sharing one line; the regions are filled again inside the straight sides
+  and the brush's rule holds again, so no part of a facet is narrower than the brush. A cartoon's lines are its own and
+  stay, and the page says so; a boundary beside a blank background or ink is left as it is. Edits are made on the
+  facets. Smooth pages are exactly the pages they were. It works from the command line (`--set edges=Straight`) and the
+  API; projects keep it (project format 8; a project saved before it opens as Smooth).
+
 ## [2.0.106] - 2026-12-14
 
 ### Fixed

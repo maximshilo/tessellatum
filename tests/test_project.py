@@ -613,7 +613,7 @@ def test_a_changed_or_merged_color_is_kept_and_a_version_6_project_reads_as_it_w
     edits = (RegionEdit(CHANGE_COLOR, ((0.3, 0.4),), (10, 20, 30)), RegionEdit(MERGE_COLORS, ((0.1, 0.1), (0.9, 0.9))))
     path = tmp_path / "colors.tessellatum"
     _save(path, DocumentSettings(edits=edits))
-    assert projects.FORMAT_VERSION == 7 and projects.read_project(path).settings.edits == edits
+    assert projects.FORMAT_VERSION >= 7 and projects.read_project(path).settings.edits == edits
     plain = tmp_path / "plain.tessellatum"
     _save(plain)
     _manifest_change(plain, lambda info: info.update(format_version=6))

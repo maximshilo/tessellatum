@@ -29,7 +29,9 @@ from tessellatum.core import difficulty, looks
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
-from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, LEAVE_BLANK, SIMPLER, SIMPLEST, Handling
+from tessellatum.core.pipeline import (
+    AS_IS, BACKGROUNDS, EDGES, LEAVE_BLANK, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT, Handling,
+)
 from tessellatum.core.print_size import (
     CUSTOM_MAX_MM, CUSTOM_MIN_MM, PAPERS, paper_size_text,
 )
@@ -223,6 +225,14 @@ SETTINGS: tuple[Setting, ...] = (
         "never at fewer than 1,100, nor at more than the picture has or than 300 dpi. More pixels let the regions' "
         "edges follow the picture's more closely and the brush find parts of a region too thin to paint, and take "
         "longer. At 2, every page is made at about 1,100 px.",
+    ),
+    # The facets of a page with Edges: Straight (see ``straight``).
+    Setting(
+        "straightness_mm", HANDLING, REGIONS, "Straightness", "mm", 1.0, 15.0, 0.5,
+        "With Edges: Straight: how far a straight side may stray from the boundary it replaces, on the printed page. "
+        "Higher, fewer and longer sides and bolder facets, and more of the picture's shapes lost; lower, the "
+        "picture's own shapes in short sides. About 5 gives facets a thumb across on a busy picture; a page made "
+        "of fewer, larger regions (a lower Difficulty, or a larger Smallest region) shows them best.",
     ),
     # When a color mixed from the painter's paints earns its place (Mix colors from my paints; see quantize.MixRule).
     Setting(
@@ -443,6 +453,7 @@ IN_A_LOOK_PAINTS = ("The look makes the page's colors: they come from the pictur
 IN_A_LOOK_MARGIN = "In a look, the Look's color margin keeps its colors apart."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
+ONLY_WITH_STRAIGHT = "Only with Edges: Straight."
 
 
 def _unless(choice: str, reason: str) -> Callable[[Mapping], str | None]:
@@ -537,6 +548,9 @@ _SLIDER_META: dict[str, tuple] = {
                      ("brush", "brush width", "tip", "minimum width", "thin parts"), None),
     "brush_px": (GENERATION, "Advanced · Resolution", ADVANCED, PIXELS,
                  ("pixels across brush", "resolution", "precision", "quality"), None),
+    "straightness_mm": (GENERATION, "Shape", PRECISE, LENGTH,
+                        ("facets", "geometric", "straight sides", "low poly", "polygons", "tape", "masking"),
+                        lambda chosen: None if chosen.get("edges") == STRAIGHT else ONLY_WITH_STRAIGHT),
     "mix_gain_de00": (COLORS, "Mixing", ADVANCED, COLOR_DIFFERENCE, ("mixing threshold", "mixes"), _mixing),
     "mix_min_share_pct": (COLORS, "Mixing", ADVANCED, PERCENT, ("mix share", "mixes"), _mixing),
     "sharpest_corner_deg": (GENERATION, "Advanced · Corners", ADVANCED, ANGLE,
@@ -712,6 +726,16 @@ BACKGROUND_TOOLTIP = (
 MEDIUM_TOOLTIP = "What the page will be colored with. " + " ".join(
     f"{name}: {tip}" for name, tip in MEDIUM_TOOLTIPS.items()
 )
+EDGES_TOOLTIPS = {
+    SMOOTH: "The regions' boundaries follow the picture's own curves, smoothed.",
+    STRAIGHT: "Every region a facet: its boundaries a few straight sides, to mask with tape or paint with crisp "
+              "corners, like cut paper. Set how far a side may stray with Straightness. A cartoon's lines are its own "
+              "and stay.",
+}
+EDGES_TOOLTIP = (
+    "How the regions' boundaries run, on a picture drawn from its colors. " + " ".join(
+        f"{name}: {tip}" for name, tip in EDGES_TOOLTIPS.items())
+)
 LOOK_TOOLTIPS = {
     looks.COLORS: "The picture's own colors.",
     looks.GRAYS: "Every color the gray as light as it: a study in values, painted in black, white and the grays "
@@ -779,6 +803,9 @@ CHOICES: tuple[Choice, ...] = (
     Choice("medium", "Coloring on", ENUM, difficulty.DEFAULT_MEDIUM, "difficulty/medium", COLORS, "Medium", INTENT,
            MEDIUM_TOOLTIP, options=tuple(difficulty.MEDIA), option_tips=MEDIUM_TOOLTIPS,
            aliases=("screen", "procreate", "digital", "paper")),
+    Choice("edges", "Edges", ENUM, SMOOTH, "handling/edges", GENERATION, "Shape", INTENT, EDGES_TOOLTIP,
+           options=EDGES, option_tips=EDGES_TOOLTIPS, field="Handling.edges",
+           aliases=("geometric", "facets", "low poly", "polygons", "straight lines", "cut paper", "angular")),
     Choice("look", "Look", ENUM, looks.COLORS, "handling/look", COLORS, "Look", INTENT, LOOK_TOOLTIP,
            options=looks.LOOKS, option_tips=LOOK_TOOLTIPS, field="Handling.look",
            aliases=("grays", "greys", "grayscale", "black and white", "monochrome", "values", "value study")),

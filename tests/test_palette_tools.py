@@ -240,5 +240,5 @@ def test_a_project_keeps_a_changed_color(window, tmp_path):
     source = (tmp_path / "picture-0.png").read_bytes()
     projects.save_project(path, window.controls.snapshot(), "picture-0.png", source, window.current_image_bgr)
     loaded = projects.read_project(path)
-    assert loaded.format_version == projects.FORMAT_VERSION == 7
+    assert loaded.format_version == projects.FORMAT_VERSION == 8
     assert loaded.settings.edits[-1].kind == CHANGE_COLOR and loaded.settings.edits[-1].rgb == (255, 0, 255)
