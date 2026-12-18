@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.112] - 2026-12-18
+
+### Fixed
+- A page of Edges: Straight no longer keeps regions smaller than the smallest region: straightening cuts a region's
+  corners, which left some below the size the page promises (the lion at Medium: its smallest was under the Smooth
+  page's). They are merged into a neighbor as the region stage merges them, by the same weights (more room for the
+  faces and subject), and the sides left are still straight.
+
 ## [2.0.111] - 2026-12-18
 
 ### Added

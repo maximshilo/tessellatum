@@ -10,8 +10,9 @@ that does it, once the regions are made (see ``pipeline``):
 2. the regions are filled again inside their straight outlines (``redraw.scaled_regions``): a pixel whose middle is
    inside takes the region, and one no outline covers, or whose region came out touching one it never touched, keeps
    the region it had;
-3. the brush's rule holds again, as on every page (``regions.absorb_thin_parts``): straightening cuts corners off and
-   fills others in, and a part that is narrower than the brush is given to the region beside it.
+3. the page's rules hold again, as on every page (``regions.build_regions``): straightening cuts corners off and
+   fills others in, so a region left smaller than the smallest is merged into its neighbor, and a part that is
+   narrower than the brush is given to the region beside it.
 
 Pixels in no region (line art's ink, a background left blank) stay in none, and a boundary beside them is left as it
 was: the cut of a subject is the subject's own, not a line to straighten.
@@ -38,9 +39,12 @@ def straighten_regions(
     num_colors: int,
     tolerance_px: float,
     min_width_px: float,
+    min_area_px: int = 1,
+    weights: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The regions of ``region_id_map`` (each ``region_color``'s color, of ``num_colors``) with straight sides: no side
-    further than ``tolerance_px`` from the boundary it replaces, and no part narrower than ``min_width_px``.
+    further than ``tolerance_px`` from the boundary it replaces, no part narrower than ``min_width_px`` and no region
+    smaller than ``min_area_px`` (counted with ``weights``, as ``regions.build_regions`` counts them).
 
     Returns the new HxW int32 region map and its regions' colors, numbered as ``regions.build_regions`` numbers them.
     The map is the same if ``tolerance_px`` is 0 or less.
@@ -52,11 +56,14 @@ def straighten_regions(
     straight = redraw.scaled_regions(ids, (width, height), 0.0, straight_px=tolerance_px)
     colors = np.asarray(region_color, dtype=np.int32)
     labels = np.where(straight >= 0, colors[np.maximum(straight, 0)], -1).astype(np.int32)
-    if min_width_px > 0:
+    # As ``regions.build_regions`` does it: a region cut below the smallest one is merged away, then the parts the
+    # brush can't paint are given to a neighbor, and the regions made again.
+    straight, colors = _regions_from_labels(labels, int(num_colors), min_area_px, weights)
+    if min_width_px > 0 and colors.size:
         widened = absorb_thin_parts(straight, colors, labels, min_width_px)
         if widened is not None:
-            labels = widened
-    return _regions_from_labels(labels, int(num_colors), 1)
+            straight, colors = _regions_from_labels(widened, int(num_colors), min_area_px, weights)
+    return straight, colors
 
 
 @dataclass(frozen=True)
