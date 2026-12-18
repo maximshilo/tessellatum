@@ -34,14 +34,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4  # this workflow's revision, for packaging/release_notes.py
+      - uses: actions/checkout@v7  # this workflow's revision, for packaging/release_notes.py
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.tag }}
           path: app
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -136,7 +136,7 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent dist/Tessellatum.app "$ARCHIVE"
           ls -l "$ARCHIVE"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: self-test-macos-arm64

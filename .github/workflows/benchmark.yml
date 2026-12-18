@@ -39,9 +39,9 @@ jobs:
       PYTHONIOENCODING: utf-8
       IMAGES: tests/sample_images/l-photo-cats-face.jpg tests/sample_images/m-cartoon-bold-lines-girl.png
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -53,7 +53,7 @@ jobs:
       # The cut-out model, as the tests workflow fetches it (same cache).
       - name: Restore the downloaded models
         id: models
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: src/tessellatum/resources/subject-birefnet-lite-768.onnx
           key: models-${{ hashFiles('src/tessellatum/resources/models.json') }}
@@ -83,7 +83,7 @@ jobs:
 
       - name: Upload the pages and numbers
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: benchmark-smoke
           path: |
