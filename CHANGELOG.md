@@ -4,6 +4,12 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.113] - 2026-12-18
+
+### Added
+- The wiki's Quality and Performance page scores Edges: Straight against Smooth on the benchmark and holdout images,
+  with its cost and where it shows (faces at Beginner).
+
 ## [2.0.112] - 2026-12-18
 
 ### Fixed
