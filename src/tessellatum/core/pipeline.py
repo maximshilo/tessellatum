@@ -68,7 +68,7 @@ MODEL_MISSING, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
 SMOOTH, STRAIGHT = "Smooth", "Straight"
 EDGES = (SMOOTH, STRAIGHT)
 # How far a straight side may stray from the boundary it replaces, on paper, by default: a facet the size of a thumb.
-STRAIGHTNESS_MM = 5.0
+STRAIGHTNESS_MM = 3.0
 STRAIGHT_LINE_ART = "straight-line-art"
 # A color the painter always uses that isn't on the page (``Handling.always_use``): nothing in the picture is nearest
 # it, or it is within the margin of another of them.

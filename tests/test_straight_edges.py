@@ -289,12 +289,12 @@ def test_a_project_keeps_its_edges_and_a_project_without_them_reads_smooth(tmp_p
     from tessellatum.app.snapshot import DocumentSettings, default_values
 
     image = _picture()
-    values = dict(default_values(), straightness_mm=9.0)
+    values = dict(default_values(), straightness_mm=6.5)
     saved = DocumentSettings(edges=STRAIGHT, values=values)
     path = tmp_path / "facets.tessellatum"
     path.write_bytes(projects.project_bytes(saved, "blobs.png", cv2.imencode(".png", image)[1].tobytes(), image))
     loaded = projects.read_project(path)
-    assert loaded.settings.edges == STRAIGHT and loaded.settings.values["straightness_mm"] == 9.0
+    assert loaded.settings.edges == STRAIGHT and loaded.settings.values["straightness_mm"] == 6.5
     assert projects.FORMAT_VERSION >= 8
     # a project made before the choice existed: format 7, with no Edges in it
     import io
@@ -374,7 +374,7 @@ def test_the_tape_and_the_sides_are_counted_along_every_boundary_once_but_the_pa
     dot = np.repeat(np.array([[50.0, 50.0]]), 2, axis=0)
     facets = straight.facet_facts([edge, long_side, wavy, corner, dot], size, px_per_mm=2.0)
     assert facets.sides == 1 + 1 + 2
-    assert facets.short == 2  # the corner's sides, 10 mm and 5 mm; the others are 29 mm and more
+    assert facets.median_mm == pytest.approx((10.0 + 29.0) / 2, abs=1.0)  # 5, 10, 29 and 56 mm: the middle two
     assert facets.tape_mm == pytest.approx((111.80 + wavy_length(wavy) + 30.0) / 2.0, rel=1e-3)
 
 
@@ -391,8 +391,8 @@ def test_the_facets_are_listed_as_rows_with_no_tape_on_a_screen():
     pytest.importorskip("PySide6")
     from tessellatum.gui.analysis import facet_rows
 
-    facets = straight.Facets(sides=120, short=7, tape_mm=3456.0)
+    facets = straight.Facets(sides=120, median_mm=4.25, tape_mm=3456.0)
     rows = facet_rows(facets)
     assert [name for name, _value, _tip in rows] == ["Straight sides", "Masking tape"]
-    assert rows[0][1] == "120 (7 under 15 mm)" and rows[1][1] == "about 3.5 m"
+    assert rows[0][1] == "120 (the middle one 4.2 mm long)" and rows[1][1] == "about 3.5 m"
     assert [name for name, _value, _tip in facet_rows(facets, paint=False)] == ["Straight sides"]  # no tape on a screen
