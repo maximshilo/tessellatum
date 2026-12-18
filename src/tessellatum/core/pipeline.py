@@ -778,11 +778,16 @@ def _edits_step(regions: _PageRegions, palette: tuple, picture: np.ndarray, *, m
                    picture, min_area_px, min_width_px)
 
 
-def _straighten_step(regions: _PageRegions, *, tolerance_px: float, min_width_px: float, colors: int) -> _PageRegions:
+def _straighten_step(
+    regions: _PageRegions, levels: _Detail | None, *, tolerance_px: float, min_width_px: float, min_area_px: int,
+    colors: int,
+) -> _PageRegions:
     """The straighten stage's step (see ``straight.straighten_regions``): ``regions`` with straight sides, the rest of
-    what the region stage made left as it was."""
+    what the region stage made left as it was; a region cut below the smallest is merged as the region stage merges
+    it, by the weights ``levels`` gives."""
     region_id_map, region_color = straighten_regions(
-        regions.region_id_map, regions.region_color, colors, tolerance_px, min_width_px
+        regions.region_id_map, regions.region_color, colors, tolerance_px, min_width_px, min_area_px,
+        None if levels is None else levels.weights,
     )
     _read_only(region_id_map, region_color)
     return replace(regions, region_id_map=region_id_map, region_color=region_color)
@@ -1906,8 +1911,9 @@ def _cut(m: _Making, seen: _Seen, picture_made: Result, palette_made: Result) ->
         # facets, so a recolor or a merge is a facet's, and a split the painter's own line.
         m.begin("straighten")
         regions_made = STRAIGHTEN.run(
-            _cache, m.image_bgr, regions_made, tolerance_px=print_scale((w, h), paper).mm_to_px(
-                m.handling.straightness_mm), min_width_px=min_width_px, colors=len(palette_bgr),
+            _cache, m.image_bgr, regions_made, seen.levels_made, tolerance_px=print_scale((w, h), paper).mm_to_px(
+                m.handling.straightness_mm), min_width_px=min_width_px, min_area_px=min_area_px,
+            colors=len(palette_bgr),
         )
     made = regions_made.value
     region_id_map, region_color = made.region_id_map, made.region_color

@@ -396,3 +396,14 @@ def test_the_facets_are_listed_as_rows_with_no_tape_on_a_screen():
     assert [name for name, _value, _tip in rows] == ["Straight sides", "Masking tape"]
     assert rows[0][1] == "120 (the middle one 4.2 mm long)" and rows[1][1] == "about 3.5 m"
     assert [name for name, _value, _tip in facet_rows(facets, paint=False)] == ["Straight sides"]  # no tape on a screen
+
+
+def test_a_region_left_below_the_smallest_is_merged_into_a_neighbor():
+    ids = np.zeros((40, 60), dtype=np.int32)
+    ids[:, 30:] = 1
+    ids[18:21, 28:32] = 2  # 12 px, on the boundary between the two
+    colors = np.array([0, 1, 2], dtype=np.int32)
+    kept, _ = straight.straighten_regions(ids, colors, 3, 1.0, 0.0, min_area_px=1)
+    merged, merged_colors = straight.straighten_regions(ids, colors, 3, 1.0, 0.0, min_area_px=40)
+    assert len(np.unique(kept)) == 3 and len(np.unique(merged)) == 2
+    assert merged_colors[np.unique(merged)].tolist() == [0, 1]
