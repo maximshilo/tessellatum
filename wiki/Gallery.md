@@ -25,6 +25,10 @@ domain ([sources](https://github.com/maximshilo/tessellatum/blob/main/tests/samp
 all the colors; the sky and the street are paper, sketched in light lines with no numbers.
 ![Palermo castle, its background left blank](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/photo-background-blank.jpg)
 
+**Straight edges.** Edges: Straight makes every region a facet, its boundaries a few straight sides, like cut paper:
+shapes to mask with tape. Made at Beginner, where the regions are large enough for the sides to show.
+![Lion, in straight edges](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/photo-straight-edges.jpg)
+
 ## Paintings
 
 **A portrait.** Face detection keeps the eyes, nose and mouth, and the skin settles into a few large tones.
