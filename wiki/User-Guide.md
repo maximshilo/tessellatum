@@ -306,6 +306,9 @@ answers, for the page as made (its region edits included):
   acrylic brushed on), with 20% to spare. Each color's own is in the palette inspector. With colors mixed from your
   paints, **Paints to have** lists how much of each paint the page takes, as itself and in the colors mixed from it,
   by the recipes' parts.
+- On a page of **Edges: Straight**, **Straight sides** (how many sides its boundaries make, and how long the middle one
+  is: a short side is fiddly to mask with tape) and, on paper, **Masking tape**: the length of tape along every boundary once, on
+  the printed page.
 
 Coloring on a screen, the page facts are the difficulty and the **coloring time**: 12 seconds a region for a quick
 painter with a brush (not a fill tool), twice as long for a slow one; there is no paint to work out. Every number the
@@ -554,6 +557,27 @@ records the resolution that prints it on this paper.
 - **Screen**, for coloring in an app such as Procreate, where every color is picked exactly by eyedropper or fill:
   there is no darkest black, and the color margin is at most 2.5 ΔE00, a little over what an eye tells apart side by
   side, so more of the picture's own shades stay on the legend.
+
+## Edges
+
+**Edges** (on the Generation page, under **Shape**) is how the regions' boundaries run.
+- **Smooth**, the default: the picture's own curves, smoothed.
+- **Straight**: every region a facet, its boundaries a few straight sides: shapes to mask with tape, or paint with
+  crisp corners, like cut paper. **Straightness** (1 to 8 mm on the printed page, 3 by default) is how far a side may
+  stray from the boundary it replaces: higher, fewer, longer sides and bolder facets, with more of the picture's own
+  shapes lost; lower, the picture's shapes in short sides. Past about 3 mm it changes little, as a boundary between
+  two junctions is already one side: how bold the facets are is set mostly by how many regions the page has. The brush's rule still holds, so no part of a facet is
+  narrower than the brush, and a small region stays a small polygon.
+
+It shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a
+thumb across rather than a few millimeters. It changes only the regions' shapes: the colors, the legend and the numbers
+are made as always, so the page is as hard to paint as its regions are small. A face is not kept from its colors alone
+at facet sizes; the page's printed face marks still draw its eyes and lips. A cartoon's lines are its own, so a page
+drawn from line art keeps them and says so. Next to a blank background the cut stays as it is cut. Region edits are
+made on the facets (recolor or merge a facet; a split is your own line), and the detail brush works as before.
+Straight pages export as every page does, to PNG, PDF and SVG. Edges and Straightness are kept in a project (a project
+saved before this opens with Smooth), and are set on the command line with `--set edges=Straight --set
+straightness_mm=6`.
 
 ## Look
 

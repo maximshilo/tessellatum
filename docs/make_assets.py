@@ -37,7 +37,8 @@ ASSETS = ROOT / "docs" / "assets"
 GALLERY = ROOT / "docs" / "gallery"
 
 # Gallery entries: output name, sample image, difficulty preset, and a Background choice if not As is (Leave blank
-# needs the subject model: tessellatum-cli models download). The README shows the first few (see its Gallery).
+# needs the subject model: tessellatum-cli models download) and an Edges choice if not Smooth. The README shows the
+# first few (see its Gallery).
 GALLERY_ITEMS = [
     ("photo-lion", "l-photo-lion.jpg", "Medium"),
     ("painting-portrait", "l-painting-face-girl-with-a-pearl-earring.jpg", "Medium"),
@@ -51,6 +52,7 @@ GALLERY_ITEMS = [
     ("illustration-scan", "m-cartoon-complex.jpg", "Medium"),
     ("cartoon-grays", "m-cartoon-bold-lines-reaper.png", "Medium"),
     ("photo-background-blank", "l-photo-palermo-castle.jpg", "Medium", "Leave blank"),
+    ("photo-straight-edges", "l-photo-lion.jpg", "Beginner", "As is", "Straight"),
 ]
 
 PAPER = (255, 255, 255)
@@ -74,11 +76,11 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
     return ImageFont.load_default(size=size)
 
 
-def make_page(sample: str, preset: str, background: str = "As is") -> tuple[Image.Image, api.Page]:
-    """The sample's page at its level (and ``background``), as the app previews it, and the picture at the page's
-    size."""
+def make_page(sample: str, preset: str, background: str = "As is", edges: str = "Smooth") -> tuple[Image.Image, api.Page]:
+    """The sample's page at its level (and ``background`` and ``edges``), as the app previews it, and the picture at the
+    page's size."""
     picture = api.open_picture(SAMPLES / sample)
-    settings = api.settings(preset, background=background)
+    settings = api.settings(preset, background=background, edges=edges)
     page = api.make_page(picture, api.framed(settings, picture.upright), preview=True)
     if page.warnings("png") and page.warnings("png")[0].code.startswith("subject"):
         raise SystemExit(f"{sample}: {page.warnings('png')[0].message}")
@@ -183,7 +185,11 @@ def main() -> None:
     for name, sample, preset, *background in GALLERY_ITEMS:
         source, page = make_page(sample, preset, *background)
         pages[name] = (source, page)
-        level = f"{preset}, background left blank" if background else preset
+        level = preset
+        if background and background[0] == "Leave blank":
+            level += ", background left blank"
+        if len(background) > 1 and background[1] == "Straight":
+            level += ", straight edges"
         labels = ["Original", f"Coloring page ({level}: {page.colors} colors, {page.regions:,} regions)", "Painted"]
         panels = [source, page.image("page"), page.image("completed")]
         strip(panels, labels).save(GALLERY / f"{name}.jpg", quality=86, optimize=True, progressive=True)

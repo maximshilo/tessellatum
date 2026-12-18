@@ -72,6 +72,35 @@ snowy slope; the cartoon beaver, not taken for line art, so its outlines become 
 detector partly misses on the poster and the comics page (the poster's black is drawn as ink, where its annotation
 counts it as one of its flat colors).
 
+### Edges: Straight
+
+Straight edges are a style, so the benchmark scores them against the same pictures as the smooth page and the
+difference is a cost to weigh, not a verdict (set `se-main` against `se-straight2`, version 2.0.112, the 22 benchmark
+images at Beginner, Medium and Realistic as previews, 66 cases; and `ho-main` against `ho-straight` on the 10 holdout
+images, 30 cases). A page with Edges: Smooth is the page it was: every one of the 66 cases came out pixel for pixel
+the same.
+
+| Measure, Smooth → Straight (default 3 mm) | 22 benchmark images | 10 holdout images |
+|---|---|---|
+| ΔE00 mean | 4.81 → 5.35 | 5.14 → 6.04 |
+| SSIM | 0.735 → 0.700 | 0.715 → 0.658 |
+| Edge F1 (boundaries on the picture's edges) | 0.68 → 0.57 | 0.74 → 0.59 |
+| Slivers, share of the page | 0.6% → 0.3% | 0.7% → 0.4% |
+| Cases missing the jaggedness target | 57 → 32 of 66 | 27 → 17 of 30 |
+| Compactness of the median region | 0.53 → 0.63 | 0.55 → 0.63 |
+| Regions below the smallest allowed | 0 → 0 | 0 → 0 |
+| Cases with a face feature lost | 0 → 4 of 27 | 0 → 1 of 9 |
+
+Straight pages follow the picture less closely, which is what the style is (about 10% more color error and a tenth
+less structural similarity), and in return their lines are straight, their regions more compact and fewer numbers sit
+on lines. The place it costs most is a face at Beginner, where a facet is larger than an eye: a cat (at Beginner and
+Medium), a portrait photograph and a painting each lose a feature there, and so does a group portrait of the holdout
+set. Hold Edges: Straight to pages with fewer, larger regions (Beginner and Easy), and
+keep Smooth where the faces matter. A line-art picture keeps its own lines and is not straightened. The cartoon beaver
+of the holdout set, which is not taken for line art, is straightened and shows the largest change, from a near
+perfect page (ΔE00 0.74) to 3.66 at Beginner: a cartoon's thin outlines are regions, and a facet's side cuts through
+them.
+
 ## Platforms and scaling
 
 `docs/check_layout.py` draws the window on each sidebar page, with a region picked (a fix and the list of region

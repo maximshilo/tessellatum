@@ -142,6 +142,16 @@ flowchart TD
    color in the picture. Where the picture has an edge of its own the pixels on each side suit their own color far
    better, and the edge stays on it; in fur, where they suit both alike, the edge runs smooth. The regions are then
    rebuilt by steps 2 and 3, so everything they promise still holds.
+   With **Edges: Straight** the page's regions are then made into facets (a stage of its own, after the regions are
+   made and before the painter's edits): the crack graph is walked into one path per boundary between two junctions,
+   and each path is simplified on its own by Douglas-Peucker to the fewest straight sides that stay within
+   **Straightness** of it, its junctions held, so the two regions either side of a boundary go on sharing one line and
+   the page stays closed. A closed boundary with no junction (an island) is simplified to its own size, so a small
+   region is a small polygon, not a sliver. The regions are filled again inside their straight outlines, by the
+   even-odd rule on the pixels' middles (the fill a page drawn larger uses); a pixel no outline covers, or whose
+   region would touch one it never touched, keeps its region, and a boundary beside pixels in no region (line art's
+   ink, a blank background) is left as traced. The brush rule of step 3 then holds again, so no part of a facet is
+   narrower than the brush. Line art keeps its own lines. With Smooth the stage doesn't run, and the page is as it was.
 5. **Draw.** The boundaries between regions are traced from the region map along the cracks between pixels, and each is
    drawn once, as a single line its two regions share, so no boundary is doubled or left out. Each line is smoothed
    along its length to take the pixel staircase off it, but never by more than a pixel, so the page stays closed.

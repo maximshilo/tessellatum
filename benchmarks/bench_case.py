@@ -419,6 +419,8 @@ def main() -> int:
     parser.add_argument("--paper", default="A4", help="the sheet the page is made for and measured on (from 1.0.9)")
     parser.add_argument("--background", default="As is", help="the Background choice the page is made with (2.0.12)")
     parser.add_argument("--look", default="Colors", help="the Look the page is made in, and scored against (2.0.70)")
+    parser.add_argument("--edges", default="Smooth", help="the Edges choice the page is made with (2.0.107)")
+    parser.add_argument("--straightness", type=float, default=None, help="Edges: Straight's Straightness in mm")
     parser.add_argument(
         "--stability",
         action="store_true",
@@ -505,6 +507,16 @@ def main() -> int:
             print("this version has no Look", file=sys.stderr)
             return 2
         page_options["handling"] = dataclasses.replace(page_options.get("handling", Handling()), look=args.look)
+    if args.edges != "Smooth":
+        from tessellatum.core.pipeline import Handling
+
+        if "edges" not in {field.name for field in dataclasses.fields(Handling)}:
+            print("this version has no Edges", file=sys.stderr)
+            return 2
+        straight = {} if args.straightness is None else {"straightness_mm": args.straightness}
+        page_options["handling"] = dataclasses.replace(
+            page_options.get("handling", Handling()), edges=args.edges, **straight
+        )
 
     def run_once(collect_analysis: bool = False, picture: np.ndarray | None = None, edge: int | None = None):
         """Make the page, of ``picture`` at ``edge`` px if given (a changed picture, for its stability)."""

@@ -21,7 +21,7 @@ from tessellatum.app.jobs import EXPORT, INSPECTION, PREVIEW, PRINT_LAYOUT, RECI
 from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
 from tessellatum.app.results import ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, measures, models, page_facts, pipeline, subject
+from tessellatum.core import difficulty, measures, models, page_facts, pipeline, straight, subject
 from tessellatum.core import settings as registry
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, GeneratedPage
@@ -634,7 +634,12 @@ class PageController:
         from what the page was measured as (``_facts_basis``) when a setting changes."""
         facts = self.page_facts()
         paint = self.host.controls.snapshot().medium != difficulty.SCREEN_MEDIUM
-        self.host.analysis.show_facts(facts, paint)
+        page = self.host.current_page
+        facets = None
+        if facts is not None and page is not None and page.model is not None and page.model.straight:
+            height, width = page.model.region_id_map.shape
+            facets = straight.facet_facts(page.model.strokes, (width, height), self.host._page_px_per_mm())
+        self.host.analysis.show_facts(facts, paint, facets)
         self.host.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
         page = self.host.current_page
         shown = self.host._legend_facts_shown

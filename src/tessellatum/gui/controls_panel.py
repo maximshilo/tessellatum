@@ -63,7 +63,7 @@ from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME,
 from tessellatum.core.paints import distinct, paints_text, parse_paints
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, Handling
+from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, EDGES, SMOOTH, Handling
 from tessellatum.core.print_size import CUSTOM as CUSTOM_PAPER
 from tessellatum.core.print_size import MM_PER_INCH, PAPERS, PaperFormat, custom_paper, print_scale
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -111,7 +111,7 @@ SUBSECTION_INDENT = 12  # how much further in a subsection's settings start (the
 FLASH_MS = 1500  # how long a setting found stays outlined
 PAGE_SECTIONS = {
     settings.SOURCE: (PICTURE, "Picture handling"),
-    settings.GENERATION: ("Difficulty", "Detail", "Faces and subject"),
+    settings.GENERATION: ("Difficulty", "Detail", "Shape", "Faces and subject"),
     settings.COLORS: ("Medium", "Look", "Source of colors", "Palette", "Mixing"),
     settings.DOCUMENT: ("Page", "Lines and numbers", "Tone", "Legend"),
 }
@@ -346,7 +346,7 @@ class ControlsPanel(QWidget):
             "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
             "fewest_paints": self.fewest_check,
             **self._switches,
-            "background": self.background_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
+            "background": self.background_combo, "edges": self.edges_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
             "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
         }
         self._lay_out(preset_row, colors_from_row)
@@ -507,6 +507,13 @@ class ControlsPanel(QWidget):
             self.background_combo.setItemData(index, term(BACKGROUND_TOOLTIPS[name]), Qt.ToolTipRole)
         self.background_combo.setCurrentText(AS_IS)
         self.background_combo.setToolTip(term(BACKGROUND_TOOLTIP))
+        # How the regions' boundaries run (Edges): on the Generation page beside the detail, since it shapes the regions.
+        self.edges_combo = SegmentedControl()
+        self.edges_combo.addItems(list(EDGES))
+        for index, name in enumerate(EDGES):
+            self.edges_combo.setItemData(index, term(settings.EDGES_TOOLTIPS[name]), Qt.ToolTipRole)
+        self.edges_combo.setCurrentText(SMOOTH)
+        self.edges_combo.setToolTip(term(settings.EDGES_TOOLTIP))
 
     def _build_export_options(self) -> None:
         """What the export dialog shows (see ``gui.export_dialog``): version, format, sheets, palette, resolution."""
@@ -696,6 +703,7 @@ class ControlsPanel(QWidget):
         for check in self._switches.values():
             check.toggled.connect(lambda _checked: self._on_switch_changed())
         self.background_combo.currentTextChanged.connect(lambda _name: self._save())
+        self.edges_combo.currentTextChanged.connect(lambda _name: self._on_switch_changed())
         self.look_combo.currentTextChanged.connect(lambda _name: self._on_look_changed())
 
     # -- Layout ----------------------------------------------------------
@@ -1263,6 +1271,7 @@ class ControlsPanel(QWidget):
             for name, check in self._switches.items():
                 check.setChecked(settings.choice(name).default)
             self.background_combo.setCurrentText(AS_IS)
+            self.edges_combo.setCurrentText(SMOOTH)
             self.look_combo.setCurrentText(looks.COLORS)
             self._look_colors = ()
             self._always_use = ()
@@ -1313,6 +1322,7 @@ class ControlsPanel(QWidget):
         for name, check in self._switches.items():
             self._store.setValue(settings.choice(name).key, check.isChecked())
         self._store.setValue(settings.choice("background").key, self.background_combo.currentText())
+        self._store.setValue(settings.choice("edges").key, self.edges_combo.currentText())
         self._store.setValue(settings.choice("look").key, self.look_combo.currentText())
         self._store.setValue(settings.choice("look_colors").key,
                              json.dumps([[name, list(rgb)] for name, rgb in self._look_colors]))
@@ -1394,6 +1404,9 @@ class ControlsPanel(QWidget):
             background = self._store.value(settings.choice("background").key)
             if background in BACKGROUNDS:
                 self.background_combo.setCurrentText(background)
+            edges = self._store.value(settings.choice("edges").key)
+            if edges in EDGES:
+                self.edges_combo.setCurrentText(edges)
             look = self._store.value(settings.choice("look").key)
             if look in looks.LOOKS:
                 self.look_combo.setCurrentText(look)
@@ -1444,6 +1457,7 @@ class ControlsPanel(QWidget):
             subject_in_color=self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},
             background=self.background_combo.currentText(),
+            edges=self.edges_combo.currentText(),
             look=self.look_combo.currentText(),
             look_colors=self._look_colors,
             always_use=self._always_use,
@@ -1497,6 +1511,7 @@ class ControlsPanel(QWidget):
             for name, check in self._switches.items():
                 check.setChecked(getattr(snapshot, name))
             self.background_combo.setCurrentText(snapshot.background)
+            self.edges_combo.setCurrentText(snapshot.edges)
             self.look_combo.setCurrentText(snapshot.look)
             self._look_colors = tuple(snapshot.look_colors)
             self._always_use = tuple(snapshot.always_use)
@@ -1826,6 +1841,7 @@ class ControlsPanel(QWidget):
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
             "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
+            "edges": self.edges_combo.currentText(),
             "legend_detail": self.legend_combo.currentText(),
             "subject_in_color": self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},

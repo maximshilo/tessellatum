@@ -4,6 +4,62 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.113] - 2026-12-18
+
+### Added
+- The wiki's Quality and Performance page scores Edges: Straight against Smooth on the benchmark and holdout images,
+  with its cost and where it shows (faces at Beginner).
+
+## [2.0.112] - 2026-12-18
+
+### Fixed
+- A page of Edges: Straight no longer keeps regions smaller than the smallest region: straightening cuts a region's
+  corners, which left some below the size the page promises (the lion at Medium: its smallest was under the Smooth
+  page's). They are merged into a neighbor as the region stage merges them, by the same weights (more room for the
+  faces and subject), and the sides left are still straight.
+
+## [2.0.111] - 2026-12-18
+
+### Added
+- The wiki's gallery shows a page in straight edges (the lion at Beginner); `docs/make_assets.py` makes it with the
+  gallery's other strips.
+
+## [2.0.110] - 2026-12-18
+
+### Changed
+- **Straightness** runs from 1 to 8 mm and is 3 by default (it was 1 to 15 and 5): measured on the lion, the portrait
+  and the roses, past about 3 mm a boundary between two junctions is already one side, so more changed almost nothing.
+- The Straight sides row counts a side where a page's line leaves its straight run by more than 2 pixels (it counted
+  the rounded corners of the lines too, nearly twice as many) and gives the middle side's length instead of how many are
+  short: on a busy page nearly every side is short, which told nothing.
+
+## [2.0.109] - 2026-12-18
+
+### Added
+- Edges: Straight is tested with everything it meets: a blank background (the cut-out's edge stays as cut), a look,
+  the detail brush, a page drawn larger and printed on sheets, and line art (its notice).
+- The benchmark takes `--edges Straight` and `--straightness` for a page of facets, scored as any page is.
+
+## [2.0.108] - 2026-12-18
+
+### Added
+- A page of Edges: Straight lists its **Straight sides** (how many its boundaries make, and how many are under 15 mm,
+  fiddly to mask with tape) and, on paper, the **Masking tape** along every boundary once, with the page facts on the
+  Analysis page.
+
+## [2.0.107] - 2026-12-18
+
+### Added
+- **Edges: Straight.** A new choice on the Generation page, in a Shape section beside Detail: Smooth, as every page
+  has been, or Straight, where every boundary between two regions is a few straight sides, so the regions are facets
+  to mask with tape or paint with crisp corners, like cut paper. Straightness sets how far a side may stray from the
+  boundary it replaces (1 to 15 mm on the printed page, 5 by default). Each boundary is simplified on its own, with
+  the junctions held, so two neighbors keep sharing one line; the regions are filled again inside the straight sides
+  and the brush's rule holds again, so no part of a facet is narrower than the brush. A cartoon's lines are its own and
+  stay, and the page says so; a boundary beside a blank background or ink is left as it is. Edits are made on the
+  facets. Smooth pages are exactly the pages they were. It works from the command line (`--set edges=Straight`) and the
+  API; projects keep it (project format 8; a project saved before it opens as Smooth).
+
 ## [2.0.106] - 2026-12-14
 
 ### Fixed

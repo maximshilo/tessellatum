@@ -41,6 +41,7 @@ from tessellatum.core.regions import (
     weight_map,
 )
 from tessellatum.core.boundaries import trace_boundaries
+from tessellatum.core.straight import straighten_regions
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, RenderedPage, ink_coverage, render_page
 from tessellatum.core.stages import Lazy, Result, Stage
 from tessellatum.core import strokes as brush
@@ -62,6 +63,13 @@ BACKGROUNDS = {AS_IS: WEIGHT_UNIT, SIMPLER: WEIGHT_UNIT // 2, SIMPLEST: WEIGHT_U
 MODEL_MISSING, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
     "subject-model-missing", "no-subject", "subject-fills-frame", "line-art"
 )
+# How a page's boundaries run (``Handling.edges``): as the picture's own curves, smoothed, or as straight sides: every
+# region a facet (see ``straight``). Line art's are its own lines, which a facet would leave: its page says so.
+SMOOTH, STRAIGHT = "Smooth", "Straight"
+EDGES = (SMOOTH, STRAIGHT)
+# How far a straight side may stray from the boundary it replaces, on paper, by default: a facet the size of a thumb.
+STRAIGHTNESS_MM = 3.0
+STRAIGHT_LINE_ART = "straight-line-art"
 # A color the painter always uses that isn't on the page (``Handling.always_use``): nothing in the picture is nearest
 # it, or it is within the margin of another of them.
 ALWAYS_UNUSED = "always-use-unused"
@@ -83,6 +91,8 @@ NOTICES = {
     IN_COLOR + FILLS_FRAME: "The subject fills the picture, so the whole page is in its colors' look: there is no "
                             "background to set apart.",
     IN_COLOR + LINE_ART: "Line art has no subject to cut out, so the whole page is in the look.",
+    STRAIGHT_LINE_ART: "Line art is drawn by its own lines, which straight edges would leave, so this page's edges are "
+                       "its own, as with Smooth.",
     ALWAYS_UNUSED: "Some of the colors you always use aren't on this page: no part of the picture is near enough to "
                    "them, or two of them are too close to tell apart.",
 }
@@ -134,6 +144,7 @@ STAGES = {
     "quantize": "Choosing the colors",
     "text": "Finding text",
     "regions": "Building the regions",
+    "straighten": "Straightening the edges",
     "edits": "Making your edits",
     "contours": "Outlining the regions",
     "render": "Placing the numbers and drawing the page",
@@ -309,6 +320,10 @@ class Handling:
     well, each where it brings the pixels it paints ``mix_gain_de00`` nearer on average and they are at least
     ``mix_min_share_pct`` of the picture (see ``quantize.mixed_palette``).
 
+    ``edges``, one of ``EDGES``: how the regions' boundaries run. Smooth, as the picture draws them; Straight, each a
+    few straight sides no further than ``straightness_mm`` from the boundary it replaces, the regions facets (see
+    ``straight``). On a picture drawn from its colors; line art keeps its own lines.
+
     And in what ``look`` (see ``looks``): the picture's colors mapped, after what is in it has been found, before its
     colors and regions are made of it; Colors, as it is. ``look_colors``, (name, RGB) each, are the colors the look is
     made with, as many as it takes (``looks.ANCHORS``): One paint's paint.
@@ -327,6 +342,8 @@ class Handling:
     strokes: tuple[DetailStroke, ...] = ()
     edits: tuple[RegionEdit, ...] = ()
     brush_px: float = BRUSH_PX
+    edges: str = SMOOTH
+    straightness_mm: float = STRAIGHTNESS_MM
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
     paints: tuple[tuple[str, tuple[int, int, int]], ...] = ()
@@ -402,6 +419,8 @@ class PageModel:
     left_blank: bool = False
     # Whether its subject was kept in color in its look (``Handling.subject_in_color``, the cut-out found).
     in_color: bool = False
+    # Whether its regions are facets (``Handling.edges`` Straight, made: not on line art, which keeps its own lines).
+    straight: bool = False
 
 
 @dataclass
@@ -759,6 +778,21 @@ def _edits_step(regions: _PageRegions, palette: tuple, picture: np.ndarray, *, m
                    picture, min_area_px, min_width_px)
 
 
+def _straighten_step(
+    regions: _PageRegions, levels: _Detail | None, *, tolerance_px: float, min_width_px: float, min_area_px: int,
+    colors: int,
+) -> _PageRegions:
+    """The straighten stage's step (see ``straight.straighten_regions``): ``regions`` with straight sides, the rest of
+    what the region stage made left as it was; a region cut below the smallest is merged as the region stage merges
+    it, by the weights ``levels`` gives."""
+    region_id_map, region_color = straighten_regions(
+        regions.region_id_map, regions.region_color, colors, tolerance_px, min_width_px, min_area_px,
+        None if levels is None else levels.weights,
+    )
+    _read_only(region_id_map, region_color)
+    return replace(regions, region_id_map=region_id_map, region_color=region_color)
+
+
 def _sketch_step(regions: _PageRegions, *, smoothing_px: float) -> list[np.ndarray]:
     """The sketch stage's step (see ``_sketch``): the lines of the background ``regions`` left blank."""
     return _sketch(regions.background, smoothing_px)
@@ -800,6 +834,7 @@ EDITS = Stage("edits", _edits_step, reads=frozenset({
     "handling.edits", "handling.mix_paints", "handling.paints", "handling.mix_gain_de00", "handling.mix_min_share_pct",
     "params.palette_margin_de00",
 }), cached=False)
+STRAIGHTEN = Stage("straighten", _straighten_step)
 SKETCH = Stage("sketch", _sketch_step)
 
 
@@ -1753,14 +1788,19 @@ def _seen(m: _Making) -> _Seen:
     # keyed as ``page`` is.
     line_art, ink_lines = detect_ink(m.image_bgr, resized, m.long_edge, m.handling.ink_gap_mm)
     drawn_by_ink = bool(m.handling.line_art and line_art.is_line_art and ink_lines.any())
+    notice = None
     ink_made = _ink_result(m.image_bgr, page, m.handling.ink_gap_mm, (line_art, ink_lines)) if drawn_by_ink else None
     # An anti-aliased edge is at least the pixels right beside the ink, however fine the page.
     halo_px = max(1.0, print_scale((w, h)).mm_to_px(ink.HALO_MM))
     m.report("ink")
 
+    # Line art is drawn by its own lines, which straight edges would leave: its page is as with Smooth, and says so.
+    if drawn_by_ink and m.handling.edges == STRAIGHT:
+        m.handling = replace(m.handling, edges=SMOOTH)
+        notice = STRAIGHT_LINE_ART
     # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
     # is, the same page, and says why (``GeneratedPage.notice``).
-    kept_made, notice = None, None
+    kept_made = None
     if m.handling.background == LEAVE_BLANK:
         m.stages.start("detect")
         kept_made = _kept_subject(m.image_bgr, page, drawn_by_ink, m.handling.strokes)
@@ -1865,9 +1905,18 @@ def _cut(m: _Making, seen: _Seen, picture_made: Result, palette_made: Result) ->
         seen.kept_made, settings=m.settings(), check_cancelled=m.check_cancelled, halo_px=seen.halo_px, paper=paper,
         min_area_px=min_area_px, min_width_px=min_width_px, thin_px=thin_px,
     )
+    _labels, palette_bgr, palette_mixes = palette_made.value
+    if m.handling.edges == STRAIGHT:
+        # The regions made, each boundary straightened and the brush's rule held again. The edits are made on the
+        # facets, so a recolor or a merge is a facet's, and a split the painter's own line.
+        m.begin("straighten")
+        regions_made = STRAIGHTEN.run(
+            _cache, m.image_bgr, regions_made, seen.levels_made, tolerance_px=print_scale((w, h), paper).mm_to_px(
+                m.handling.straightness_mm), min_width_px=min_width_px, min_area_px=min_area_px,
+            colors=len(palette_bgr),
+        )
     made = regions_made.value
     region_id_map, region_color = made.region_id_map, made.region_color
-    _labels, palette_bgr, palette_mixes = palette_made.value
     edit_outcomes, edit_footprints = (), ()
     if m.handling.edits:
         m.begin("edits")
@@ -2041,7 +2090,7 @@ def _assembled(m: _Making, asked: Handling, seen: _Seen, cut: _Cut, drawn: _Draw
         drawn_from_colors=seen.ink_made is None, mixes=[mixes[i] for i in order] if mixes else [],
         detail_areas=seen.levels.areas, detail_base=seen.levels.base, smoothing_areas=seen.levels.smoothing,
         edit_outcomes=cut.edit_outcomes, edit_footprints=cut.edit_footprints, sketch=drawn.sketch,
-        left_blank=seen.kept is not None, in_color=seen.in_color is not None,
+        left_blank=seen.kept is not None, in_color=seen.in_color is not None, straight=m.handling.edges == STRAIGHT,
     )
     m.stages.end()
     notice, fixed = seen.notice, m.handling.fixed_colors()

@@ -82,6 +82,26 @@ def metric_rows(measures) -> list[tuple[str, str]]:
     return rows
 
 
+def facet_rows(facets, paint: bool = True) -> list[tuple[str, str, str]]:
+    """``facets`` (``core.straight.Facets``), a page of straight edges' facts, as (name, value, tooltip) rows: its sides,
+    and with ``paint`` (on paper, where tape is used) the masking tape along them."""
+    rows = [(
+        translate("analysis", "Straight sides"),
+        translate("analysis", "{0:,} (the middle one {1:.1f} mm long)").format(facets.sides, facets.median_mm),
+        translate("analysis", "The straight sides the page's boundaries make, and how long the middle one is on the "
+                              "printed page: short ones are fiddly to mask with tape. Fewer regions (a lower "
+                              "Difficulty, a larger Smallest region) make fewer, longer ones."),
+    )]
+    if paint:
+        rows.append((
+            translate("analysis", "Masking tape"),
+            translate("analysis", "about {0:.1f} m").format(facets.tape_mm / 1000),
+            translate("analysis", "Tape along every boundary once, as masking each facet to paint it would take, "
+                                  "worked out on the printed page."),
+        ))
+    return rows
+
+
 def fact_rows(facts, paint: bool = True) -> list[tuple[str, str, str]]:
     """``facts`` (``core.page_facts.PageFacts``) as the Analysis page lists them: (name, value, tooltip) rows. Without
     ``paint`` (colored on a screen), the difficulty and the coloring time."""
@@ -236,9 +256,10 @@ class AnalysisPanel(QWidget):
     def facts(self):
         return self._facts
 
-    def show_facts(self, facts, paint: bool = True) -> None:
+    def show_facts(self, facts, paint: bool = True, facets=None) -> None:
         """Show ``facts`` (``core.page_facts.PageFacts``), the painting time and paint only with ``paint`` (on paper);
-        None hides them, until a page is measured."""
+        None hides them, until a page is measured. A page of straight edges adds its ``facets``
+        (``core.straight.Facets``)."""
         self._facts = facts
         while self.facts_layout.rowCount():
             self.facts_layout.removeRow(0)
@@ -248,7 +269,7 @@ class AnalysisPanel(QWidget):
         self.facts_note.setVisible(shown and not paint)
         if not shown:
             return
-        for name, value, tip in fact_rows(facts, paint):
+        for name, value, tip in fact_rows(facts, paint) + ([] if facets is None else facet_rows(facets, paint)):
             text = QLabel(value)
             text.setWordWrap(True)
             text.setTextInteractionFlags(Qt.TextSelectableByMouse)

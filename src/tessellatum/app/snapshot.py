@@ -19,7 +19,7 @@ from tessellatum.core import difficulty, looks, settings, swatches, tiling
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import AS_IS, Handling
+from tessellatum.core.pipeline import AS_IS, SMOOTH, Handling
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
 from tessellatum.core.edits import RegionEdit
 from tessellatum.core.framing import IDENTITY, Framing
@@ -77,7 +77,8 @@ def default_values(preset: str = difficulty.DEFAULT_PRESET, tone: str = DEFAULT_
 CHOICE_FIELDS = {
     "preset": "preset", "tone": "tone", "paper": "paper", "medium": "medium", "legend": "legend_detail",
     "colors_from": "colors_from", "paints": "paints", "mix": "mix_paints", "line_art": "line_art",
-    "detail": "detail", "text": "text", "background": "background", "legend_facts": "legend_facts", "look": "look",
+    "detail": "detail", "text": "text", "background": "background", "edges": "edges",
+    "legend_facts": "legend_facts", "look": "look",
     "look_colors": "look_colors", "subject_in_color": "subject_in_color", "fewest_paints": "fewest_paints",
     "always_use": "always_use",
 }
@@ -110,6 +111,7 @@ class DocumentSettings:
     detail: bool = True
     text: bool = True
     background: str = AS_IS
+    edges: str = SMOOTH  # how the regions' boundaries run: smooth, or straight sides (``core.straight``)
     look: str = looks.COLORS  # the colors the page is made in (``core.looks``)
     # The colors the look is made with, (name, (r, g, b)) each, a picked color's name empty: One paint's paint. Kept
     # whatever the look, as the paints are; a look takes as many as it needs, the rest from ``looks.anchors_for``.
@@ -221,7 +223,7 @@ class DocumentSettings:
         paints = self.paints_used()
         switches = {name: getattr(self, name) for name in SWITCHES}
         return Handling(
-            **switches, **self._owned(settings.HANDLING), background=self.background, look=self.look,
+            **switches, **self._owned(settings.HANDLING), background=self.background, edges=self.edges, look=self.look,
             look_colors=self.look_anchors(), subject_in_color=self.subject_in_color,
             strokes=self.framing.framed_strokes(self.strokes), edits=self.framing.framed_edits(self.edits),
             paints=paints, mix_paints=bool(paints) and self.mix, always_use=self.always_used(),

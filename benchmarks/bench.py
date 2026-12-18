@@ -112,6 +112,16 @@ def main(argv: list[str] | None = None) -> int:
         "look, since a page in grays against the picture in colors is all error",
     )
     run_p.add_argument(
+        "--edges",
+        choices=["Smooth", "Straight"],
+        default="Smooth",
+        help="the Edges choice every page is made with (from 2.0.107): Straight makes every region a facet, to its "
+        "Straightness (mm, --straightness); scored as any page is, against the picture",
+    )
+    run_p.add_argument(
+        "--straightness", type=float, default=None, help="Edges: Straight's Straightness in mm (the setting's default)"
+    )
+    run_p.add_argument(
         "--stability",
         action="store_true",
         help="also make a page from each of seven small changes to the picture (lightness, a JPEG re-encode, a 1 px "
@@ -228,7 +238,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "machine": _machine_info(),
                 "settings": {"threads": args.threads, "paper": args.paper, "background": args.background,
-                             "look": args.look, "stability": args.stability},
+                             "look": args.look, "edges": args.edges, "straightness": args.straightness,
+                             "stability": args.stability},
                 "cases": results,
             }
             (out_dir / "results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -266,6 +277,10 @@ def _run_case(
         cmd += ["--background", args.background]
     if args.look != "Colors":
         cmd += ["--look", args.look]
+    if args.edges != "Smooth":
+        cmd += ["--edges", args.edges]
+    if args.straightness is not None:
+        cmd += ["--straightness", str(args.straightness)]
     if args.stability:
         cmd += ["--stability"]
     try:
