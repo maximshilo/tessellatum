@@ -19,10 +19,19 @@ was: the cut of a subject is the subject's own, not a line to straighten.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from tessellatum.core import redraw
+from tessellatum.core.boundaries import straighten_boundaries
 from tessellatum.core.regions import _regions_from_labels, absorb_thin_parts
+
+# A side shorter than this is fiddly to mask with tape (about 15 mm; output-modes M8).
+SHORT_SIDE_MM = 15.0
+# How far a drawn line may stray from the straight sides that are counted in it, on the page's pixels: the staircase of
+# a facet's side, which the page's lines are smoothed off, never more than a pixel from it.
+_SIDE_PX = 1.0
 
 
 def straighten_regions(
@@ -50,3 +59,38 @@ def straighten_regions(
         if widened is not None:
             labels = widened
     return _regions_from_labels(labels, int(num_colors), 1)
+
+
+@dataclass(frozen=True)
+class Facets:
+    """What a page of facets asks of a painter who masks them: how many straight ``sides`` its boundaries have, how many
+    of them are ``short`` (under ``SHORT_SIDE_MM``, fiddly to tape), and ``tape_mm`` of masking tape along every
+    boundary once, on paper."""
+
+    sides: int
+    short: int
+    tape_mm: float
+
+
+def facet_facts(strokes: list[np.ndarray], size: tuple[int, int], px_per_mm: float) -> Facets:
+    """The facts of a page of facets, from the lines it draws (``PageModel.strokes``, in the page's pixels, ``size``
+    (width, height)): each line is a boundary between two regions, once, so the tape along them all is every boundary
+    masked once; its sides are the straight runs it makes within a pixel. The page's own edge is no boundary to tape."""
+    width, height = size
+    sides = short = 0
+    tape_px = 0.0
+    for stroke in strokes:
+        if len(stroke) < 2:
+            continue
+        x, y = stroke[:, 0], stroke[:, 1]
+        if (x <= 0.5).all() or (x >= width - 1.5).all() or (y <= 0.5).all() or (y >= height - 1.5).all():
+            continue  # along the page's edge
+        run = np.hypot(*np.diff(stroke, axis=0).T)
+        if run.sum() < 1e-9:
+            continue  # a dot
+        tape_px += float(run.sum())
+        simple = straighten_boundaries([stroke], _SIDE_PX)[0]
+        lengths = np.hypot(*np.diff(simple, axis=0).T)
+        sides += len(lengths)
+        short += int(np.count_nonzero(lengths < SHORT_SIDE_MM * px_per_mm))
+    return Facets(sides, short, tape_px / px_per_mm)

@@ -419,6 +419,8 @@ class PageModel:
     left_blank: bool = False
     # Whether its subject was kept in color in its look (``Handling.subject_in_color``, the cut-out found).
     in_color: bool = False
+    # Whether its regions are facets (``Handling.edges`` Straight, made: not on line art, which keeps its own lines).
+    straight: bool = False
 
 
 @dataclass
@@ -2082,7 +2084,7 @@ def _assembled(m: _Making, asked: Handling, seen: _Seen, cut: _Cut, drawn: _Draw
         drawn_from_colors=seen.ink_made is None, mixes=[mixes[i] for i in order] if mixes else [],
         detail_areas=seen.levels.areas, detail_base=seen.levels.base, smoothing_areas=seen.levels.smoothing,
         edit_outcomes=cut.edit_outcomes, edit_footprints=cut.edit_footprints, sketch=drawn.sketch,
-        left_blank=seen.kept is not None, in_color=seen.in_color is not None,
+        left_blank=seen.kept is not None, in_color=seen.in_color is not None, straight=m.handling.edges == STRAIGHT,
     )
     m.stages.end()
     notice, fixed = seen.notice, m.handling.fixed_colors()

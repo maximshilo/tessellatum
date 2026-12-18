@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.108] - 2026-12-18
+
+### Added
+- A page of Edges: Straight lists its **Straight sides** (how many its boundaries make, and how many are under 15 mm,
+  fiddly to mask with tape) and, on paper, the **Masking tape** along every boundary once, with the page facts on the
+  Analysis page.
+
 ## [2.0.107] - 2026-12-18
 
 ### Added

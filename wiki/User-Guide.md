@@ -306,6 +306,9 @@ answers, for the page as made (its region edits included):
   acrylic brushed on), with 20% to spare. Each color's own is in the palette inspector. With colors mixed from your
   paints, **Paints to have** lists how much of each paint the page takes, as itself and in the colors mixed from it,
   by the recipes' parts.
+- On a page of **Edges: Straight**, **Straight sides** (how many sides its boundaries make, and how many are under
+  15 mm, fiddly to mask with tape) and, on paper, **Masking tape**: the length of tape along every boundary once, on
+  the printed page.
 
 Coloring on a screen, the page facts are the difficulty and the **coloring time**: 12 seconds a region for a quick
 painter with a brush (not a fill tool), twice as long for a slow one; there is no paint to work out. Every number the
