@@ -555,6 +555,26 @@ records the resolution that prints it on this paper.
   there is no darkest black, and the color margin is at most 2.5 ΔE00, a little over what an eye tells apart side by
   side, so more of the picture's own shades stay on the legend.
 
+## Edges
+
+**Edges** (on the Generation page, under **Shape**) is how the regions' boundaries run.
+- **Smooth**, the default: the picture's own curves, smoothed.
+- **Straight**: every region a facet, its boundaries a few straight sides: shapes to mask with tape, or paint with
+  crisp corners, like cut paper. **Straightness** (1 to 15 mm on the printed page, 5 by default) is how far a side may
+  stray from the boundary it replaces: higher, fewer, longer sides and bolder facets, with more of the picture's own
+  shapes lost; lower, the picture's shapes in short sides. The brush's rule still holds, so no part of a facet is
+  narrower than the brush, and a small region stays a small polygon.
+
+It shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a
+thumb across rather than a few millimeters. It changes only the regions' shapes: the colors, the legend and the numbers
+are made as always, so the page is as hard to paint as its regions are small. A face is not kept from its colors alone
+at facet sizes; the page's printed face marks still draw its eyes and lips. A cartoon's lines are its own, so a page
+drawn from line art keeps them and says so. Next to a blank background the cut stays as it is cut. Region edits are
+made on the facets (recolor or merge a facet; a split is your own line), and the detail brush works as before.
+Straight pages export as every page does, to PNG, PDF and SVG. Edges and Straightness are kept in a project (a project
+saved before this opens with Smooth), and are set on the command line with `--set edges=Straight --set
+straightness_mm=6`.
+
 ## Look
 
 **Look** (under Colors) is the colors the page is made in.

@@ -122,7 +122,9 @@ def _strays(ids: np.ndarray, base: int, sides: np.ndarray, corners: np.ndarray) 
     return stray
 
 
-def scaled_regions(region_id_map: np.ndarray, size: tuple[int, int], smoothing_px: float) -> np.ndarray:
+def scaled_regions(
+    region_id_map: np.ndarray, size: tuple[int, int], smoothing_px: float, straight_px: float | None = None
+) -> np.ndarray:
     """``region_id_map`` drawn at ``size`` (width, height), each region filled inside its outline smoothed by
     ``smoothing_px`` as the page's lines are (see ``boundaries.region_outlines`` and ``fill``).
 
@@ -131,12 +133,16 @@ def scaled_regions(region_id_map: np.ndarray, size: tuple[int, int], smoothing_p
     side apart there, a corner apart only if they were neighbors there at all, so that no line drawn from it is
     missing between them and no two regions of a color come to meet. Pixels where they would go back to the region
     their middle falls in, as does every pixel of a region the smoothing left none of.
+
+    With ``straight_px``, the outlines are straightened (see ``boundaries.straighten_boundaries``) rather than
+    smoothed, and ``size`` may be the map's own: the regions are then filled inside their straight sides, a page's
+    facets (see ``straight``).
     """
     width, height = size
     h1, w1 = region_id_map.shape
     nearest = scaled_up(region_id_map, size)
     drawn = np.full((height, width), -1, dtype=np.int32)
-    outlines = region_outlines(region_id_map, smoothing_px)
+    outlines = region_outlines(region_id_map, smoothing_px, straight_px=straight_px)
     fill(list(outlines.values()), list(outlines.keys()), drawn, width / w1, height / h1)
     drawn = np.where(nearest < 0, -1, np.where(drawn < 0, nearest, drawn)).astype(np.int32)
 

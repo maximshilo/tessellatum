@@ -2274,6 +2274,74 @@ def first_leader(
     return -1
 
 
+@njit(cache=True, nogil=True)
+def douglas_peucker(xs, ys, starts, closed, fixed, tolerances, keep):
+    """Mark in ``keep`` the points of each path that Douglas-Peucker's simplification keeps (see
+    ``boundaries.straighten_boundaries``).
+
+    Path ``p`` is ``xs``/``ys[starts[p]:starts[p + 1]]``. The simplified path is the kept points in order, every point
+    left out within ``tolerances[p]`` of the segment between the kept points either side of it: a path's ends are always
+    kept (they are its junctions), and so is every point of a ``fixed`` path. A ``closed`` path, whose last point
+    repeats its first, is cut at the point farthest from its start and each half simplified, so that a closed loop
+    keeps a shape with no junction to hold it.
+    """
+    stack_lo = np.empty(1, dtype=np.int64)
+    stack_hi = np.empty(1, dtype=np.int64)
+    for p in range(starts.shape[0] - 1):
+        a, b = starts[p], starts[p + 1] - 1
+        keep[a] = True
+        keep[b] = True
+        if fixed[p]:
+            for i in range(a, b + 1):
+                keep[i] = True
+            continue
+        if b - a < 2:
+            continue
+        if stack_lo.shape[0] < b - a + 2:
+            stack_lo = np.empty(b - a + 2, dtype=np.int64)
+            stack_hi = np.empty(b - a + 2, dtype=np.int64)
+        top = 0
+        if closed[p]:
+            far, best = -1, 0.0
+            for i in range(a + 1, b):
+                d = (xs[i] - xs[a]) ** 2 + (ys[i] - ys[a]) ** 2
+                if d > best:
+                    far, best = i, d
+            if far < 0:
+                continue
+            keep[far] = True
+            stack_lo[0], stack_hi[0] = a, far
+            stack_lo[1], stack_hi[1] = far, b
+            top = 2
+        else:
+            stack_lo[0], stack_hi[0] = a, b
+            top = 1
+        while top > 0:
+            top -= 1
+            i, j = stack_lo[top], stack_hi[top]
+            if j - i < 2:
+                continue
+            x0, y0, dx, dy = xs[i], ys[i], xs[j] - xs[i], ys[j] - ys[i]
+            length2 = dx * dx + dy * dy
+            far, best = -1, tolerances[p] * tolerances[p]
+            for k in range(i + 1, j):
+                px, py = xs[k] - x0, ys[k] - y0
+                if length2 > 0.0:
+                    t = (px * dx + py * dy) / length2
+                    t = min(1.0, max(0.0, t))
+                else:
+                    t = 0.0
+                ex, ey = px - t * dx, py - t * dy
+                d = ex * ex + ey * ey
+                if d > best:
+                    far, best = k, d
+            if far >= 0:
+                keep[far] = True
+                stack_lo[top], stack_hi[top] = i, far
+                stack_lo[top + 1], stack_hi[top + 1] = far, j
+                top += 2
+
+
 def warm_up() -> None:
     """Compile (or load from cache) every kernel using tiny inputs.
 
@@ -2344,6 +2412,11 @@ def warm_up() -> None:
     fill_rings(
         np.array([0.0, 2.0, 2.0, 0.0]), np.array([0.0, 0.0, 2.0, 2.0]), np.array([0, 4], dtype=np.int64),
         np.array([0, 1], dtype=np.int64), np.ones(1, dtype=np.int32), 3, 3, np.zeros((3, 3), dtype=np.int32),
+    )
+    # The simplification of a page's lines to straight sides (see ``boundaries.straighten_boundaries``).
+    douglas_peucker(
+        np.array([0.0, 1.0, 2.0]), np.array([0.0, 0.5, 0.0]), np.array([0, 3], dtype=np.int64),
+        np.zeros(1, dtype=np.bool_), np.zeros(1, dtype=np.bool_), np.full(1, 0.1), np.zeros(3, dtype=np.bool_),
     )
     first_leader(
         1.0, 1.0, np.zeros(1, dtype=np.int64), np.zeros(1, dtype=np.int64), 1, 1, 0.5, np.zeros((3, 3), dtype=np.bool_),

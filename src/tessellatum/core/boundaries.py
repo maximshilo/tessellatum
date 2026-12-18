@@ -49,6 +49,12 @@ _OFF_PAGE = -3
 # into a stroke with nothing inside to paint; such a line is kept as it was traced.
 _MIN_LOOP_AREA_PX = 1.0
 
+# How far a straightened island's sides may stray, as a share of its width (``sqrt`` of what it encloses).
+ISLAND_TOLERANCE = 0.3
+
+# A closed line straightened keeps its traced shape if what it encloses falls below this share of what it enclosed.
+_KEEP_SHARE = 0.5
+
 # One pass of the smoothing is the kernel [step / 2, 1 - step, step / 2], which leaves
 # a wiggle alternating from point to point multiplied by 1 - 2 * step: half a step is
 # as far as a pass can go, and it wipes that wiggle out rather than turning it back on
@@ -174,6 +180,7 @@ def region_outlines(
     region_id_map: np.ndarray,
     smoothing_px: float | None = None,
     max_shift_px: float = MAX_SHIFT_PX,
+    straight_px: float | None = None,
 ) -> dict[int, list[np.ndarray]]:
     """Every region's outline, made of the page's lines: closed rings, by region id.
 
@@ -192,6 +199,10 @@ def region_outlines(
     ``max_shift_px``. Here its two ends go back on the junction, where the
     other boundaries meeting there end, so that the rings it joins meet them.
 
+    With ``straight_px``, each boundary is simplified to straight sides instead of smoothed, no side more than that
+    far from the crack it replaces (see ``straighten_boundaries``): a boundary between two regions is, but one beside
+    pixels in no region -- line art's ink, or a background left blank -- is kept as traced.
+
     Returns Nx2 float64 ``(x, y)`` arrays in page coordinates, for every region
     id on the map.
     """
@@ -200,16 +211,20 @@ def region_outlines(
         return {}
     height, width = ids.shape
     paths, corners, starts, degree = _crack_paths(ids)
-    if smoothing_px is None:
-        smoothing_px = smoothing_length_px((width, height))
-    traced = paths
-    paths = smooth_boundaries(paths, smoothing_px, max_shift_px, size=(width, height))
-
     first, last = corners[starts[:-1]], corners[starts[1:] - 1]
+    one, other = _beside(first, corners[starts[:-1] + 1], width + 1, ids, _OFF_PAGE)
+    traced = paths
+    if straight_px is not None:
+        # A boundary beside pixels in no region follows what is there, not a line: it stays as the cracks run.
+        paths = straighten_boundaries(paths, straight_px, fixed=(one == -1) | (other == -1))
+    else:
+        if smoothing_px is None:
+            smoothing_px = smoothing_length_px((width, height))
+        paths = smooth_boundaries(paths, smoothing_px, max_shift_px, size=(width, height))
+
     for index in np.flatnonzero((first == last) & (degree[first] >= 3)):
         paths[index] = paths[index].copy()
         paths[index][[0, -1]] = traced[index][0]
-    one, other = _beside(first, corners[starts[:-1] + 1], width + 1, ids, _OFF_PAGE)
     bordering: dict[int, list[int]] = {}
     for index, (a, b) in enumerate(zip(one.tolist(), other.tolist())):
         for side in (a, b):
@@ -331,6 +346,47 @@ def smooth_boundaries(
         crack if _is_closed(crack) and _enclosed_area(smooth) < _MIN_LOOP_AREA_PX else smooth
         for crack, smooth in zip(paths, smoothed)
     ]
+
+
+def straighten_boundaries(
+    paths: list[np.ndarray], tolerance_px: float, fixed: np.ndarray | None = None
+) -> list[np.ndarray]:
+    """``paths`` simplified to straight sides: Douglas-Peucker, each path alone, so that two regions sharing one go on
+    sharing it.
+
+    A path keeps only as many of its points as it takes for the line through them to stay within ``tolerance_px`` of
+    every point it had; the points kept are the traced crack corners themselves, so the line never leaves the two
+    pixels' neighborhood by more than the tolerance. A path's ends stay (they are its junctions, where the other
+    boundaries meeting there end too, so the page stays closed). The sides of two paths can cross each other where a
+    tolerance reaches across a narrow part; whoever fills the regions from the lines settles those (see ``straight``).
+
+    ``fixed`` (one bool per path) says which paths to leave as traced. A closed path, which has no junction to hold
+    it, is cut at its farthest point; and an island is straightened to its own size, to at most ``ISLAND_TOLERANCE``
+    of its width (``sqrt`` of what it encloses), so that a small one is a small polygon rather than a sliver or a blob.
+
+    Returns new Nx2 float64 arrays; ``tolerance_px`` of 0 or less returns ``paths``.
+    """
+    if not paths or tolerance_px <= 0:
+        return paths
+    counts = np.array([len(path) for path in paths], dtype=np.int64)
+    starts = np.concatenate([[0], np.cumsum(counts)]).astype(np.int64)
+    points = np.concatenate(paths)
+    closed = np.array([_is_closed(path) for path in paths])
+    skip = np.zeros(len(paths), dtype=bool) if fixed is None else np.asarray(fixed, dtype=bool)
+    keep = np.zeros(len(points), dtype=bool)
+    tolerances = np.full(len(paths), float(tolerance_px))
+    for index in np.flatnonzero(closed & ~skip):
+        tolerances[index] = min(tolerance_px, ISLAND_TOLERANCE * np.sqrt(_enclosed_area(paths[index])))
+    kernels.douglas_peucker(
+        np.ascontiguousarray(points[:, 0]), np.ascontiguousarray(points[:, 1]), starts, closed, skip, tolerances, keep,
+    )
+    straight = []
+    for index, path in enumerate(paths):
+        simple = path[keep[starts[index] : starts[index + 1]]]
+        if closed[index] and (len(simple) < 4 or _enclosed_area(simple) < _KEEP_SHARE * _enclosed_area(path)):
+            simple = path
+        straight.append(simple)
+    return straight
 
 
 def _path_neighbors(
