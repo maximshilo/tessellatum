@@ -421,6 +421,7 @@ def main() -> int:
     parser.add_argument("--look", default="Colors", help="the Look the page is made in, and scored against (2.0.70)")
     parser.add_argument("--edges", default="Smooth", help="the Edges choice the page is made with (2.0.107)")
     parser.add_argument("--straightness", type=float, default=None, help="Edges: Straight's Straightness in mm")
+    parser.add_argument("--make", default="Paint by numbers", help="the Make choice the page is made with (2.0.114)")
     parser.add_argument(
         "--stability",
         action="store_true",
@@ -517,6 +518,14 @@ def main() -> int:
         page_options["handling"] = dataclasses.replace(
             page_options.get("handling", Handling()), edges=args.edges, **straight
         )
+
+    if args.make != "Paint by numbers":
+        from tessellatum.core.pipeline import Handling
+
+        if "make" not in {field.name for field in dataclasses.fields(Handling)}:
+            print("this version has no Make", file=sys.stderr)
+            return 2
+        page_options["handling"] = dataclasses.replace(page_options.get("handling", Handling()), make=args.make)
 
     def run_once(collect_analysis: bool = False, picture: np.ndarray | None = None, edge: int | None = None):
         """Make the page, of ``picture`` at ``edge`` px if given (a changed picture, for its stability)."""
@@ -621,6 +630,20 @@ def main() -> int:
         slivers = bm.sliver_mask(page_data.region_id_map, brush_px) & ~corners
         quality["sliver_area_fraction"] = float(slivers.mean()) if slivers.size else 0.0
         quality["corner_tip_fraction"] = float(corners.mean()) if corners.size else 0.0
+        # Pieces a glazier could not cut (from 2.0.114): a deep inside curve or a ring, by the default cutting rules, on any
+        # page, so a page made as Stained glass is judged against the one that is not (a version without glass has none).
+        try:
+            from tessellatum.core import glass as glass_module
+        except ImportError:
+            glass_module = None
+        if glass_module is not None:
+            rules = glass_module.rules_for(
+                400.0 * print_scale.px_per_mm**2, print_scale.px_per_mm, 0.5
+            )
+            pieces = int(len(np.unique(page_data.region_id_map[page_data.region_id_map >= 0])))
+            failing = int(len(glass_module.failing_pieces(page_data.region_id_map, rules)))
+            quality["uncuttable_pieces"] = failing
+            quality["uncuttable_fraction"] = failing / pieces if pieces else 0.0
         quality.update(
             bm.band_regions(page_data.region_id_map, print_scale.mm_to_px(bm.BAND_WIDTH_BRUSHES * limits["brush_mm"]))
         )

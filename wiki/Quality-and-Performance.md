@@ -16,6 +16,34 @@ A page does four jobs, each measured by the benchmark harness (`benchmarks/QUALI
 Thresholds are physical: millimetres and points on the page's sheet (A4 by default, or another paper), converted to each
 page's pixels. The benchmark runs on A4; `--paper A3` or `A2` makes and measures every page for that sheet instead.
 
+### Make: Stained glass and Punch needle
+
+Make is a different kind of page, so the benchmark (`bench.py run --make`) scores it against the same pictures and by what
+the page is for: pieces a glazier can cut. Set `gl-main` against `gl-paint`, `gl-glass`, `gl-faux` and `gl-punch`, version
+2.0.119, the 22 benchmark images at Beginner, Medium and Realistic as previews on A4, 66 cases each (the machine was busy,
+so no speed is claimed). A page made as Paint by numbers is the page it was: all 66 came out pixel for pixel the same, and
+Faux stained glass has a paint page's regions and fidelity.
+
+| Over the 18 images that aren't bold-line cartoons (54 cases) | Beginner | Medium | Realistic |
+|---|---|---|---|
+| Pieces of glass, median (range) | 21 (8-27) | 20 (8-36) | 19 (4-30) |
+| Regions of the paint page | 354 | 597 | 1296 |
+| ΔE00 mean, glass / paint | 8.6 / 5.1 | 8.6 / 4.7 | 9.0 / 4.5 |
+| SSIM, glass / paint | 0.63 / 0.71 | 0.65 / 0.72 | 0.65 / 0.73 |
+
+Of the 1,025 pieces, 1 can't be cut from a sheet (a deep inside curve), against 3,025 of 47,713 on the paint pages of the same
+cases. No region is smaller than the page's smallest, and slivers fall from 0.63% of the page to 0.01%. The price is the
+resemblance (a 20-piece page can't follow a picture as a 600-region page does) and small faces: 16 face features are
+missing on three pages (a dark painting that is four pieces, the labrador, the lock keeper), against none on paint, since
+no piece is smaller than 400 mm² and a small face keeps its face marks only. The Difficulty hardly moves a glass page on A4,
+because the limits dominate; a bigger sheet gives more pieces. The four bold-line cartoons keep their own lines (they are
+made to paint by numbers, with a notice). On the 10 holdout images (30 cases, judged once on the
+final code) the same holds: 24 cases are made as glass (the poster's lettering and the comics page keep their own lines),
+1 piece of 511 can't be cut against 1,461 of 30,398 on paint, the pieces are 18 to 21 at the median, ΔE00 is 9.7 to 10.4 against
+4.4 to 5.2 on paint, and paint pages are again unchanged (30 of 30). Face features are lost in 9 of the 24 cases (48 in all),
+most on a group portrait (31) and a cat asleep (11), and the cartoon beaver, which isn't taken for line art, loses its
+outlines to the cutting limits: keep Paint by numbers, or a larger sheet, where a small face matters.
+
 ## The benchmark harness
 
 `benchmarks/bench.py` runs any git ref, or the working tree, over the 22 benchmark images (fifteen photographs,

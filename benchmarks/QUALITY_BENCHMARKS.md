@@ -317,6 +317,77 @@ Grays at Medium on the 13 pictures with a subject to cut out: the background 99.
 median 3.0 ΔE00 from the color page's, above 4 on five (the brick facade 5.7, the still life 4.8, the cats 4.5, the
 Swiss castle 4.4, the lock keeper 4.2); regions −37% to +4%.
 
+### Stained glass and punch needle
+
+**Make** (stained-glass plan, 2.0.114-2.0.119) makes the page as something other than paint by numbers, and the page is
+judged by what that thing needs, not by how finely it resembles the picture (`bench.py run --make`):
+
+- **Stained glass**: every piece can be cut from a sheet of glass. No piece is narrower than the narrowest piece
+  (10 mm) or smaller than the smallest (400 mm²), and none has an inside curve deeper than half its opening or
+  another piece inside it (a glazier's wheel can't follow one): the page cuts such a piece in two, a line across
+  the curve. The limits are stated approximations (no one publishes minimums) and settings.
+- **Faux stained glass**: the page as the Difficulty makes it, drawn as a pattern (lead-width lines, unbroken). Its
+  regions and fidelity are a paint page's, pixel for pixel.
+- **Punch needle**: the page at the size of a loop (10 mm brush, regions two loops by two), printed mirrored.
+
+What good looks like for glass, in addition to the properties of every page (a glass page is judged on slivers,
+undersized regions, labels and the palette as any):
+
+- **Cuttable**: no piece a glazier couldn't cut (a deep inside curve, a hole with another piece in it).
+- **Few small pieces**: no piece under the smallest piece or the narrowest; the page's slivers (against its own brush,
+  the narrowest piece) near 0.
+- **Resemblance as far as the limits allow**: a page of 10 to 40 pieces can't match a picture as a page of 600
+  regions does, so its ΔE00 and SSIM are read against the other makes at the same size and not against a paint
+  page's; faces and the subject keep their face marks (ink), not their regions.
+- **Line art is kept as it is** (a bold-line cartoon keeps its own lines): the page is made to paint by numbers and
+  says so; it is not judged as glass.
+- **The same paint page** when Make is Paint by numbers or Faux stained glass: pixel for pixel the page before
+  Make (`tests/test_glass.py`, and the benchmark's page hashes).
+
+| metric | what it measures | target |
+|---|---|---|
+| uncuttable | share of the page's regions a glazier couldn't cut, by the default cutting rules (`uncuttable_fraction`; `uncuttable_pieces` counts them) | 0 on a page made as Stained glass, but for the cases that are line art (made to paint) |
+| undersized | regions smaller than the page's smallest region | 0 |
+| slivers | see Paintable | ≤ 1% |
+| ΔE00, SSIM | see Resembles | informational against the paint page |
+| page = paint page | pages made as Paint by numbers or Faux, against the version before | identical (0 pixels differ) |
+
+Measured at preview on the 22 benchmark images at Beginner, Medium and Realistic on A4 (66 cases per make; the machine was
+busy, so no timing is claimed). Four are bold-line cartoons and comics, which keep their own lines and are made to paint
+by numbers as the page says, so the stained glass figures below are over the other 18 images (54 cases):
+
+| | Beginner | Medium | Realistic |
+|---|---|---|---|
+| pieces, median (range) | 21 (8-27) | 20 (8-36) | 19 (4-30) |
+| paint-by-numbers regions, median | 354 | 597 | 1296 |
+| ΔE00 mean, glass / paint | 8.6 / 5.1 | 8.6 / 4.7 | 9.0 / 4.5 |
+| SSIM mean, glass / paint | 0.63 / 0.71 | 0.65 / 0.72 | 0.65 / 0.73 |
+
+- **Cuttable:** 1 piece of 1,025 can't be cut (the lion at Realistic), against 3,025 of 47,713 (6.3%) on the paint pages
+  of the same cases. Before the cut step, 13.1% of a glass page's pieces failed (measured at A3 when it was built).
+- **Undersized regions:** 0 on glass and punch needle. **Slivers:** 0.01% of the page, against 0.63% on paint.
+- **Paint by numbers and Faux stained glass:** all 66 pages of Paint by numbers are pixel for pixel the page before Make
+  (the benchmark's page hashes); Faux has the same regions and the same fidelity.
+- **The Difficulty hardly moves a glass page on A4**: the limits (10 mm, 400 mm²) dominate, so Beginner, Medium and
+  Realistic give 19 to 21 pieces. The sheet's size is what gives more pieces (the limits are physical), as does a
+  smaller Smallest piece.
+- **Face features:** 16 of the faces' features (eyes, noses, mouths) are not on 3 of the pages (Juan de Pareja, a dark
+  painting that is 4 pieces at Realistic; the labrador; the lock keeper), against 0 on paint: a piece can't be
+  smaller than 400 mm², so a small face is its face marks (ink) alone. It is the price of the limits, named here and
+  not tuned away.
+- **Punch needle** (10 mm loop): the same limits, so the same pages (median 19 pieces) without the cutting.
+
+On the 10 holdout images (30 cases, `gh-main`, `gh-paint`, `gh-glass`, `gh-punch`, judged once on the final code), 24 cases
+are made as glass (the poster's lettering and the comics page keep their own lines, as line art does; the cartoon beaver
+is made as glass, since it isn't taken for line art): 1 piece of 511 can't be cut, against 1,461 of 30,398 on the paint pages
+of the same cases; the pieces are 18 to 21 at the median (9 to 36), ΔE00 9.7 to 10.4 against 4.4 to 5.2 on paint, slivers 0.01%
+against 0.76%, and no region is undersized. Paint pages are again pixel for pixel the page before Make (30 of 30). The face
+features lost are 48 in 9 of the 24 cases, the most on the group portrait (31) and the cat asleep (11); the cartoon beaver loses
+6, its thin outlines having become regions a piece has to cover.
+
+Known limits: the resemblance (ΔE00 about 4 more than paint) and the face features are what a cuttable page gives up;
+a bigger sheet or a smaller Smallest piece gives them back, as far as the glass allows.
+
 ## At the levels
 
 The five levels (0.1.52) give pages many times as many regions as the presets before them (median preview at 1100 px:

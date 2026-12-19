@@ -431,6 +431,10 @@ METRICS = (
     Metric("text_cer_painting", "text CER painting ↓", "{:.2f}", "resembles", "lower", sigma=0.0096, sigma_export=0.017),
     Metric("labels_on_text", "labels on text ↓", "{:d}", "clean drawing", "lower", sigma=1.3, sigma_export=2.7, target=Target(0)),
     Metric("undersized_regions", "undersized ↓", "{:d}", "paintable", "lower", sigma=0.0, sigma_export=0.0),
+    # Pieces a glazier could not cut (stained-glass T9, 2.0.114): the share of the page's regions with a deep inside curve or a
+    # hole, by the default cutting rules, on any page. It informs; a page made as Stained glass is judged by it being 0.
+    Metric("uncuttable_fraction", "uncuttable ↓", "{:.1%}"),
+    Metric("uncuttable_pieces", "uncuttable pieces ↓", "{:d}"),
     Metric("ink_fraction", "ink", "{:.1%}"),
     # Stability (foundations C2, `run --stability`): how much the page of a picture changed a little differs from its
     # page, over seven small changes. Measured to know where the pipeline stands; it informs only, until a decision to

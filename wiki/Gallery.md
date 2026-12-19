@@ -29,6 +29,11 @@ all the colors; the sky and the street are paper, sketched in light lines with n
 shapes to mask with tape. Made at Beginner, where the regions are large enough for the sides to show.
 ![Lion, in straight edges](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/photo-straight-edges.jpg)
 
+**Stained glass.** Make: Stained glass makes a pattern of pieces a glazier can cut: none narrower than 10 mm or smaller
+than 400 mm², and a piece with a deep inside curve is cut in two. Each piece is numbered with its place and its glass's
+letter (12B), and the color guide shows the panel as it will look, with its lead.
+![Lion, as stained glass](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/photo-stained-glass.jpg)
+
 ## Paintings
 
 **A portrait.** Face detection keeps the eyes, nose and mouth, and the skin settles into a few large tones.
