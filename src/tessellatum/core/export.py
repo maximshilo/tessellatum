@@ -42,7 +42,7 @@ from tessellatum.core.legend import (
 )
 from tessellatum.core.painting import Painting, Version, tint_rgb, value_rgb
 from tessellatum.core.print_size import A4, MM_PER_INCH, PT_PER_INCH, PaperFormat, legend_paper, print_scale
-from tessellatum.core.render import PageDrawing, number_origin
+from tessellatum.core.render import LEAD_GRAY, PageDrawing, number_origin
 
 # The space between the page and the legend in a PNG, on paper.
 LEGEND_GAP_MM = 6.0
@@ -298,6 +298,7 @@ def _page_content(
         colors = painting.palette_rgb if version is Version.COMPLETED else [value_rgb(c) for c in painting.palette_rgb]
         ops += _fill_ops(painting, colors, scale.px_per_mm, drawing.style.line_smoothing_mm, paper)
         ops += _picture_ink_ops(drawing, darken=False)
+        ops += _lead_ops(drawing, scale.px_per_mm)
     elif version is Version.TINTED:
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
         multiply = document.add(b"<< /Type /ExtGState /BM /Multiply >>")
@@ -347,6 +348,20 @@ def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> 
         ops += [_disk(x + 0.5, y + 0.5, dot) for _, (x, y) in leaders]
         ops.append("Q")
     return ops + _number_ops(drawing, drawing.labels)
+
+
+def _lead_ops(drawing: PageDrawing, px_per_mm: float) -> list[str]:
+    """The finished lead of a pattern of pieces over the color guide, in its pixels: the page's lines, ``style.lead_mm``
+    wide, in the lead's gray (see ``painting.completed``); nothing on any other page."""
+    style = drawing.style
+    if not style.pattern or not drawing.strokes:
+        return []
+    width = max(style.min_line_width_px, style.lead_mm * px_per_mm)
+    ops = [f"q 1 J 1 j {_num(width)} w {_gray(LEAD_GRAY)} G"]
+    for group in _stroke_groups(drawing.strokes, width, _cell_scale(drawing.size)):
+        ops += [_path(group, offset=0.5), "S"]
+    ops.append("Q")
+    return ops
 
 
 def _number_ops(drawing: PageDrawing, labels: Sequence) -> list[str]:

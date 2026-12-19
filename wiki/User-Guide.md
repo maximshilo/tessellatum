@@ -568,11 +568,20 @@ records the resolution that prints it on this paper.
   curve, or to leave a hole, so a piece with a curve deeper than **Deepest inside curve** of its opening (half as
   deep as wide by default; curves under 5 mm are left), or with another piece inside it, is cut in two by a straight
   line across the curve, or from the hole to the edge: one more line of the pattern, and a piece more. The colors,
-  the numbers and the legend are the page's. No one publishes minimum sizes, so these limits are cautious starting
+  the legend is the page's. No one publishes minimum sizes, so these limits are cautious starting
   points to set to the glass and the cutter you have. The **Glass pieces** section on the Generation page opens
   with Stained glass; it is folded for the other choices.
 - **Faux stained glass**: the page as the Difficulty makes it, for painting on a pane with liquid leading: no limits
   on the pieces and none cut.
+
+**The pattern.** On both, the lines print at the width of the lead, **Pattern line** (1.6 mm; Line width stands aside),
+and they run unbroken under the marks a face prints, since a glazier's cut doesn't end there. On Stained glass each
+piece is numbered by its place on the page, reading like a book, with its glass's letter beside it: **12B** is the
+twelfth piece, cut from glass B.
+
+**The color guide.** Show > **Completed** is, on a pattern, the panel as it will look: each piece in its glass, with
+the finished lead drawn over it, **Finished lead** wide (4 mm). It exports like any version, as PNG or PDF, tiled
+over sheets too. **Values** shows the same panel in grays.
 
 Faces and the subject get no smaller pieces in glass (Face and subject detail stands aside): at the size of a piece of
 glass a face is a few pieces, and is not kept from its colors alone. A cartoon's lines are its own, so a page drawn

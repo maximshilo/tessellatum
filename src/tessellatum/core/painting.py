@@ -11,6 +11,8 @@ from the same regions, palette and ink as the page:
   It is the painting the benchmarks score (``benchmarks/QUALITY_BENCHMARKS.md``),
   but for the letters' own tones round their outline, laid over the paint
   rather than over white.
+  On a pattern of glass pieces it is the **color guide**: the finished lead, ``PageStyle.lead_mm`` wide, is drawn over
+  the paint, as the panel will look.
 - **Tinted**: the page with its colors laid on faintly, as a wash
   ``TINT_OPACITY`` of the way from white to the paint, and the lines, numbers
   and ink showing through it as they would through a translucent paint: the
@@ -35,7 +37,7 @@ import numpy as np
 from PIL import Image
 
 from tessellatum.core.color import value_gray
-from tessellatum.core.render import PAPER
+from tessellatum.core.render import LEAD_GRAY, PAPER
 
 # How far the tinted version's wash goes from white to the paint. A wash multiplies the page, which keeps the ratio of
 # every gray on it to the paper round it, so the lines and numbers stand out from a wash as they do from paper, only
@@ -61,7 +63,7 @@ class Version(Enum):
 _DESCRIPTIONS = {
     Version.PAGE: "The coloring page as it prints: lines and numbers, ready to paint.",
     Version.COMPLETED: "The page painted in: every region in its legend color, the lines and numbers covered, "
-    "the picture's printed ink on top.",
+    "the picture's printed ink on top. On a stained glass pattern, the color guide: the finished lead over the glass.",
     Version.TINTED: "The page with its colors laid on faintly, the lines and numbers showing through: "
     "a guide to paint from.",
     Version.LINES: "The page's lines without its numbers: to trace onto a canvas, or to paint from the picture.",
@@ -85,6 +87,9 @@ class Painting:
     palette_rgb: list[tuple[int, int, int]]
     ink: np.ndarray
     ink_gray: int
+    # The finished lead of a pattern of pieces, as ``render.ink_coverage`` gives it: laid over the paint and the ink of
+    # the completed painting, which is then the color guide of a panel. None on any other page.
+    lead: np.ndarray | None = None
 
     def paint(self) -> np.ndarray:
         """HxWx3 uint8: every region in its paint, white paper in none."""
@@ -110,6 +115,9 @@ def completed(painting: Painting) -> Image.Image:
         coverage = painting.ink[inked].astype(np.float64)[:, None] / PAPER
         under = painted[inked].astype(np.float64)
         painted[inked] = np.rint(under + (painting.ink_gray - under) * coverage).astype(np.uint8)
+    if painting.lead is not None and painting.lead.any():
+        coverage = painting.lead.astype(np.float64)[..., None] / PAPER
+        painted = np.rint(painted + (LEAD_GRAY - painted.astype(np.float64)) * coverage).astype(np.uint8)
     return Image.fromarray(painted, "RGB")
 
 

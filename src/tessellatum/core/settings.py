@@ -332,6 +332,10 @@ SETTINGS: tuple[Setting, ...] = (
         "width: the width of the lead or the leading between the pieces, drawn on the pattern. About 1.6 mm for lead "
         "came, 0.8 for copper foil, 2 to 3 for liquid leading on a pane.",
     ),
+    Setting(
+        "lead_mm", STYLE, LINES, "Finished lead", "mm", 1.0, 8.0, 0.5,
+        "With Make: Stained glass or Faux stained glass: how wide the lead is drawn over the colors in the Completed version, the color guide: the panel as it will look once leaded. Lead came is about 4 mm wide (3/16 in), copper foil under 1, liquid leading 2 to 3.",
+    ),
     _gray("line_gray", "Line gray", "How dark the lines print, as a lightness: 0 is black, 100 white."),
     _gray(
         "label_gray", "Number gray",
@@ -625,6 +629,8 @@ _SLIDER_META: dict[str, tuple] = {
                             _unless("detail", ONLY_WITH_DETAIL)),
     "line_width_mm": (DOCUMENT, "Lines and numbers", PRECISE, LENGTH, ("outline", "stroke", "line thickness"),
                       lambda chosen: _on_a_pattern_instead(chosen)),
+    "lead_mm": (DOCUMENT, "Lines and numbers", PRECISE, LENGTH, ("lead", "came", "finished", "leading", "color guide"),
+                _on_a_pattern),
     "pattern_line_mm": (DOCUMENT, "Lines and numbers", PRECISE, LENGTH,
                         ("lead", "came", "foil", "leading", "glass", "stained glass", "line thickness"), _on_a_pattern),
     "line_gray": (DOCUMENT, "Tone", ADVANCED, LIGHTNESS, ("line darkness", "ink"), None),

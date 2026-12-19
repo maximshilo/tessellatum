@@ -421,3 +421,73 @@ def test_the_pattern_line_is_a_setting_that_stands_in_for_line_width_on_a_patter
     assert pattern.disabled_reason({"make": GLASS}) is None and pattern.disabled_reason({"make": FAUX_GLASS}) is None
     assert width.disabled_reason({"make": GLASS}) == settings.NOT_ON_A_PATTERN
     assert width.disabled_reason({"make": PAINT}) is None
+
+
+# -- the color guide: the completed painting under the finished lead (T5) -----------------------------------------------
+def _guide(page):
+    from tessellatum.core.painting import Version, render_version
+
+    return np.asarray(render_version(Version.COMPLETED, page.page, page.painting))
+
+
+def _without_lead(page):
+    import dataclasses
+
+    from tessellatum.core.painting import completed
+
+    return np.asarray(completed(dataclasses.replace(page.painting, lead=None)))
+
+
+def test_a_pattern_has_a_finished_lead_over_its_colors_and_another_page_has_none():
+    glass_page, faux, paint = (_page(Handling(make=m)) for m in (GLASS, FAUX_GLASS, PAINT))
+    assert paint.painting.lead is None
+    for page in (glass_page, faux):
+        assert page.painting.lead is not None and page.painting.lead.any()
+
+
+def test_the_color_guide_shows_each_piece_in_its_glass_under_a_lead_in_the_leads_gray():
+    from tessellatum.core.render import LEAD_GRAY
+
+    page = _page(Handling(make=GLASS))
+    guide, plain = _guide(page), _without_lead(page)
+    solid, away = page.painting.lead == 255, page.painting.lead == 0
+    assert solid.any() and (guide[solid] == LEAD_GRAY).all()
+    assert np.array_equal(guide[away], plain[away])  # a pixel the lead doesn't touch is the completed painting's own
+
+
+def test_a_wider_finished_lead_covers_more_and_the_guide_of_paint_by_numbers_is_unchanged():
+    narrow = _page(Handling(make=GLASS), style=pipeline.PageStyle(lead_mm=2.0))
+    wide = _page(Handling(make=GLASS), style=pipeline.PageStyle(lead_mm=6.0))
+    assert (wide.painting.lead > 0).sum() > (narrow.painting.lead > 0).sum()
+    paint = _page(Handling())
+    assert np.array_equal(_guide(paint), _without_lead(paint))
+
+
+def test_a_pattern_runs_its_lines_unbroken_under_the_marks_a_face_prints():
+    # A painted page ends a line where it meets the ink it prints (a mark in a face is one); a pattern's line is the
+    # glazier's cut and doesn't: its boundaries are traced as if no ink were printed.
+    from tessellatum.core.boundaries import trace_boundaries
+
+    page = _page(Handling(make=GLASS))
+    ids = page.analysis.region_id_map
+    unbroken = trace_boundaries(ids, smoothing_px=page.model.style.smoothing_px(page.page.size))
+    assert sum(len(s) for s in page.model.strokes) == pytest.approx(sum(len(s) for s in unbroken), rel=0.02)
+
+
+def test_the_finished_lead_is_a_setting_that_goes_with_a_pattern():
+    lead = settings.setting("lead_mm")
+    assert lead.disabled_reason({"make": PAINT}) == settings.ONLY_WITH_A_PATTERN
+    assert lead.disabled_reason({"make": GLASS}) is None and lead.disabled_reason({"make": FAUX_GLASS}) is None
+
+
+def test_the_exported_color_guide_strokes_the_lead_and_paint_by_numbers_none():
+    from tessellatum.core import export
+    from tessellatum.core.painting import Version
+    from tessellatum.core.render import LEAD_GRAY
+
+    glass_page, paint = _page(Handling(make=GLASS), vector=True), _page(Handling(), vector=True)
+    assert export._lead_ops(paint.drawing, 5.0) == []
+    ops = export._lead_ops(glass_page.drawing, 5.0)
+    assert ops and ops[0].startswith("q 1 J 1 j") and ops[-1] == "Q" and any(op.endswith(" S") or op == "S" for op in ops)
+    guide = np.asarray(export.rasterize(glass_page.drawing, 100, Version.COMPLETED, glass_page.painting).convert("RGB"))
+    assert (np.abs(guide.astype(int) - LEAD_GRAY).max(axis=2) <= 2).sum() > 500  # lead's gray, in quantity
