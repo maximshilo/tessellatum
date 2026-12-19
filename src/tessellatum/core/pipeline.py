@@ -1201,6 +1201,7 @@ def draw_page(
         palette_rgb=model.palette_rgb,
         ink=rendered.picture_ink,
         ink_gray=rendered.drawing.ink_gray,
+        lead=_lead(style, (w, h), rendered.strokes),
     )
     if progress_callback is not None:
         progress_callback(_STAGE_PROGRESS["render"])
@@ -2037,6 +2038,12 @@ class _Drawn:
     used_mixes: list
 
 
+def _lead(style: PageStyle, size: tuple[int, int], strokes) -> np.ndarray | None:
+    """The finished lead of a pattern of pieces (see ``Painting.lead``): its lines drawn ``style.lead_mm`` wide; None on
+    any other page."""
+    return ink_coverage(size, strokes, style.lead_width_px(size)) if style.pattern and strokes else None
+
+
 def _numbered(region_id_map: np.ndarray, region_color: np.ndarray, printed: np.ndarray | None, pieces: bool = False
               ) -> tuple[list[Region], list[int], dict[int, int]]:
     """The regions of ``region_id_map`` (see ``extract_regions``), their colors renumbered from 0 as they are used. With
@@ -2124,6 +2131,7 @@ def _assembled(m: _Making, asked: Handling, seen: _Seen, cut: _Cut, drawn: _Draw
         palette_rgb=[(int(b[2]), int(b[1]), int(b[0])) for b in palette_bgr[order]],
         ink=rendered.picture_ink,
         ink_gray=rendered.drawing.ink_gray,
+        lead=_lead(m.style, (w, h), rendered.strokes),
     )
     palette_rgb = painting.palette_rgb[: len(used)]
     in_faces, in_subject, _both = (None, np.zeros((h, w), dtype=bool), None) if seen.found_made is None else \

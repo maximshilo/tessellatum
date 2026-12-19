@@ -84,6 +84,10 @@ LINE_WIDTH_MM_STEP = 0.05
 MIN_LINE_WIDTH_PX = 1.0
 # How wide the lines of a pattern of pieces print by default: lead came is about 1.6 mm on a pattern, copper foil 0.8.
 PATTERN_LINE_MM = 1.6
+# How wide the lead of a finished panel is, drawn over the colors of the color guide: lead came 4 mm (3/16 in) is common.
+LEAD_MM = 4.0
+# The gray the finished lead is drawn in: lead is a dark gray, not black.
+LEAD_GRAY = 50
 
 # The line layer is drawn on a grid this many times finer than the page and
 # averaged back down. That is what anti-aliases it, and what lets a line be a
@@ -150,6 +154,7 @@ class PageStyle:
     # lead or the leading, in place of ``line_width_mm``. Set by the pipeline from what the page is made as.
     pattern_line_mm: float = PATTERN_LINE_MM
     pattern: bool = False
+    lead_mm: float = LEAD_MM  # the finished lead, drawn over the color guide of a pattern (see ``painting.completed``)
     min_line_width_px: float = MIN_LINE_WIDTH_PX
     line_gray: int = LINE_GRAY
     label_gray: int = LABEL_GRAY
@@ -185,6 +190,10 @@ class PageStyle:
     def line_mm(self) -> float:
         """How wide the lines print on paper: the pattern's width on a pattern of pieces, else the page's."""
         return self.pattern_line_mm if self.pattern else self.line_width_mm
+
+    def lead_width_px(self, size: tuple[int, int]) -> float:
+        """How wide the finished lead is on a page of ``size`` (width, height) pixels."""
+        return max(self.min_line_width_px, self.scale(size).mm_to_px(self.lead_mm))
 
     def line_width_px(self, size: tuple[int, int]) -> float:
         """How wide a line is on a page of ``size`` (width, height) pixels."""
@@ -350,7 +359,11 @@ def render_page(
         raise ValueError("a page rendered before is reused only for the same strokes, size and style")
     inked = ink is not None and bool(ink.any())
     if strokes is None:
-        strokes = trace_boundaries(region_id_map, smoothing_px=style.smoothing_px(size), ink=ink if inked else None)
+        # A pattern's line is the glazier's cut: it runs unbroken under the marks the page prints in a face, which a
+        # painted page lets end a line, since the ink is one.
+        strokes = trace_boundaries(
+            region_id_map, smoothing_px=style.smoothing_px(size), ink=ink if inked and not style.pattern else None
+        )
     line_width = style.line_width_px(size)
     lines_only = reuse.line_ink if reuse is not None else ink_coverage(size, strokes, line_width)
     lettered = lettering is not None and bool(lettering.area.any())

@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.116] - 2026-12-19
+
+### Added
+- The color guide of a stained glass pattern: its Completed version shows each piece in its glass with the finished
+  lead drawn over it (Finished lead, 4 mm, in Lines and numbers, in the lead's dark gray), as the panel will look, on
+  screen, in the PNG and in the PDF, tiled over sheets too. Values shows the same panel in grays.
+
+### Changed
+- A pattern's lines run unbroken under the marks a face prints: a painted page lets its ink end a line, but a
+  glazier's cut doesn't end there.
+
 ## [2.0.115] - 2026-12-19
 
 ### Added
