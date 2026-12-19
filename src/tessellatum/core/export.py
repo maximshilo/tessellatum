@@ -325,7 +325,7 @@ def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> 
     and numbers (the lines version). The lines are a path or several, each within the cell budget (see
     ``PATH_CELL_BUDGET``); the sketch is too, under them."""
     style = drawing.style
-    line_width = style.line_width_mm * px_per_mm
+    line_width = style.line_mm * px_per_mm
     ops = [f"1 J 1 j {_num(line_width)} w"]
     if drawing.sketch:
         ops.append(f"{_gray(style.sketch_gray())} G")

@@ -47,7 +47,8 @@ def test_every_field_the_pipeline_takes_a_number_for_is_offered_or_set_otherwise
     # (``Choice.field``). The thinnest line and the leader's dot are drawing details, the detail strokes painted, the
     # region edits made by hand.
     chosen = {c.field.split(".", 1)[1] for c in settings.CHOICES if c.field}
-    otherwise = chosen | {"min_line_width_px", "leader_dot_ratio", "strokes", "edits"}
+    # ``pattern`` is what Make says: the pipeline sets it, a painter chooses Make.
+    otherwise = chosen | {"min_line_width_px", "leader_dot_ratio", "strokes", "edits", "pattern"}
     for owner in OWNERS.values():
         for field in dataclasses.fields(owner):
             assert field.name in offered | otherwise, field.name

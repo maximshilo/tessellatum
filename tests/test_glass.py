@@ -377,3 +377,47 @@ def test_the_sidebar_remembers_make(panel, tmp_path):
     assert second.make_combo.currentText() == GLASS and second.sections["Glass pieces"].is_expanded()
     for widget in (first, second):
         widget.deleteLater()
+
+
+# -- the pattern: its lines and its numbers (T4) -----------------------------------------------------------------------
+def test_a_piece_is_numbered_by_its_place_and_lettered_by_its_glass():
+    assert [glass.color_code(i) for i in (0, 1, 25, 26, 27, 51, 52)] == ["A", "B", "Z", "AA", "AB", "AZ", "BA"]
+    ids = np.full((6, 8), -1, np.int32)
+    ids[0:3, 4:8] = 7  # met first reading across the top: the piece at the top right
+    ids[0:3, 0:2] = 3
+    ids[4:6, 0:8] = 1
+    assert glass.piece_order(ids) == {3: 1, 7: 2, 1: 3}
+
+
+def test_a_glass_page_writes_each_piece_its_number_and_letter_and_a_paint_page_its_color():
+    page = _page(Handling(make=GLASS))
+    texts = [label.text for label in page.model.labels]
+    assert texts and all(text[:-1].isdigit() and text[-1].isalpha() for text in texts)
+    by_region = {label.region_id: label.text for label in page.model.labels}
+    assert len(set(by_region.values())) == len(by_region)  # no two pieces share a number
+    assert all(label.text.isdigit() for label in _page(Handling()).model.labels)
+
+
+def test_a_piece_keeps_its_number_on_the_page_drawn_larger():
+    page = _page(Handling(make=GLASS))
+    big = pipeline.draw_page(page, _picture(), 1200)
+    assert {l.region_id: l.text for l in big.model.labels} == {l.region_id: l.text for l in page.model.labels}
+
+
+def test_a_pattern_draws_its_lines_at_the_lead_width_and_a_painted_page_at_its_own():
+    glass_page, faux, paint = (_page(Handling(make=m)) for m in (GLASS, FAUX_GLASS, PAINT))
+    for page, pattern in ((glass_page, True), (faux, True), (paint, False)):
+        assert page.model.style.pattern is pattern
+    style = glass_page.model.style
+    assert style.line_mm == style.pattern_line_mm == 1.6 and paint.model.style.line_mm == paint.model.style.line_width_mm
+    # Wider lines leave less paper: more of the page is line.
+    assert np.asarray(glass_page.page).mean() < np.asarray(_page(Handling(make=GLASS), picture=_picture(),
+        style=pipeline.PageStyle(pattern_line_mm=0.6)).page).mean()
+
+
+def test_the_pattern_line_is_a_setting_that_stands_in_for_line_width_on_a_pattern():
+    pattern, width = settings.setting("pattern_line_mm"), settings.setting("line_width_mm")
+    assert pattern.disabled_reason({"make": PAINT}) == settings.ONLY_WITH_A_PATTERN
+    assert pattern.disabled_reason({"make": GLASS}) is None and pattern.disabled_reason({"make": FAUX_GLASS}) is None
+    assert width.disabled_reason({"make": GLASS}) == settings.NOT_ON_A_PATTERN
+    assert width.disabled_reason({"make": PAINT}) is None

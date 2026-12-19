@@ -325,6 +325,13 @@ SETTINGS: tuple[Setting, ...] = (
         "line_width_mm", STYLE, LINES, "Line width", "mm", LINE_WIDTH_MM_RANGE[0], LINE_WIDTH_MM_RANGE[1],
         LINE_WIDTH_MM_STEP, "How wide the lines print on the page.",
     ),
+    # The lines of a pattern of pieces (Make: Stained glass or Faux stained glass), in place of the page's own.
+    Setting(
+        "pattern_line_mm", STYLE, LINES, "Pattern line", "mm", 0.5, 3.0, 0.1,
+        "With Make: Stained glass or Faux stained glass: how wide the lines of the pattern print, in place of Line "
+        "width: the width of the lead or the leading between the pieces, drawn on the pattern. About 1.6 mm for lead "
+        "came, 0.8 for copper foil, 2 to 3 for liquid leading on a pane.",
+    ),
     _gray("line_gray", "Line gray", "How dark the lines print, as a lightness: 0 is black, 100 white."),
     _gray(
         "label_gray", "Number gray",
@@ -478,10 +485,20 @@ ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 ONLY_WITH_STRAIGHT = "Only with Edges: Straight."
 ONLY_WITH_GLASS = "Only with Make: Stained glass."
+ONLY_WITH_A_PATTERN = "Only with Make: Stained glass or Faux stained glass."
+NOT_ON_A_PATTERN = "Not with Make: Stained glass or Faux stained glass: see Pattern line."
 
 
 def _no_smaller_pieces(chosen: Mapping) -> str | None:
     return "Not with Make: Stained glass." if chosen.get("make") == GLASS else None
+
+
+def _on_a_pattern(chosen: Mapping) -> str | None:
+    return None if chosen.get("make") in (GLASS, FAUX_GLASS) else ONLY_WITH_A_PATTERN
+
+
+def _on_a_pattern_instead(chosen: Mapping) -> str | None:
+    return NOT_ON_A_PATTERN if chosen.get("make") in (GLASS, FAUX_GLASS) else None
 
 
 def _with_glass(chosen: Mapping) -> str | None:
@@ -606,7 +623,10 @@ _SLIDER_META: dict[str, tuple] = {
                        _unless("detail", ONLY_WITH_DETAIL)),
     "face_tone_step_de00": (GENERATION, "Faces and subject", ADVANCED, COLOR_DIFFERENCE, ("skin tones", "face tones"),
                             _unless("detail", ONLY_WITH_DETAIL)),
-    "line_width_mm": (DOCUMENT, "Lines and numbers", PRECISE, LENGTH, ("outline", "stroke", "line thickness"), None),
+    "line_width_mm": (DOCUMENT, "Lines and numbers", PRECISE, LENGTH, ("outline", "stroke", "line thickness"),
+                      lambda chosen: _on_a_pattern_instead(chosen)),
+    "pattern_line_mm": (DOCUMENT, "Lines and numbers", PRECISE, LENGTH,
+                        ("lead", "came", "foil", "leading", "glass", "stained glass", "line thickness"), _on_a_pattern),
     "line_gray": (DOCUMENT, "Tone", ADVANCED, LIGHTNESS, ("line darkness", "ink"), None),
     "label_gray": (DOCUMENT, "Tone", ADVANCED, LIGHTNESS, ("number darkness",), None),
     "leader_gray": (DOCUMENT, "Tone", ADVANCED, LIGHTNESS, ("leader darkness",), None),
@@ -922,6 +942,7 @@ SWITCHES = ("line_art", "detail", "text")
 INTERNAL_FIELDS = {
     "PageStyle.min_line_width_px": "the thinnest a line is drawn in pixels, from the page's resolution",
     "PageStyle.leader_dot_ratio": "the leader's dot, a fixed multiple of its width",
+    "PageStyle.pattern": "whether the lines are a pattern's (Make says: Stained glass or Faux stained glass)",
     "Handling.strokes": "the detail strokes, painted on the canvas with the detail brush rather than set",
     "Handling.edits": "the region edits, made on the page's regions by hand rather than set",
 }

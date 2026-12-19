@@ -258,6 +258,8 @@ class Region:
     interior_point: tuple[int, int]  # (x, y) safe point for a number label
     interior_radius: float  # px clearance at interior_point, used for font sizing
     area: int
+    # What its number says, where it isn't its color's number (a piece of glass: its place and its glass's letter).
+    text: str = ""
 
 
 def build_regions(

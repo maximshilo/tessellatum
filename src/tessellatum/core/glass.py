@@ -71,6 +71,25 @@ def rules_for(min_area_px: float, px_per_mm: float, deepest_curve: float, deep_m
     )
 
 
+def color_code(index: int) -> str:
+    """The code of glass color ``index`` (from 0), as a pattern letters it: A to Z, then AA, AB ..."""
+    code, index = "", index + 1
+    while index:
+        index, rest = divmod(index - 1, 26)
+        code = chr(65 + rest) + code
+    return code
+
+
+def piece_order(region_id_map: np.ndarray) -> dict[int, int]:
+    """Each region's piece number, from 1: the order the pieces are met reading the page like a book, by the first
+    pixel of each, so a cut piece is numbered beside its neighbors and not after the last."""
+    flat = np.asarray(region_id_map).ravel()
+    ids, first = np.unique(flat[flat >= 0], return_index=True)
+    inside = np.flatnonzero(flat >= 0)
+    order = np.argsort(inside[first], kind="stable")
+    return {int(ids[k]): number for number, k in enumerate(order, start=1)}
+
+
 def _boxes(ids: np.ndarray) -> dict[int, tuple[int, int, int, int]]:
     """The box (x0, y0, x1, y1) round each region of ``ids``, found in one pass over it."""
     flat = ids.ravel()

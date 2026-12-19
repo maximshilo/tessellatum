@@ -28,7 +28,7 @@ def test_the_lines_numbers_and_tone_redraw_the_legend_applies_at_once_the_rest_w
     debounced = {e.name for e in settings.entries() if e.policy == settings.DEBOUNCED}
     style_sliders = {s.name for s in settings.SETTINGS if s.owner == settings.STYLE} - settings.SHEET_SETTINGS
     assert debounced == style_sliders | {"tone"}
-    assert len(style_sliders) == 10
+    assert len(style_sliders) == 11  # glass adds the pattern's line width (stained-glass T4) and the lead's (T5)
     # A custom sheet's size changes the regions, as the paper does: it waits for Generate (paper-sizes T3).
     assert all(settings.setting(name).policy == settings.EXPLICIT for name in settings.SHEET_SETTINGS)
     assert settings.choice("legend_detail").policy == settings.IMMEDIATE
