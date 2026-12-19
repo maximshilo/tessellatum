@@ -27,11 +27,13 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from tessellatum.core.page_facts import GLASS_WASTE_PCT
+
 # The most cuts made of one piece of the page, parts and parts of parts together: a piece that still fails after them
 # is left as it is, the rest of what the craft needs to be told by the painter.
 MAX_CUTS = 12
 # How much more glass than the pieces take to buy, for what the cuts leave: 20 to 30 % is usual for a pattern with curves.
-WASTE_PCT = 20.0
+WASTE_PCT = GLASS_WASTE_PCT
 # How far from a concavity's deepest point, in mm, a cut may end on the outline (nearer is the same concavity's own
 # side, which a cut there would not separate).
 _NEAR_MM = 3.0
