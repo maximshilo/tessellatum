@@ -63,7 +63,7 @@ from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME,
 from tessellatum.core.paints import distinct, paints_text, parse_paints
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, EDGES, SMOOTH, Handling
+from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, EDGES, GLASS, MAKES, PAINT, SMOOTH, Handling, piece_params
 from tessellatum.core.print_size import CUSTOM as CUSTOM_PAPER
 from tessellatum.core.print_size import MM_PER_INCH, PAPERS, PaperFormat, custom_paper, print_scale
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -111,7 +111,7 @@ SUBSECTION_INDENT = 12  # how much further in a subsection's settings start (the
 FLASH_MS = 1500  # how long a setting found stays outlined
 PAGE_SECTIONS = {
     settings.SOURCE: (PICTURE, "Picture handling"),
-    settings.GENERATION: ("Difficulty", "Detail", "Shape", "Faces and subject"),
+    settings.GENERATION: ("Make", "Glass pieces", "Difficulty", "Detail", "Shape", "Faces and subject"),
     settings.COLORS: ("Medium", "Look", "Source of colors", "Palette", "Mixing"),
     settings.DOCUMENT: ("Page", "Lines and numbers", "Tone", "Legend"),
 }
@@ -346,10 +346,12 @@ class ControlsPanel(QWidget):
             "tone": self.tone_combo, "legend_detail": self.legend_combo, "legend_facts": self.legend_facts_check,
             "fewest_paints": self.fewest_check,
             **self._switches,
-            "background": self.background_combo, "edges": self.edges_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
+            "background": self.background_combo, "edges": self.edges_combo, "make": self.make_combo, "look": self.look_combo, "look_colors": self.look_paint_button,
             "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
         }
         self._lay_out(preset_row, colors_from_row)
+        self._glass_shown = False  # the Glass pieces section folds until the page is made as Stained glass
+        self.sections["Glass pieces"].toggle.setChecked(False)
         self._connect()
 
         self._show_preset(difficulty.DEFAULT_PRESET)
@@ -514,6 +516,13 @@ class ControlsPanel(QWidget):
             self.edges_combo.setItemData(index, term(settings.EDGES_TOOLTIPS[name]), Qt.ToolTipRole)
         self.edges_combo.setCurrentText(SMOOTH)
         self.edges_combo.setToolTip(term(settings.EDGES_TOOLTIP))
+        # What the page is made as (Make): the first choice of the Generation page, since it says what the rest is for.
+        self.make_combo = SegmentedControl()
+        self.make_combo.addItems(list(MAKES))
+        for index, name in enumerate(MAKES):
+            self.make_combo.setItemData(index, term(settings.MAKE_TOOLTIPS[name]), Qt.ToolTipRole)
+        self.make_combo.setCurrentText(PAINT)
+        self.make_combo.setToolTip(term(settings.MAKE_TOOLTIP))
 
     def _build_export_options(self) -> None:
         """What the export dialog shows (see ``gui.export_dialog``): version, format, sheets, palette, resolution."""
@@ -704,6 +713,7 @@ class ControlsPanel(QWidget):
             check.toggled.connect(lambda _checked: self._on_switch_changed())
         self.background_combo.currentTextChanged.connect(lambda _name: self._save())
         self.edges_combo.currentTextChanged.connect(lambda _name: self._on_switch_changed())
+        self.make_combo.currentTextChanged.connect(lambda _name: self._on_switch_changed())
         self.look_combo.currentTextChanged.connect(lambda _name: self._on_look_changed())
 
     # -- Layout ----------------------------------------------------------
@@ -1150,6 +1160,7 @@ class ControlsPanel(QWidget):
             self._base_tone = self.tone_combo.currentText()
         params = self.preset_params(self._base_preset)
         grays = dict(zip(TONE_FIELDS, TONES[self._base_tone]))
+        glass = self.make_combo.currentText() == GLASS
         for name, control in self.controls.items():
             if control.setting.owner == settings.DIFFICULTY:
                 control.set_reference(getattr(params, name), self._base_preset)
@@ -1163,9 +1174,12 @@ class ControlsPanel(QWidget):
         base = self._base_preset
         custom = self.preset_combo.currentText() == CUSTOM
         if not custom:
-            practical = difficulty.practical(base, self._paper(), term)
-            self.preset_description.setText(f"{practical}\n{difficulty.describe(params, term)}" if practical
-                                            else difficulty.describe(params, term))
+            # A page of glass is made with the pieces' limits where they are above the difficulty's, and the count of
+            # regions to paint is no count of pieces.
+            practical = None if glass else difficulty.practical(base, self._paper(), term)
+            shown = piece_params(params, self._glass_handling()) if glass else params
+            self.preset_description.setText(f"{practical}\n{difficulty.describe(shown, term)}" if practical
+                                            else difficulty.describe(shown, term))
         else:
             changed = [c for c in self._difficulty_controls().values() if c.is_changed()]
             listed = ", ".join(f"{term(c.setting.label)} {c.text()}" for c in changed)
@@ -1272,6 +1286,7 @@ class ControlsPanel(QWidget):
                 check.setChecked(settings.choice(name).default)
             self.background_combo.setCurrentText(AS_IS)
             self.edges_combo.setCurrentText(SMOOTH)
+            self.make_combo.setCurrentText(PAINT)
             self.look_combo.setCurrentText(looks.COLORS)
             self._look_colors = ()
             self._always_use = ()
@@ -1323,6 +1338,7 @@ class ControlsPanel(QWidget):
             self._store.setValue(settings.choice(name).key, check.isChecked())
         self._store.setValue(settings.choice("background").key, self.background_combo.currentText())
         self._store.setValue(settings.choice("edges").key, self.edges_combo.currentText())
+        self._store.setValue(settings.choice("make").key, self.make_combo.currentText())
         self._store.setValue(settings.choice("look").key, self.look_combo.currentText())
         self._store.setValue(settings.choice("look_colors").key,
                              json.dumps([[name, list(rgb)] for name, rgb in self._look_colors]))
@@ -1407,6 +1423,9 @@ class ControlsPanel(QWidget):
             edges = self._store.value(settings.choice("edges").key)
             if edges in EDGES:
                 self.edges_combo.setCurrentText(edges)
+            make = self._store.value(settings.choice("make").key)
+            if make in MAKES:
+                self.make_combo.setCurrentText(make)
             look = self._store.value(settings.choice("look").key)
             if look in looks.LOOKS:
                 self.look_combo.setCurrentText(look)
@@ -1458,6 +1477,7 @@ class ControlsPanel(QWidget):
             **{name: check.isChecked() for name, check in self._switches.items()},
             background=self.background_combo.currentText(),
             edges=self.edges_combo.currentText(),
+            make=self.make_combo.currentText(),
             look=self.look_combo.currentText(),
             look_colors=self._look_colors,
             always_use=self._always_use,
@@ -1512,6 +1532,7 @@ class ControlsPanel(QWidget):
                 check.setChecked(getattr(snapshot, name))
             self.background_combo.setCurrentText(snapshot.background)
             self.edges_combo.setCurrentText(snapshot.edges)
+            self.make_combo.setCurrentText(snapshot.make)
             self.look_combo.setCurrentText(snapshot.look)
             self._look_colors = tuple(snapshot.look_colors)
             self._always_use = tuple(snapshot.always_use)
@@ -1829,7 +1850,24 @@ class ControlsPanel(QWidget):
 
     def _on_switch_changed(self) -> None:
         self._show_enablement()
+        self._show_references()  # the difficulty's words follow what the page is made as
+        self._show_glass_pieces()
         self._save()
+
+    def _glass_handling(self) -> Handling:
+        """What the page's pieces are held to, as the sidebar shows it (see ``pipeline.piece_params``)."""
+        return Handling(
+            make=self.make_combo.currentText(), narrowest_piece_mm=self.controls["narrowest_piece_mm"].value(),
+            smallest_piece_mm2=self.controls["smallest_piece_mm2"].value(),
+        )
+
+    def _show_glass_pieces(self) -> None:
+        """The Glass pieces section open while the page is made as Stained glass, and folded otherwise: it opens or folds
+        as Make changes, and a painter's own fold or opening stays until it does."""
+        glass = self.make_combo.currentText() == GLASS
+        if glass != self._glass_shown:
+            self._glass_shown = glass
+            self.sections["Glass pieces"].toggle.setChecked(glass)
 
     def _on_look_changed(self) -> None:
         self._show_paints()  # a look makes its own colors: Colors from and mixing stand aside, but for its subject's
@@ -1841,7 +1879,7 @@ class ControlsPanel(QWidget):
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
             "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
-            "edges": self.edges_combo.currentText(),
+            "edges": self.edges_combo.currentText(), "make": self.make_combo.currentText(),
             "legend_detail": self.legend_combo.currentText(),
             "subject_in_color": self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},

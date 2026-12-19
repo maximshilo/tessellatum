@@ -558,6 +558,28 @@ records the resolution that prints it on this paper.
   there is no darkest black, and the color margin is at most 2.5 ΔE00, a little over what an eye tells apart side by
   side, so more of the picture's own shades stay on the legend.
 
+## Make
+
+**Make** (at the top of the Generation page) is what the page is made as.
+- **Paint by numbers**, the default: today's page, regions to paint, numbered, with a legend.
+- **Stained glass**: a pattern of pieces to cut from sheet glass. Every piece is no narrower than the **Narrowest
+  piece** (10 mm by default) and no smaller than the **Smallest piece** (400 mm², 2 × 2 cm), where the page's own
+  brush and smallest region are not larger (a coarser Difficulty keeps its own). Glass can't be cut round a deep inside
+  curve, or to leave a hole, so a piece with a curve deeper than **Deepest inside curve** of its opening (half as
+  deep as wide by default; curves under 5 mm are left), or with another piece inside it, is cut in two by a straight
+  line across the curve, or from the hole to the edge: one more line of the pattern, and a piece more. The colors,
+  the numbers and the legend are the page's. No one publishes minimum sizes, so these limits are cautious starting
+  points to set to the glass and the cutter you have. The **Glass pieces** section on the Generation page opens
+  with Stained glass; it is folded for the other choices.
+- **Faux stained glass**: the page as the Difficulty makes it, for painting on a pane with liquid leading: no limits
+  on the pieces and none cut.
+
+Faces and the subject get no smaller pieces in glass (Face and subject detail stands aside): at the size of a piece of
+glass a face is a few pieces, and is not kept from its colors alone. A cartoon's lines are its own, so a page drawn
+from line art is made to paint by numbers, and says so. Make and its limits are kept in a project (a project saved
+before this opens as Paint by numbers), and are set on the command line with `--set make="Stained glass"
+--set narrowest_piece_mm=8`.
+
 ## Edges
 
 **Edges** (on the Generation page, under **Shape**) is how the regions' boundaries run.

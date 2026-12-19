@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.114] - 2026-12-19
+
+### Added
+- Make, the first choice on the Generation page: Paint by numbers (the page as always), Stained glass, and Faux stained
+  glass. A page of Stained glass is held to what a glazier can cut: no piece narrower than the Narrowest piece or
+  smaller than the Smallest piece (the brush and the smallest region are at least those, and no piece is smaller in
+  a face or the subject), and every piece with an inside curve deeper than Deepest inside curve of its opening, or
+  with a ring round another piece, is cut in two by a straight line across it, a stage of its own. On the 17
+  photographs and paintings of the benchmark, at Beginner on A3, 13 % of the pieces can't be cut as the regions make
+  them and 0.2 % after, at 18 % more pieces and 0.1 s. Faux stained glass makes the page as Paint by numbers does, for painting on a pane. Line art
+  is made to paint by numbers, and says so. Project format 9 (an older project opens as Paint by numbers).
+
 ## [2.0.113] - 2026-12-18
 
 ### Added

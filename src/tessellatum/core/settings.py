@@ -30,7 +30,8 @@ from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.pipeline import (
-    AS_IS, BACKGROUNDS, EDGES, LEAVE_BLANK, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT, Handling,
+    AS_IS, BACKGROUNDS, EDGES, FAUX_GLASS, GLASS, LEAVE_BLANK, MAKES, PAINT, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT,
+    Handling,
 )
 from tessellatum.core.print_size import (
     CUSTOM_MAX_MM, CUSTOM_MIN_MM, PAPERS, paper_size_text,
@@ -234,6 +235,27 @@ SETTINGS: tuple[Setting, ...] = (
         "picture's own shapes in short sides. Past about 3 the facets change little, as a boundary between two "
         "junctions is already one side: how bold they are is set mostly by how many regions the page has (a lower "
         "Difficulty, or a larger Smallest region).",
+    ),
+    # The pieces of a page made as Make: Stained glass (see ``glass``): not the difficulty's, so they keep the preset.
+    Setting(
+        "narrowest_piece_mm", HANDLING, REGIONS, "Narrowest piece", "mm", 4.0, 25.0, 0.5,
+        "With Make: Stained glass: the narrowest any part of a piece of glass may be: a narrower neck breaks when it is "
+        "cut or leaded. The page's brush is at least this wide, so a coarser Difficulty keeps its own. No one publishes a"
+        " minimum: about 10 mm is a cautious start for a beginner with a hand cutter, and 6 is possible with practice.",
+    ),
+    Setting(
+        "smallest_piece_mm2", HANDLING, REGIONS, "Smallest piece", "mm²", 40.0, 2500.0, 10.0,
+        "With Make: Stained glass: the smallest area of a piece of glass, on the panel; smaller ones merge into a "
+        "neighbor. The page's smallest region is at least this, so a coarser Difficulty keeps its own. About 400 mm² (2 ×"
+        " 2 cm) is a piece a beginner can hold and grind; a cautious approximation, as no one publishes a minimum.",
+        log=True,
+    ),
+    Setting(
+        "deepest_curve", HANDLING, REGIONS, "Deepest inside curve", "×", 0.25, 2.0, 0.05,
+        "With Make: Stained glass: how deep an inside curve of a piece may be, in times its opening, before the "
+        "piece is cut in two with a lead line across the curve: glass breaks along an inside curve it can't follow. 0.5 "
+        "leaves a curve at most half as deep as it is wide; lower cuts more pieces, higher fewer. Curves under 5 mm deep "
+        "are left. A piece with a ring round another is always cut.",
     ),
     # When a color mixed from the painter's paints earns its place (Mix colors from my paints; see quantize.MixRule).
     Setting(
@@ -455,6 +477,15 @@ IN_A_LOOK_MARGIN = "In a look, the Look's color margin keeps its colors apart."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 ONLY_WITH_STRAIGHT = "Only with Edges: Straight."
+ONLY_WITH_GLASS = "Only with Make: Stained glass."
+
+
+def _no_smaller_pieces(chosen: Mapping) -> str | None:
+    return "Not with Make: Stained glass." if chosen.get("make") == GLASS else None
+
+
+def _with_glass(chosen: Mapping) -> str | None:
+    return None if chosen.get("make") == GLASS else ONLY_WITH_GLASS
 
 
 def _unless(choice: str, reason: str) -> Callable[[Mapping], str | None]:
@@ -552,6 +583,12 @@ _SLIDER_META: dict[str, tuple] = {
     "straightness_mm": (GENERATION, "Shape", PRECISE, LENGTH,
                         ("facets", "geometric", "straight sides", "low poly", "polygons", "tape", "masking"),
                         lambda chosen: None if chosen.get("edges") == STRAIGHT else ONLY_WITH_STRAIGHT),
+    "narrowest_piece_mm": (GENERATION, "Glass pieces", PRECISE, LENGTH,
+                           ("glass", "stained glass", "neck", "cutting", "piece width", "lead"), _with_glass),
+    "smallest_piece_mm2": (GENERATION, "Glass pieces", PRECISE, AREA,
+                           ("glass", "stained glass", "piece size", "smallest glass", "cutting"), _with_glass),
+    "deepest_curve": (GENERATION, "Glass pieces", PRECISE, RATIO,
+                      ("glass", "stained glass", "inside curve", "concave", "cutting", "cuttable", "ring"), _with_glass),
     "mix_gain_de00": (COLORS, "Mixing", ADVANCED, COLOR_DIFFERENCE, ("mixing threshold", "mixes"), _mixing),
     "mix_min_share_pct": (COLORS, "Mixing", ADVANCED, PERCENT, ("mix share", "mixes"), _mixing),
     "sharpest_corner_deg": (GENERATION, "Advanced · Corners", ADVANCED, ANGLE,
@@ -562,7 +599,7 @@ _SLIDER_META: dict[str, tuple] = {
                       ("ragged edges", "fur", "foliage", "texture"), None),
     "edge_color_step_de00": (GENERATION, "Advanced · Edges", ADVANCED, COLOR_DIFFERENCE, ("keep edges",), None),
     "detail_weight": (GENERATION, "Faces and subject", PRECISE, RATIO, ("face detail", "subject detail", "focus"),
-                      _unless("detail", ONLY_WITH_DETAIL)),
+                      lambda chosen: _no_smaller_pieces(chosen) or _unless("detail", ONLY_WITH_DETAIL)(chosen)),
     "mark_contrast": (GENERATION, "Faces and subject", ADVANCED, LIGHTNESS, ("dark marks", "pupils", "eyes", "lips"),
                       _unless("detail", ONLY_WITH_DETAIL)),
     "mark_length_mm": (GENERATION, "Faces and subject", ADVANCED, LENGTH, ("dark marks",),
@@ -733,6 +770,14 @@ EDGES_TOOLTIPS = {
               "corners, like cut paper. Set how far a side may stray with Straightness. A cartoon's lines are its own "
               "and stay.",
 }
+MAKE_TOOLTIPS = {
+    PAINT: "The page to paint by numbers: regions in colors, numbered, with a legend.",
+    GLASS: "A pattern of pieces to cut from sheet glass, a lead or foil line between them: no piece too narrow or small "
+           "to cut, and every one with an inside curve it can't follow, or a ring round another, cut in two. Set the "
+           "limits below; they are cautious approximations.",
+    FAUX_GLASS: "The same pattern to paint on a pane with liquid leading: its pieces as the Difficulty makes them, none cut.",
+}
+MAKE_TOOLTIP = "What the page is made as. " + " ".join(f"{name}: {tip}" for name, tip in MAKE_TOOLTIPS.items())
 EDGES_TOOLTIP = (
     "How the regions' boundaries run, on a picture drawn from its colors. " + " ".join(
         f"{name}: {tip}" for name, tip in EDGES_TOOLTIPS.items())
@@ -797,6 +842,9 @@ CHOICES: tuple[Choice, ...] = (
            INTENT, "How fine the page is: each level sets the difficulty's settings at once.",
            options=tuple(difficulty.preset_names()), option_tips={CUSTOM: CUSTOM_TOOLTIP},
            aliases=("level", "difficulty", "preset")),
+    Choice("make", "Make", ENUM, PAINT, "handling/make", GENERATION, "Make", INTENT, MAKE_TOOLTIP,
+           options=MAKES, option_tips=MAKE_TOOLTIPS, field="Handling.make",
+           aliases=("stained glass", "glass", "faux glass", "leaded glass", "lead came", "suncatcher", "window")),
     Choice("paper", "Paper", ENUM, DEFAULT_PAPER, "style/paper", DOCUMENT, "Page", INTENT, PAPER_TOOLTIP,
            options=PAPER_CHOICES, option_tips=PAPER_TOOLTIPS, field="PageStyle.paper",
            aliases=("sheet", "page size", "A3", "A2", "A1", "letter", "legal", "tabloid", "ledger", "US", "canvas",

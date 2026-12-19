@@ -152,6 +152,16 @@ flowchart TD
    region would touch one it never touched, keeps its region, and a boundary beside pixels in no region (line art's
    ink, a blank background) is left as traced. The brush rule of step 3 then holds again, so no part of a facet is
    narrower than the brush. Line art keeps its own lines. With Smooth the stage doesn't run, and the page is as it was.
+   With **Make: Stained glass** the pieces are held to what a glazier can cut. The brush is at least the **Narrowest
+   piece** and the smallest region at least the **Smallest piece** (a coarser Difficulty keeps its own), and no region is
+   smaller in a face or the subject. Then a stage of its own, after the regions are made, cuts every piece that glass
+   can't be cut to: the convex hull of a piece's outline gives its inside curves (convexity defects), and one deeper
+   than **Deepest inside curve** of its opening, or a ring round another piece, is cut in two by a straight line (two,
+   for a ring) from the deepest point of the curve, or from the hole, to the nearest point of the outline that keeps
+   both parts at least the smallest piece, trying others where the first would leave a part too small. The line is
+   one more boundary between two regions of one color, so the page draws it as it draws every boundary. Line art keeps
+   its own lines and is made to paint by numbers. With Paint by numbers, and with Faux stained glass, the stage doesn't
+   run, and the page is as it was.
 5. **Draw.** The boundaries between regions are traced from the region map along the cracks between pixels, and each is
    drawn once, as a single line its two regions share, so no boundary is doubled or left out. Each line is smoothed
    along its length to take the pixel staircase off it, but never by more than a pixel, so the page stays closed.
