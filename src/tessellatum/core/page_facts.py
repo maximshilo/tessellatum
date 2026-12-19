@@ -30,8 +30,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from tessellatum.core.glass import WASTE_PCT, GlassFacts
-
 # -- The difficulty score -------------------------------------------------------------------------------------------
 SCORE_LOWEST, SCORE_HIGHEST = 1, 10
 
@@ -137,7 +135,7 @@ SCREEN_REGION_SECONDS = 12.0
 COVERAGE_CM2_ML = 100.0
 COATS = 2.0
 SPARE_PCT = 20.0
-GLASS_WASTE_PCT = WASTE_PCT
+GLASS_WASTE_PCT = 20.0  # more glass than the pieces take, for what the cuts leave (see ``glass.GlassFacts``)
 
 
 @dataclass(frozen=True)
