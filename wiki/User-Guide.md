@@ -590,6 +590,11 @@ more, 20 % by default, for what the cuts leave; Document > Advanced > Page facts
 beside its swatch. The Analysis page lists the same in place of the painting time and the paint, which a pattern has
 none of.
 
+**With the rest of the page.** A look, Straight edges (the straight lines are made first, then the pieces are cut), a
+Background left blank (the subject is cut into pieces, the rest sketched), region edits, the tiled PDF, the SVG and a
+project all go with a pattern. A merge or a recolor can leave a piece glass can't be cut round: it is kept as you
+made it, and the Analysis page lists it under **Pieces that can't be cut** (a Split cuts it in two).
+
 Faces and the subject get no smaller pieces in glass (Face and subject detail stands aside): at the size of a piece of
 glass a face is a few pieces, and is not kept from its colors alone. A cartoon's lines are its own, so a page drawn
 from line art is made to paint by numbers, and says so. Make and its limits are kept in a project (a project saved

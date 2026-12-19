@@ -22,7 +22,7 @@ from tessellatum.app.jobs import EXPORT, INSPECTION, PREVIEW, PRINT_LAYOUT, RECI
 from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
 from tessellatum.app.results import ResultKey
 from tessellatum.app.snapshot import DocumentSettings
-from tessellatum.core import difficulty, measures, models, page_facts, pipeline, straight, subject
+from tessellatum.core import difficulty, glass, measures, models, page_facts, pipeline, straight, subject
 from tessellatum.core import settings as registry
 from tessellatum.core.painting import Version
 from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, GeneratedPage
@@ -671,11 +671,17 @@ class PageController:
         height, width = model.region_id_map.shape
         scale = print_scale((width, height), paper)
         params = model.params
+        uncuttable_of = None
+        if is_glass(page):  # a pattern of glass: its pieces are measured against the cutting rules too
+            rules = glass.rules_for(params.min_region_area_mm2 * scale.px_per_mm ** 2, scale.px_per_mm,
+                                    model.handling.deepest_curve)
+            uncuttable_of = lambda ids: glass.failing_pieces(ids, rules)  # noqa: E731
 
         def measure(_progress, _should_cancel):
             return measures.measure_page(
                 model.region_id_map, model.labels, model.legend_size, scale.px_per_mm, params.min_width_mm,
-                params.min_region_area_mm2 / max(params.detail_weight, 1), model.style.min_label_pt, scale.px_per_pt)
+                params.min_region_area_mm2 / max(params.detail_weight, 1), model.style.min_label_pt, scale.px_per_pt,
+                uncuttable_of)
 
         self.host.analysis.set_measuring()
         self.host.jobs.start(ANALYSIS_JOB, measure, context=page, label=translate("main_window", "Analyzing the page"))

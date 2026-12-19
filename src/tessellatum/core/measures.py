@@ -9,7 +9,7 @@ every version of the pipeline with the same code (see ``benchmarks/bench_metrics
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
@@ -500,6 +500,9 @@ class PageMeasures:
     small_numbers: np.ndarray  # region ids whose number prints smaller than min_pt
     on_leaders: np.ndarray  # region ids with a number written outside them, on a leader line
     leaders: list  # ((x, y), (x, y)) of each number's leader line, and its number's box: (leader, box)
+    # Region ids of the pieces of a pattern of glass that can't be cut as they are (see ``glass.failing_pieces``): a painter's
+    # merge or recolor can leave one. Empty on any other page.
+    uncuttable: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
 
     @property
     def regions_per_cm2(self) -> float:
@@ -529,10 +532,12 @@ def _largest_first(ids: np.ndarray, areas: np.ndarray) -> np.ndarray:
 
 
 def measure_page(region_id_map: np.ndarray, labels, colors: int, px_per_mm: float, brush_mm: float,
-                 min_area_mm2: float, min_pt: float, px_per_pt: float) -> PageMeasures:
+                 min_area_mm2: float, min_pt: float, px_per_pt: float, uncuttable_of=None) -> PageMeasures:
     """The page of ``region_id_map`` and its numbers (``labels``: each with ``region_id``, ``font_size`` in pixels,
     ``leader``, ``box``, ``cramped``), measured on paper: ``px_per_mm`` and ``px_per_pt`` its scale, ``brush_mm`` the
-    brush it is painted with, ``min_area_mm2`` its smallest region and ``min_pt`` its smallest number."""
+    brush it is painted with, ``min_area_mm2`` its smallest region and ``min_pt`` its smallest number; on a pattern of glass,
+    ``uncuttable_of``, a function of the region map that finds the ids of the pieces that can't be cut (``glass.failing_pieces``
+    by the page's rules: this module takes no part of the package, so the benchmark can load it by its path)."""
     ids = np.asarray(region_id_map)
     stats = region_stats(ids)
     areas = stats.areas
@@ -577,4 +582,6 @@ def measure_page(region_id_map: np.ndarray, labels, colors: int, px_per_mm: floa
             np.unique([label.region_id for label in labels if label.font_size / px_per_pt < min_pt]), areas),
         on_leaders=_largest_first(np.unique([label.region_id for label in labels if label.leader is not None]), areas),
         leaders=[(label.leader, label.box) for label in labels if label.leader is not None],
+        uncuttable=(_largest_first(np.asarray(uncuttable_of(ids)), areas) if uncuttable_of is not None
+                    else np.zeros(0, dtype=np.int64)),
     )
