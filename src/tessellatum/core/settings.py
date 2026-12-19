@@ -446,6 +446,11 @@ SETTINGS: tuple[Setting, ...] = (
         "How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot. "
         "10% to 20% is the usual advice.",
     ),
+    Setting(
+        "glass_waste_pct", FACTS, FACTS_GROUP, "Glass to spare", "%", 0.0, 100.0, 5.0,
+        "With Make: Stained glass: how much more glass to buy than the pieces take, for what the cuts leave. A pattern "
+        "with curves wastes 20% to 30%; a pattern of straight pieces, less.",
+    ),
 )
 
 # -- The registry: what each setting is, beyond its range (F4, D-008) ----------------------------------------------
@@ -672,6 +677,8 @@ _SLIDER_META: dict[str, tuple] = {
               _painted),
     "spare_pct": (DOCUMENT, "Advanced · Page facts", ADVANCED, PERCENT,
                   ("paint needed", "how much paint", "waste", "extra paint"), _painted),
+    "glass_waste_pct": (DOCUMENT, "Advanced · Page facts", ADVANCED, PERCENT,
+                        ("glass needed", "how much glass", "waste", "offcuts", "scrap", "cutting loss"), _with_glass),
 }
 # The style's settings that change the sheet, and so the regions: they make the page again, as the paper does.
 SHEET_SETTINGS = frozenset({"custom_width_mm", "custom_height_mm"})

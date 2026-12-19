@@ -583,6 +583,13 @@ twelfth piece, cut from glass B.
 the finished lead drawn over it, **Finished lead** wide (4 mm). It exports like any version, as PNG or PDF, tiled
 over sheets too. **Values** shows the same panel in grays.
 
+**The legend and the facts.** The legend's swatches carry each glass's **letter** (A, B ... AA) in place of a number,
+and the palette and region inspectors and the edit menus call a color by it. With **Page facts on the legend**, it also
+says what a piece's number means, the pieces and glasses, the **glass to buy** (the pieces' area and **Glass to spare**
+more, 20 % by default, for what the cuts leave; Document > Advanced > Page facts), the **lead**, and each glass's area
+beside its swatch. The Analysis page lists the same in place of the painting time and the paint, which a pattern has
+none of.
+
 Faces and the subject get no smaller pieces in glass (Face and subject detail stands aside): at the size of a piece of
 glass a face is a few pieces, and is not kept from its colors alone. A cartoon's lines are its own, so a page drawn
 from line art is made to paint by numbers, and says so. Make and its limits are kept in a project (a project saved

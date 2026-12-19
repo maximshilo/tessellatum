@@ -20,7 +20,7 @@ from tessellatum.core.edits import EditOutcome, Footprint, RegionEdit, apply_edi
 from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.labels import text_box_size
 from tessellatum.core.color_names import legend_names
-from tessellatum.core.legend import render_legend
+from tessellatum.core.legend import LegendFacts, render_legend
 from tessellatum.core.painting import Painting, Version, render_version
 from tessellatum.core.print_size import A4, MM_PER_INCH, PaperFormat, long_edge_at_dpi, print_scale
 from tessellatum.core.quantize import MIX_GAIN_DE00, MIX_MIN_SHARE, MixRule, quantize
@@ -1193,7 +1193,7 @@ def draw_page(
     mixes = model.mixes[: model.legend_size]
     legend = render_legend(
         model.palette_bgr[: model.legend_size], width=w, px_per_mm=print_scale((w, h), paper).px_per_mm,
-        detail=style.legend_detail, names=names, mixes=mixes or None,
+        detail=style.legend_detail, names=names, mixes=mixes or None, facts=_glass_codes(bool(model.piece_text), model.legend_size),
     )
     painting = Painting(
         region_id_map=region_id_map,
@@ -2038,6 +2038,14 @@ class _Drawn:
     used_mixes: list
 
 
+def _glass_codes(pieces: bool, colors: int) -> LegendFacts | None:
+    """What the legend of a page of glass (``pieces``) has in place of its numbers: each swatch's glass letter; nothing on
+    any other page."""
+    if not pieces:
+        return None
+    return LegendFacts("", None, tuple(glass.color_code(index) for index in range(colors)))
+
+
 def _lead(style: PageStyle, size: tuple[int, int], strokes) -> np.ndarray | None:
     """The finished lead of a pattern of pieces (see ``Painting.lead``): its lines drawn ``style.lead_mm`` wide; None on
     any other page."""
@@ -2108,6 +2116,7 @@ def _drawn(m: _Making, seen: _Seen, cut: _Cut) -> _Drawn:
     legend = render_legend(
         used_palette_bgr, width=w, px_per_mm=print_scale((w, h), m.style.paper_format).px_per_mm,
         detail=m.style.legend_detail, names=names, mixes=used_mixes or None,
+        facts=_glass_codes(pieces, len(used_color_indices)),
     )
     m.report("render")
     return _Drawn(region_id_map, regions, used_color_indices, remap, printing, printed_ink, clearable, sketch, rendered,

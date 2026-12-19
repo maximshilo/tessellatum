@@ -718,7 +718,7 @@ def _legend_sheet(
             height = top + taken * cell
             row += taken
     for index, placed in enumerate(sheets):
-        ops = _legend_ops(placed, palette_rgb, paper, lines if index == 0 else ())
+        ops = _legend_ops(placed, palette_rgb, paper, lines if index == 0 else (), facts.codes if facts is not None else None)
         document.page(_sheet_size_mm(False, paper), ops, {"Font": {"F1": numbers}})
     return heights + [height]
 
@@ -730,7 +730,8 @@ def _continued(heading: str) -> str:
 
 
 def _legend_ops(
-    placed: list[tuple], palette_rgb: Sequence[tuple[int, int, int]], paper: PaperFormat, facts: Sequence[str] = ()
+    placed: list[tuple], palette_rgb: Sequence[tuple[int, int, int]], paper: PaperFormat, facts: Sequence[str] = (),
+    codes: Sequence[str] | None = None,
 ) -> str:
     """A legend sheet's content: the facts paragraph's lines ``facts``, then the swatches of ``palette_rgb`` in the
     sections' parts ``placed`` on it by ``_legend_sheet``, in millimeters from the top-left margin of ``paper``, y
@@ -766,7 +767,7 @@ def _legend_ops(
             )
             # The number's text box is centered on the swatch, as on the page's legend: Pillow's box, which runs
             # across from where the pen starts to where it ends, and up and down over the ink.
-            text = str(index + 1)
+            text = codes[index] if codes is not None else str(index + 1)
             box_x0, box_y0, box_x1, box_y1 = (v / _MEASURING_EM_PX for v in baseline_bbox(text, _MEASURING_EM_PX))
             origin_x = x + SWATCH_MM / 2 - (box_x0 + box_x1) / 2 * em
             origin_y = y + SWATCH_MM / 2 - (box_y0 + box_y1) / 2 * em

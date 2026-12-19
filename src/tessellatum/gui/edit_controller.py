@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QMenu
 from shiboken6 import isValid
 
 from tessellatum.app.jobs import WITHOUT_EDITS as WITHOUT_EDITS_JOB
+from tessellatum.app.exporting import color_label
 from tessellatum.app.jobs import page_task
 from tessellatum.core import edits as region_edits
 from tessellatum.core import measures, pipeline
@@ -266,7 +267,7 @@ class EditController:
             if other == index:
                 continue
             name = names[other] if other < len(names) else ""
-            text = translate("main_window", "Color {0}").format(other + 1) + (f", {name}" if name else "")
+            text = translate("main_window", "Color {0}").format(color_label(page, other)) + (f", {name}" if name else "")
             action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), text)
             action.triggered.connect(lambda _checked=False, c=other: self.merge_color(c))
 
@@ -439,7 +440,8 @@ class EditController:
         page = self.host.current_page
         number = None
         if self._paint is not None and page is not None:
-            number = next((index + 1 for index, rgb in enumerate(page.palette_rgb) if tuple(rgb) == self._paint), None)
+            number = next((color_label(page, index) for index, rgb in enumerate(page.palette_rgb) if tuple(rgb) == self._paint),
+                          None)
         self.host.regions_island.set_color(self._paint, number)
 
     def _fill_paint_menu(self) -> None:
@@ -927,7 +929,7 @@ class EditController:
         names = list(page.color_names)
         for index, rgb in enumerate(page.palette_rgb):
             name = names[index] if index < len(names) else ""
-            text = translate("main_window", "Color {0}").format(index + 1) + (f", {name}" if name else "")
+            text = translate("main_window", "Color {0}").format(color_label(page, index)) + (f", {name}" if name else "")
             action = menu.addAction(swatch(QColor(*rgb), 16, QColor(0, 0, 0, 80)), text)
             action.setCheckable(True)
             mine = current is not None and tuple(rgb) == tuple(current)

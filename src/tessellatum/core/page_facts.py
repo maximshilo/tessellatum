@@ -30,6 +30,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from tessellatum.core.glass import WASTE_PCT, GlassFacts
+
 # -- The difficulty score -------------------------------------------------------------------------------------------
 SCORE_LOWEST, SCORE_HIGHEST = 1, 10
 
@@ -135,6 +137,7 @@ SCREEN_REGION_SECONDS = 12.0
 COVERAGE_CM2_ML = 100.0
 COATS = 2.0
 SPARE_PCT = 20.0
+GLASS_WASTE_PCT = WASTE_PCT
 
 
 @dataclass(frozen=True)
@@ -143,7 +146,8 @@ class FactsSettings:
     ``region_seconds`` a region takes, its outline traced at ``outline_cm_min`` and its area filled in at
     ``fill_cm2_min`` a coat; on a screen, ``screen_region_seconds`` a region; a slow painter ``slow_factor`` times as
     long; ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare;
-    and whether the legend prints the facts (``on_legend``, see ``legend_text``)."""
+    a page of glass ``glass_waste_pct`` more glass than its pieces take; and whether the legend prints the facts
+    (``on_legend``, see ``legend_text``)."""
 
     region_seconds: float = REGION_SECONDS
     outline_cm_min: float = OUTLINE_CM_MIN
@@ -153,6 +157,7 @@ class FactsSettings:
     coverage_cm2_ml: float = COVERAGE_CM2_ML
     coats: float = COATS
     spare_pct: float = SPARE_PCT
+    glass_waste_pct: float = GLASS_WASTE_PCT
     on_legend: bool = False
 
 
@@ -374,6 +379,25 @@ def legend_text(facts: PageFacts, names=(), paint: bool = True) -> str:
         if extra:
             sentences.append(f"Mixed in too: {', '.join(extra)}.")
     return _ascii(" ".join(sentences))
+
+
+def glass_legend_text(glass: GlassFacts, lead: bool = True) -> str:
+    """A page of glass's facts as the legend prints them above its swatches: what a piece's number says, the pieces, the
+    glass to buy and the lead."""
+    sentences = [
+        "A piece's number is its place on the page, then its glass: 12B is the twelfth piece, cut from glass B.",
+        f"{glass.pieces:,} pieces in {glass.glasses} glasses.",
+        f"Glass {glass.buy_cm2:,.0f} sq cm to buy ({glass.piece_cm2:,.0f} sq cm of pieces and the waste of the cuts); "
+        "each glass's beside it.",
+    ]
+    if lead:
+        sentences.append(f"Lead {glass.lead_mm / 1000:.1f} m, the edge too.")
+    return _ascii(" ".join(sentences))
+
+
+def glass_swatch_texts(glass: GlassFacts) -> tuple[str, ...]:
+    """Each legend glass's area to buy as the legend prints it beside its swatch: "120 sq cm"."""
+    return tuple(f"{area:.0f} sq cm" for area in glass.color_cm2)
 
 
 def swatch_ml_texts(facts: PageFacts, mixes=None, names=()) -> tuple[str, ...]:

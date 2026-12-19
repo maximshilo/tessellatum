@@ -491,3 +491,102 @@ def test_the_exported_color_guide_strokes_the_lead_and_paint_by_numbers_none():
     assert ops and ops[0].startswith("q 1 J 1 j") and ops[-1] == "Q" and any(op.endswith(" S") or op == "S" for op in ops)
     guide = np.asarray(export.rasterize(glass_page.drawing, 100, Version.COMPLETED, glass_page.painting).convert("RGB"))
     assert (np.abs(guide.astype(int) - LEAD_GRAY).max(axis=2) <= 2).sum() > 500  # lead's gray, in quantity
+
+
+# -- the glass's facts, its legend and its inspectors (T6) -----------------------------------------------------------
+def test_the_facts_of_a_pattern_are_its_pieces_its_glass_with_the_waste_and_its_lead():
+    ids = np.full((100, 200), -1, np.int32)
+    ids[:, :100] = 0
+    ids[:, 100:] = 1
+    colors = np.array([0, 1])
+    line = np.array([[100.0, 0.0], [100.0, 99.0]])  # one line down the middle
+    found = glass.glass_facts(ids, colors, [line], (200, 100), px_per_mm=2.0, colors=2, waste_pct=20.0)
+    assert (found.pieces, found.glasses) == (2, 2)
+    # The page is 100 x 50 mm: 50 cm2 of glass in pieces, 20 % more to buy, half of it in each of the two glasses.
+    assert found.piece_cm2 == pytest.approx(50.0) and found.buy_cm2 == pytest.approx(60.0)
+    assert found.color_cm2 == pytest.approx((30.0, 30.0))
+    # Lead: the line (49.5 mm) and the edge twice round (300 mm).
+    assert found.lead_mm == pytest.approx(49.5 + 2 * (100 + 50), abs=0.01)
+
+
+def test_a_line_along_the_edge_is_not_counted_twice_and_the_waste_can_be_nothing():
+    ids = np.zeros((50, 50), np.int32)
+    edge = np.array([[0.0, 0.0], [0.0, 49.0]])
+    found = glass.glass_facts(ids, np.array([0]), [edge], (50, 50), 1.0, 1, waste_pct=0.0)
+    assert found.lead_mm == pytest.approx(200.0) and found.buy_cm2 == pytest.approx(found.piece_cm2)
+
+
+def test_the_legend_of_a_pattern_has_its_glass_letters_and_says_what_a_number_means():
+    from tessellatum.app import exporting
+    from tessellatum.core.page_facts import FactsSettings
+
+    page = _page(Handling(make=GLASS), vector=True)
+    off = exporting.glass_legend(page, FactsSettings(), on_legend=False)
+    assert off.text == "" and off.ml is None and off.codes[:3] == ("A", "B", "C")
+    assert len(off.codes) == len(page.palette_rgb)
+    on = exporting.glass_legend(page, FactsSettings(), on_legend=True)
+    assert "12B is the twelfth piece" in on.text and "to buy" in on.text and "Lead" in on.text
+    assert len(on.ml) == len(page.palette_rgb) and all(text.endswith(" sq cm") for text in on.ml)
+    assert exporting.glass_legend(_page(Handling()), FactsSettings(), True) is None
+    assert exporting.printed_facts(_page(Handling()), FactsSettings(), "Paper") is None
+
+
+def test_the_preview_legend_the_page_is_made_with_has_letters_and_a_painted_one_numbers():
+    glass_page, paint = _page(Handling(make=GLASS)), _page(Handling())
+    assert glass_page.legend.size[1] >= 1 and glass_page.legend.size == _page(Handling(make=GLASS)).legend.size
+    # Same palette size, same swatch grid: the letters are drawn in the swatches, not beside them.
+    assert not np.array_equal(np.asarray(glass_page.legend), np.asarray(paint.legend))
+
+
+def test_the_pdf_legend_writes_the_letters(tmp_path):
+    from tessellatum.app import exporting
+    from tessellatum.core import export
+    from tessellatum.core.page_facts import FactsSettings
+
+    page = _page(Handling(make=GLASS), vector=True)
+    facts = exporting.glass_legend(page, FactsSettings(), on_legend=True)
+    palette = [tuple(int(v) for v in rgb) for rgb in page.palette_rgb]
+    with_codes = export._legend_ops([(("", 0.0, 0.0, 0, len(palette), 50.0, 4, [[] for _ in palette]))], palette,
+                                    page.drawing.style.paper_format, (), facts.codes)
+    without = export._legend_ops([(("", 0.0, 0.0, 0, len(palette), 50.0, 4, [[] for _ in palette]))], palette,
+                                 page.drawing.style.paper_format, (), None)
+    assert "(A) Tj" in with_codes and "(1) Tj" in without and "(1) Tj" not in with_codes
+
+
+def test_the_analysis_page_lists_the_pieces_the_glass_and_the_lead_in_place_of_time_and_paint():
+    from tessellatum.app import exporting
+    from tessellatum.core import page_facts
+    from tessellatum.core.page_facts import FactsSettings
+    from tessellatum.gui import analysis
+
+    page = _page(Handling(make=GLASS), vector=True)
+    found = exporting.glass_facts_of(page, FactsSettings())
+    rows = analysis.glass_rows(found, 20.0)
+    assert [name for name, _value, _tip in rows] == ["Pieces", "Glass to buy", "Lead"]
+    assert str(found.pieces) in rows[0][1] and "cm²" in rows[1][1] and " m," in rows[2][1]
+    facts = exporting.facts_of(page, FactsSettings(), "Paper")
+    names = [row[0] for row in analysis.fact_rows(facts, True, glass=True)]
+    assert names == ["Difficulty"] and "Paint" in [row[0] for row in analysis.fact_rows(facts, True)]
+
+
+def test_the_palette_and_the_region_inspectors_call_a_glass_by_its_letter():
+    from tessellatum.gui import palette_inspector, region_inspector
+
+    page = _page(Handling(make=GLASS))
+    colors = palette_inspector.palette_colors(page)
+    assert [c.label for c in colors[:3]] == ["A", "B", "C"] and palette_inspector.matches(colors[1], "b")
+    assert not palette_inspector.matches(colors[1], "2")  # the number isn't what this page calls it
+    plain = palette_inspector.palette_colors(_page(Handling()))
+    assert plain[1].label == "2" and palette_inspector.matches(plain[1], "2")
+    from tessellatum.core import measures
+
+    region_id = next(iter(page.model.piece_text))
+    stats = measures.region_stats(page.model.region_id_map)
+    info = region_inspector.region_info(page.model, region_id, stats, 2.0, page.color_names, 20.0)
+    assert info.piece == page.model.piece_text[region_id] and info.lines()[0].startswith(f"Piece {info.piece}: Color ")
+
+
+def test_the_glass_to_spare_is_a_setting_with_a_glass_page():
+    waste = settings.setting("glass_waste_pct")
+    assert waste.default == glass.WASTE_PCT and waste.disabled_reason({"make": PAINT}) == settings.ONLY_WITH_GLASS
+    assert waste.disabled_reason({"make": GLASS}) is None
