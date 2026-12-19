@@ -251,8 +251,8 @@ SETTINGS: tuple[Setting, ...] = (
         log=True,
     ),
     Setting(
-        "deepest_curve", HANDLING, REGIONS, "Deepest inside curve", "× opening", 0.25, 2.0, 0.05,
-        "With Make: Stained glass: how deep an inside curve of a piece may be, as a share of its opening, before the "
+        "deepest_curve", HANDLING, REGIONS, "Deepest inside curve", "×", 0.25, 2.0, 0.05,
+        "With Make: Stained glass: how deep an inside curve of a piece may be, in times its opening, before the "
         "piece is cut in two with a lead line across the curve: glass breaks along an inside curve it can't follow. 0.5 "
         "leaves a curve at most half as deep as it is wide; lower cuts more pieces, higher fewer. Curves under 5 mm deep "
         "are left. A piece with a ring round another is always cut.",
