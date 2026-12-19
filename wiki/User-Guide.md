@@ -569,7 +569,15 @@ records the resolution that prints it on this paper.
   two junctions is already one side: how bold the facets are is set mostly by how many regions the page has. The brush's rule still holds, so no part of a facet is
   narrower than the brush, and a small region stays a small polygon.
 
-It shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a
+- **Mosaic**: the page as tiles of about one size in rows that follow the picture's edges, each with a color of its
+  own and a joint of grout between. **Tile size** (2 to 25 mm on the printed page, 6 by default) is the brush: real
+  mosaics run from fine work of about 4 mm through the 5 to 15 mm of most Roman floors to the 10 to 20 mm of hobby
+  tiles, and a face needs about a dozen tiles across to read. **Tile size in faces** (40 to 100%, 50 by default) sets
+  a face in finer tiles that change size gradually into the rest, as a mosaic's finest stones are set in the faces.
+  Shading inside an area is kept by the tiles' colors. A cartoon's ink becomes a row of dark tiles. The Brush width
+  and Smallest region follow the tile, so they are set there.
+
+Straight shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a
 thumb across rather than a few millimeters. It changes only the regions' shapes: the colors, the legend and the numbers
 are made as always, so the page is as hard to paint as its regions are small. A face is not kept from its colors alone
 at facet sizes; the page's printed face marks still draw its eyes and lips. A cartoon's lines are its own, so a page

@@ -66,7 +66,7 @@ from tessellatum.core.strokes import DEFAULT_STRENGTH, MAX_RADIUS, MAX_STRENGTH,
 
 SUFFIX = ".tessellatum"
 FORMAT = "tessellatum-project"
-FORMAT_VERSION = 8
+FORMAT_VERSION = 9
 MANIFEST = "manifest.json"
 THUMBNAIL = "thumbnail.png"
 SOURCE_STEM = "source"
@@ -440,9 +440,16 @@ def _from_7(data: dict) -> dict:
     return {**data, "format_version": 8}
 
 
+def _from_8(data: dict) -> dict:
+    """Version 8 (2.0.107 to 2.0.113) to 9 (Edges: Mosaic, with its Tile size): nothing to change, since a version 8
+    project's Edges is Smooth or Straight. Version 9 says that an older Tessellatum, which would not know the Mosaic
+    and make the page with smooth edges, refuses the project instead."""
+    return {**data, "format_version": 9}
+
+
 # Each older format version's manifest, made the next version's: version to its step.
 _MIGRATIONS: dict[int, object] = {
-    1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6, 7: _from_7,
+    1: _from_1, 2: _from_2, 3: _from_3, 4: _from_4, 5: _from_5, 6: _from_6, 7: _from_7, 8: _from_8,
 }
 
 

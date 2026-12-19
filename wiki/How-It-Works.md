@@ -142,6 +142,14 @@ flowchart TD
    color in the picture. Where the picture has an edge of its own the pixels on each side suit their own color far
    better, and the edge stays on it; in fur, where they suit both alike, the edge runs smooth. The regions are then
    rebuilt by steps 2 and 3, so everything they promise still holds.
+   With **Edges: Mosaic** the page is made with the tile as the brush (the narrowest part of a region and the smallest
+   region follow **Tile size**), and its regions are the edges the tiles follow: a direction field from the distance to
+   their boundaries turns each tile so a side runs along the nearest edge, and Lloyd's algorithm in the Chebyshev
+   metric of each tile's own turned frame (squares, after Hausner's mosaics) settles the tiles to one size inside
+   their regions, never across an edge, the tiles in a face finer by **Tile size in faces** and fading into the rest.
+   Each tile is a region of its own, with the legend color nearest the picture's mean there. The regions' own colors
+   are not used, so shading inside an area is kept by the tiles. The face marks and tones, made for painted regions,
+   are left out.
    With **Edges: Straight** the page's regions are then made into facets (a stage of its own, after the regions are
    made and before the painter's edits): the crack graph is walked into one path per boundary between two junctions,
    and each path is simplified on its own by Douglas-Peucker to the fewest straight sides that stay within

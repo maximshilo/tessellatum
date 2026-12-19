@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.114] - 2026-12-20
+
+### Added
+- Edges: Mosaic. The page as tiles of about one size laid in rows along the picture's edges, each tile a region with
+  a color of its own, so shading inside an area is kept by the tiles' colors. **Tile size** (2 to 25 mm, 6 by default)
+  is the brush: with it the narrowest part of a region and the smallest region follow it. **Tile size in faces**
+  (40 to 100%, 50 by default) sets a face in finer tiles that grow into the rest, as a mosaic's finest stones are
+  set in the faces; the face marks and tones are left out, as the tiles take their colors from the picture. A
+  cartoon's ink becomes a row of dark tiles. A mosaic is laid out in about half a second at A3 (the layout runs in
+  Numba). The numbers, legend, export and region edits work on tiles as on regions. Projects are format 9.
+
 ## [2.0.113] - 2026-12-18
 
 ### Added
