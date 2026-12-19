@@ -446,6 +446,9 @@ class PageModel:
     in_color: bool = False
     # Whether its regions are facets (``Handling.edges`` Straight, made: not on line art, which keeps its own lines).
     straight: bool = False
+    # What each piece of a page of glass says (region id to its number and its glass's letter, "12B"), kept here so that
+    # the page drawn larger numbers its pieces as the page it is drawn from does; empty on any other page.
+    piece_text: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -1167,6 +1170,8 @@ def draw_page(
         region_id_map, model.region_color,
         printed=printed_ink if not model.drawn_from_colors or printed_ink.any() else None,
     )
+    for region in regions:
+        region.text = model.piece_text.get(region.region_id, "")
     printing = dict(
         ink=printed_ink, ink_gray=model.ink_gray, clearable=clearable, lettering=letters, min_side_area_px=min_area_px,
         vector=vector, sketch=sketch,
@@ -1851,6 +1856,8 @@ def _seen(m: _Making) -> _Seen:
     # A piece of glass is no narrower than the glazier can cut it and no smaller than one can hold: the brush and the
     # smallest region are at least that, as the page's own rules say them (see ``piece_params``).
     m.params = piece_params(m.params, m.handling)
+    # A pattern of pieces, of glass or faux, draws its lines at the lead's or the leading's width.
+    m.style = replace(m.style, pattern=m.handling.make != PAINT)
     # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
     # is, the same page, and says why (``GeneratedPage.notice``).
     kept_made = None
@@ -2030,9 +2037,10 @@ class _Drawn:
     used_mixes: list
 
 
-def _numbered(region_id_map: np.ndarray, region_color: np.ndarray, printed: np.ndarray | None
+def _numbered(region_id_map: np.ndarray, region_color: np.ndarray, printed: np.ndarray | None, pieces: bool = False
               ) -> tuple[list[Region], list[int], dict[int, int]]:
-    """The regions of ``region_id_map`` (see ``extract_regions``), their colors renumbered from 0 as they are used."""
+    """The regions of ``region_id_map`` (see ``extract_regions``), their colors renumbered from 0 as they are used. With
+    ``pieces``, pieces of glass: each numbered by its place on the page, its glass color's letter beside it."""
     regions = extract_regions(region_id_map, region_color, printed=printed)
     # Quantizing to more colors than the image actually has can leave some
     # k-means clusters with no (or a merged-away) region. Drop those from the
@@ -2042,6 +2050,10 @@ def _numbered(region_id_map: np.ndarray, region_color: np.ndarray, printed: np.n
     remap = {old: new for new, old in enumerate(used_color_indices)}
     for region in regions:
         region.color_index = remap[region.color_index]
+    if pieces:
+        order = glass.piece_order(region_id_map)
+        for region in regions:
+            region.text = f"{order[region.region_id]}{glass.color_code(region.color_index)}"
     return regions, used_color_indices, remap
 
 
@@ -2053,7 +2065,8 @@ def _drawn(m: _Making, seen: _Seen, cut: _Cut) -> _Drawn:
     printed_ink, letters, region_id_map, clearable = made.printed_ink, made.letters, cut.region_id_map, cut.clearable
     printed = printed_ink if line_art or printed_ink.any() else None
     m.begin("contours")
-    regions, used_color_indices, remap = _numbered(region_id_map, cut.region_color, printed)
+    pieces = m.handling.make == GLASS
+    regions, used_color_indices, remap = _numbered(region_id_map, cut.region_color, printed, pieces)
     sketch = []
     if made.background is not None:
         sketch = SKETCH.run(_cache, m.image_bgr, cut.regions_made, smoothing_px=m.style.smoothing_px((w, h))).value
@@ -2076,7 +2089,7 @@ def _drawn(m: _Making, seen: _Seen, cut: _Cut) -> _Drawn:
             break
         region_id_map = merged
         clearable = _clearable(region_id_map, printed_ink, letters, cut.thin_px, m.style, (w, h))
-        regions, used_color_indices, remap = _numbered(region_id_map, cut.region_color, printed)
+        regions, used_color_indices, remap = _numbered(region_id_map, cut.region_color, printed, pieces)
         rendered = render_page(
             (w, h), regions, region_id_map, m.style, clearable=clearable, check_cancelled=m.check_cancelled, **printing
         )
@@ -2153,6 +2166,7 @@ def _assembled(m: _Making, asked: Handling, seen: _Seen, cut: _Cut, drawn: _Draw
         detail_areas=seen.levels.areas, detail_base=seen.levels.base, smoothing_areas=seen.levels.smoothing,
         edit_outcomes=cut.edit_outcomes, edit_footprints=cut.edit_footprints, sketch=drawn.sketch,
         left_blank=seen.kept is not None, in_color=seen.in_color is not None, straight=m.handling.edges == STRAIGHT,
+        piece_text={r.region_id: r.text for r in drawn.regions if r.text},
     )
     m.stages.end()
     notice, fixed = seen.notice, m.handling.fixed_colors()

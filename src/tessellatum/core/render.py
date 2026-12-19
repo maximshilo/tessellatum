@@ -82,6 +82,8 @@ LINE_WIDTH_MM_STEP = 0.05
 # preview is made at as few as 1100 px, about 50 dpi on A2, where 0.2 mm is
 # less than half a pixel and the line would come out too faint to follow.
 MIN_LINE_WIDTH_PX = 1.0
+# How wide the lines of a pattern of pieces print by default: lead came is about 1.6 mm on a pattern, copper foil 0.8.
+PATTERN_LINE_MM = 1.6
 
 # The line layer is drawn on a grid this many times finer than the page and
 # averaged back down. That is what anti-aliases it, and what lets a line be a
@@ -144,6 +146,10 @@ class PageStyle:
     """
 
     line_width_mm: float = OUTLINE_WIDTH_MM
+    # A pattern of pieces (a page made as stained glass, or faux): its lines are ``pattern_line_mm`` wide, the width of the
+    # lead or the leading, in place of ``line_width_mm``. Set by the pipeline from what the page is made as.
+    pattern_line_mm: float = PATTERN_LINE_MM
+    pattern: bool = False
     min_line_width_px: float = MIN_LINE_WIDTH_PX
     line_gray: int = LINE_GRAY
     label_gray: int = LABEL_GRAY
@@ -175,9 +181,14 @@ class PageStyle:
         """The gray a blank background's sketch prints in: ``SKETCH_SHARE`` of the way from paper to the lines' gray."""
         return int(round(PAPER - SKETCH_SHARE * (PAPER - self.line_gray)))
 
+    @property
+    def line_mm(self) -> float:
+        """How wide the lines print on paper: the pattern's width on a pattern of pieces, else the page's."""
+        return self.pattern_line_mm if self.pattern else self.line_width_mm
+
     def line_width_px(self, size: tuple[int, int]) -> float:
         """How wide a line is on a page of ``size`` (width, height) pixels."""
-        return max(self.min_line_width_px, self.scale(size).mm_to_px(self.line_width_mm))
+        return max(self.min_line_width_px, self.scale(size).mm_to_px(self.line_mm))
 
     def leader_width_px(self, size: tuple[int, int]) -> float:
         """How wide a leader is on a page of ``size`` (width, height) pixels."""

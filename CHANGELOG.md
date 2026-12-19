@@ -4,6 +4,15 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.115] - 2026-12-19
+
+### Added
+- The pattern of a page made as Stained glass or Faux stained glass: its lines print at the width of the lead
+  (Pattern line, 1.6 mm, in Lines and numbers; Line width stands aside, saying why), and on Stained glass each piece
+  is numbered by its place on the page, reading like a book, with its glass's letter beside it ("12B": the twelfth
+  piece, cut from glass B), so that the pieces and the sheets of glass are found by one mark. A piece keeps its
+  number on the page drawn larger, in an export and in the tiled sheets. A page of Paint by numbers is unchanged.
+
 ## [2.0.114] - 2026-12-19
 
 ### Added

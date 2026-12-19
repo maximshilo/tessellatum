@@ -469,11 +469,16 @@ def _centered_box(point, box_width: int, box_height: int, page_size: tuple[int, 
     return max(0, min(x - box_width // 2, width - box_width)), max(0, min(y - box_height // 2, height - box_height))
 
 
+def _text_of(region) -> str:
+    """What ``region``'s number says: the text it was given (a piece of glass), else its color's number."""
+    return getattr(region, "text", "") or str(region.color_index + 1)
+
+
 def _label_at_middle(
     region, ids: np.ndarray, free: np.ndarray, min_size: float, exact: bool = False
 ) -> Label | None:
     """``region``'s number where it always went, if it fits there: at its preferred size, on the region's middle."""
-    text = str(region.color_index + 1)
+    text = _text_of(region)
     font_size = _preferred_size(region, min_size)
     box_width, box_height = text_box_size(text, font_size, exact)
     height, width = ids.shape
@@ -493,7 +498,7 @@ def _label_inside(
 
     None if it does not fit anywhere in the region even at ``min_size``.
     """
-    text = str(region.color_index + 1)
+    text = _text_of(region)
     x0, y0, x1, y1 = (int(v) for v in bounds[region.region_id])
     room = free[y0 : y1 + 1, x0 : x1 + 1] & (ids[y0 : y1 + 1, x0 : x1 + 1] == region.region_id)
     clearance = _clearance(room)
@@ -562,7 +567,7 @@ class _LeaderRoom:
         it.
         """
         ids, spacing = self.ids, self.spacing
-        text = str(region.color_index + 1)
+        text = _text_of(region)
         font_size, exact = spacing.min_font_size, spacing.exact
         box_width, box_height = text_box_size(text, font_size, exact)
         height, width = ids.shape
@@ -672,7 +677,7 @@ class _LeaderRoom:
         rows, columns = room.shape
         window = (slice(y0, y0 + rows), slice(x0, x0 + columns))
         room = room & self.free[window] & ~self.spaced[window] & ~self.leaders[window] & ~self.dots[window]
-        text = str(side.color_index + 1)
+        text = _text_of(side)
         min_size, exact = self.spacing.min_font_size, self.spacing.exact
         font_size = _preferred_size(side, min_size)
         box_width, box_height = text_box_size(text, font_size, exact)
