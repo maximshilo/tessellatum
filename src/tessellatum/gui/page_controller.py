@@ -24,7 +24,7 @@ from tessellatum.app.snapshot import DocumentSettings
 from tessellatum.core import difficulty, measures, models, page_facts, pipeline, straight, subject
 from tessellatum.core import settings as registry
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, NOTICES, GeneratedPage
+from tessellatum.core.pipeline import IN_COLOR, LEAVE_BLANK, MODEL_MISSING, MOSAIC, NOTICES, GeneratedPage
 from tessellatum.core.print_size import print_scale
 from tessellatum.gui import analysis
 from tessellatum.gui import freshness, preferences, theme
@@ -459,7 +459,8 @@ class PageController:
         elif job.kind == ANALYSIS_JOB:
             if job.context is self.host.current_page:
                 self._analyzed = job.context
-                self.host.analysis.show_measures(result)
+                model = job.context.model
+                self.host.analysis.show_measures(result, tiles=model is not None and model.handling.edges == MOSAIC)
                 self.show_analysis_overlays()
                 self.host.edits.show_region_fix()
         elif job.kind == INSPECTION:
@@ -626,7 +627,8 @@ class PageController:
         chosen = self.host.controls.snapshot()
         screen = chosen.medium == difficulty.SCREEN_MEDIUM
         basis = self.host._facts_basis[1]
-        return page_facts.facts_of(basis, page.mixes, page.color_names, chosen.facts_settings(), screen)
+        mosaic = page.model is not None and page.model.handling.edges == MOSAIC
+        return page_facts.facts_of(basis, page.mixes, page.color_names, chosen.facts_settings(), screen, mosaic)
 
     def show_facts(self) -> None:
         """The page facts on the Analysis page, and each color's paint in the palette inspector: the paint on paper
@@ -640,7 +642,7 @@ class PageController:
             height, width = page.model.region_id_map.shape
             facets = straight.facet_facts(page.model.strokes, (width, height), self.host._page_px_per_mm())
         self.host.analysis.show_facts(facts, paint, facets)
-        self.host.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
+        self.host.inspector.set_paint(facts.color_ml if facts is not None and paint and not facts.tiles else None)
         page = self.host.current_page
         shown = self.host._legend_facts_shown
         if page is not None and page.drawing is not None and self.host.exporter.legend_facts(page) != shown:

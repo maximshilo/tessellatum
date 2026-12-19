@@ -37,7 +37,7 @@ from tessellatum.app.snapshot import DocumentSettings
 from tessellatum.core import difficulty, measures, mixing, page_facts, pipeline
 from tessellatum.core.legend import LegendFacts, render_legend
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.pipeline import MOSAIC, GeneratedPage
 from tessellatum.core.strokes import ERASE
 from tessellatum.gui.brush_island import BrushIsland
 from tessellatum.gui.regions_island import RegionsIsland
@@ -920,7 +920,7 @@ class MainWindow(QMainWindow):
             self.status.set_size(None, None)
             return
         paper = page.drawing.style.paper_format
-        self.status.set_page(page.num_colors_used, page.num_regions)
+        self.status.set_page(page.num_colors_used, page.num_regions, tiles=page.model is not None and page.model.handling.edges == MOSAIC)
         self.status.set_size(page.page.size, print_scale(page.page.size, paper).printed_size_mm,
                              difficulty.sheet_name(paper))
 

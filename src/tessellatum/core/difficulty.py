@@ -297,6 +297,21 @@ def sheet_name(paper: PaperFormat) -> str:
     return paper.name
 
 
+def describe_tiles(params: DifficultyParams, tile_mm: float, face_pct: float, paper: str | PaperFormat = "A4",
+                   tr: Callable[[str], str] = _same) -> str:
+    """The page of Edges: Mosaic in words, for the Difficulty's description: the tile and about how many of them make a
+    ``paper`` page, and the colors."""
+    sheet = PAPERS[paper] if isinstance(paper, str) else paper
+    width, height = sheet.printable_mm()
+    count = _about(width * height / (tile_mm * tile_mm))
+    faces = (tr(" Tiles in a face are {pct:g}% of that.").format(pct=face_pct) if face_pct < 100 else "")
+    return tr(
+        "A mosaic of tiles {tile:g} mm wide: about {count:,} on {paper}. Up to {colors} colors, at least {margin:g} "
+        "ΔE00 apart.{faces}"
+    ).format(tile=tile_mm, count=count, paper=sheet_phrase(sheet), colors=params.num_colors,
+             margin=params.palette_margin_de00, faces=faces)
+
+
 def describe(params: DifficultyParams, tr: Callable[[str], str] = _same) -> str:
     """The settings in words, in the printed page's units, e.g. for a tooltip."""
     side_mm = math.sqrt(params.min_region_area_mm2)

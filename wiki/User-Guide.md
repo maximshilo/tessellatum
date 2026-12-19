@@ -575,7 +575,11 @@ records the resolution that prints it on this paper.
   tiles, and a face needs about a dozen tiles across to read. **Tile size in faces** (40 to 100%, 50 by default) sets
   a face in finer tiles that change size gradually into the rest, as a mosaic's finest stones are set in the faces.
   Shading inside an area is kept by the tiles' colors. A cartoon's ink becomes a row of dark tiles. The Brush width
-  and Smallest region follow the tile, so they are set there.
+  and Smallest region follow the tile, so they are set there. **Grout joint** (4 to 30% of the tile, 12 by default) is
+  the joint the completed painting draws between tiles. A tile with no room for a number at the smallest size
+  the page prints gets none: its color is on the Tinted version and the Completed one. The legend says how many tiles
+  there are and how many to have with some to spare (**To spare**, under Document > Advanced > Page facts), and prints
+  each color's count beside its swatch; the Analysis page has a Tiles row.
 
 Straight shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a
 thumb across rather than a few millimeters. It changes only the regions' shapes: the colors, the legend and the numbers

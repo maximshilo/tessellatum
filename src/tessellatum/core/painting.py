@@ -31,6 +31,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -42,6 +43,8 @@ from tessellatum.core.render import PAPER
 # darker; at this, black washes to a 60% gray, its numbers about as dark as the page's lines on paper, or a little
 # darker.
 TINT_OPACITY = 0.4
+# The grout of a mosaic's completed version: the joints between its tiles, a light cement gray.
+GROUT_GRAY = 172
 
 
 class Version(Enum):
@@ -85,6 +88,8 @@ class Painting:
     palette_rgb: list[tuple[int, int, int]]
     ink: np.ndarray
     ink_gray: int
+    # A mosaic's joints: between two regions, ``grout_px`` wide, in ``GROUT_GRAY``; 0, none (every other page).
+    grout_px: float = 0.0
 
     def paint(self) -> np.ndarray:
         """HxWx3 uint8: every region in its paint, white paper in none."""
@@ -102,9 +107,27 @@ def tint_rgb(rgb: tuple[int, int, int]) -> tuple[int, int, int]:
     return tuple(int(v) for v in np.rint(PAPER + TINT_OPACITY * (np.asarray(rgb, dtype=np.float64) - PAPER)))
 
 
+def grout_mask(region_id_map: np.ndarray, width_px: float) -> np.ndarray:
+    """HxW bool: the joints between regions of ``region_id_map``, ``width_px`` wide (at least a pixel): wherever two
+    pixels side by side lie in different regions, neither of them in none."""
+    ids = region_id_map
+    joint = np.zeros(ids.shape, np.uint8)
+    across = (ids[:, 1:] != ids[:, :-1]) & (ids[:, 1:] >= 0) & (ids[:, :-1] >= 0)
+    down = (ids[1:, :] != ids[:-1, :]) & (ids[1:, :] >= 0) & (ids[:-1, :] >= 0)
+    joint[:, 1:] |= across
+    joint[1:, :] |= down
+    side = max(1, int(round(width_px)))
+    if side > 1:
+        joint = cv2.dilate(joint, np.ones((side, side), np.uint8))
+    return joint.astype(bool) & (ids >= 0)
+
+
 def completed(painting: Painting) -> Image.Image:
-    """The finished painting: every region in its paint, the picture's ink laid over it (see the module's docstring)."""
+    """The finished painting: every region in its paint, the picture's ink laid over it (see the module's docstring).
+    A mosaic's tiles have grout between them."""
     painted = painting.paint()
+    if painting.grout_px > 0:
+        painted[grout_mask(painting.region_id_map, painting.grout_px)] = GROUT_GRAY
     inked = painting.ink > 0
     if inked.any():
         coverage = painting.ink[inked].astype(np.float64)[:, None] / PAPER

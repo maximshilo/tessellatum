@@ -45,9 +45,38 @@ def _percent(fraction: float | None) -> str:
     return "–" if fraction is None else number(fraction * 100, 1) + "%"
 
 
-def metric_rows(measures) -> list[tuple[str, str]]:
-    """``measures`` (``core.measures.PageMeasures``) as the Analysis page lists them: (name, value) rows."""
+def tile_metric_rows(measures) -> list[tuple[str, str]]:
+    """``measures`` of a mosaic as the Analysis page lists them: its tiles, not regions judged by the brush."""
     m = measures
+    return [
+        (translate("analysis", "Colors"), f"{m.colors}"),
+        (translate("analysis", "Tiles"), number(m.regions)),
+        (translate("analysis", "Tiles per cm²"), number(m.regions_per_cm2, 1)),
+        (translate("analysis", "Smallest tile"), translate("analysis", "{0:.1f} mm²").format(m.smallest_mm2)),
+        (
+            translate("analysis", "Numbers under {0:g} pt").format(m.min_pt),
+            _percent(m.small_label_fraction)
+            + (
+                ""
+                if m.min_label_pt is None
+                else " " + translate("analysis", "(smallest {0:.1f} pt)").format(m.min_label_pt)
+            ),
+        ),
+        (
+            translate("analysis", "Tiles with no number"),
+            translate("analysis", "{0:,} ({1} of the page)").format(
+                m.unlabeled_regions, _percent(m.unlabeled_area_fraction)
+            ),
+        ),
+    ]
+
+
+def metric_rows(measures, tiles: bool = False) -> list[tuple[str, str]]:
+    """``measures`` (``core.measures.PageMeasures``) as the Analysis page lists them: (name, value) rows; a mosaic's
+    (``tiles``) with its own."""
+    m = measures
+    if tiles:
+        return tile_metric_rows(m)
     rows = [
         (translate("analysis", "Colors"), f"{m.colors}"),
         (translate("analysis", "Regions"), number(m.regions)),
@@ -112,6 +141,14 @@ def fact_rows(facts, paint: bool = True) -> list[tuple[str, str, str]]:
                               "of its numbers are written beside their regions."),
     )]
     settings_tip = translate("analysis", "Set what it is worked out from under Document > Advanced > Page facts.")
+    if facts.tiles:
+        rows.append((
+            translate("analysis", "Tiles"),
+            page_facts.tiles_text(facts.total_tiles, facts.spare_pct, term),
+            translate("analysis", "How many tiles the page has, and how many to have with some to spare for the ones "
+                                  "that break or are cut wrong; each color's is in the palette inspector and on the "
+                                  "legend.") + " " + settings_tip,
+        ))
     hours = translate("analysis", "{0} (an estimate)").format(page_facts.hours_text(facts.hours, term))
     if not paint:
         rows.append((
@@ -147,9 +184,24 @@ def fact_rows(facts, paint: bool = True) -> list[tuple[str, str, str]]:
 NEWLINE = chr(10)
 
 
-def issue_groups(measures) -> list[tuple[str, str, list[int]]]:
-    """The issues: (title, what it means, the region ids, largest first), each a measure's regions."""
+def issue_groups(measures, tiles: bool = False) -> list[tuple[str, str, list[int]]]:
+    """The issues: (title, what it means, the region ids, largest first), each a measure's regions. A mosaic's
+    (``tiles``) are its tiles too small for a number: the brush's rule and the leaders are a painted page's."""
     m = measures
+    if tiles:
+        return [
+            (
+                translate("analysis", "Tiles with no number"),
+                translate("analysis", "Too small to hold a number at the page's smallest size: their color is on the "
+                                      "Tinted and the Completed versions."),
+                m.unlabeled.tolist(),
+            ),
+            (
+                translate("analysis", "Numbers under {0:g} pt").format(m.min_pt),
+                translate("analysis", "Printed smaller than the page's smallest number."),
+                m.small_numbers.tolist(),
+            ),
+        ]
     return [
         (
             translate("analysis", "Regions nowhere {0:g} mm wide").format(m.brush_mm),
@@ -240,6 +292,7 @@ class AnalysisPanel(QWidget):
         self.issues.itemActivated.connect(self._activated)
         self.issues.currentItemChanged.connect(self._on_current)
         self._measures = None
+        self._tiles = False
         self._facts = None
         self.show_measures(None)
         self.show_facts(None)
@@ -286,12 +339,17 @@ class AnalysisPanel(QWidget):
         self.status.setText(translate("analysis", "Measuring the page…"))
         self.status.show()
 
-    def show_measures(self, measures, empty: str | None = None) -> None:
+    def show_measures(self, measures, empty: str | None = None, tiles: bool = False) -> None:
         """Show ``measures`` (``core.measures.PageMeasures``), or ``empty`` with none (by default, that a preview is
-        to be made)."""
+        to be made); a mosaic's (``tiles``) as tiles, without the brush's rule."""
         if empty is None:
             empty = translate("analysis", "Generate a preview to analyze it here.")
         self._measures = measures
+        self._tiles = tiles
+        for key in (NARROW_PARTS, SMALL_REGIONS, LEADERS):  # a painted page's overlays: none of a mosaic's
+            self.overlay_checks[key].setEnabled(not tiles)
+            if tiles:
+                self.overlay_checks[key].setChecked(False)
         while self.metrics_layout.rowCount():
             self.metrics_layout.removeRow(0)
         self.issues.clear()
@@ -300,17 +358,18 @@ class AnalysisPanel(QWidget):
             self.status.show()
             return
         self.status.hide()
-        for name, value in metric_rows(measures):
+        for name, value in metric_rows(measures, tiles):
             text = QLabel(value)
             text.setWordWrap(True)
             text.setAccessibleName(translate("analysis", "{name}: {value}").format(name=name, value=value))
             self.metrics_layout.addRow(name, text)
-        for title, meaning, regions in issue_groups(measures):
+        for title, meaning, regions in issue_groups(measures, tiles):
             group = QTreeWidgetItem([f"{title}: {number(len(regions))}"])
             group.setToolTip(0, meaning)
             group.setFlags(group.flags() & ~Qt.ItemIsSelectable if not regions else group.flags())
             for region in regions[:ISSUES_LISTED]:
-                child = QTreeWidgetItem([translate("analysis", "Region {region}").format(region=region)])
+                child = QTreeWidgetItem([(translate("analysis", "Tile {region}") if tiles
+                                          else translate("analysis", "Region {region}")).format(region=region)])
                 child.setData(0, REGION_ROLE, int(region))
                 group.addChild(child)
             if len(regions) > ISSUES_LISTED:
@@ -326,7 +385,7 @@ class AnalysisPanel(QWidget):
         if item is None or self._measures is None:
             return None
         group = item if item.parent() is None else item.parent()
-        return issue_groups(self._measures)[self.issues.indexOfTopLevelItem(group)][2]
+        return issue_groups(self._measures, self._tiles)[self.issues.indexOfTopLevelItem(group)][2]
 
     def _on_current(self, current, _previous) -> None:
         self.issue_chosen.emit(self.chosen_issue())
