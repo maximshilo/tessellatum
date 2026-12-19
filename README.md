@@ -80,6 +80,8 @@ it is to paint (1 to 10), roughly how long it takes and the paint each color nee
 - Euclidean distance transforms and Voronoi partitioning to remove every region a brush can't paint.
 - Connected-component labeling, contour tracing and polygon simplification (Douglas-Peucker, with the junctions held
   fixed, turns every boundary into a few straight sides for the faceted, geometric look).
+- Convex hulls and convexity defects find the inside curves and holes a glazier's wheel can't follow, and the page cuts
+  those pieces in two (stained glass); the same pages print mirrored, with yarn counted, for a punch needle.
 - Color-weighted Gaussian voting that smooths texture edges while keeping real ones.
 - Boundary extraction on the pixel-crack graph, constrained smoothing and supersampled anti-aliasing.
 

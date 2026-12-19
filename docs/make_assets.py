@@ -53,6 +53,7 @@ GALLERY_ITEMS = [
     ("cartoon-grays", "m-cartoon-bold-lines-reaper.png", "Medium"),
     ("photo-background-blank", "l-photo-palermo-castle.jpg", "Medium", "Leave blank"),
     ("photo-straight-edges", "l-photo-lion.jpg", "Beginner", "As is", "Straight"),
+    ("photo-stained-glass", "l-photo-lion.jpg", "Medium", "As is", "Smooth", "Stained glass"),
 ]
 
 PAPER = (255, 255, 255)
@@ -76,11 +77,12 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
     return ImageFont.load_default(size=size)
 
 
-def make_page(sample: str, preset: str, background: str = "As is", edges: str = "Smooth") -> tuple[Image.Image, api.Page]:
-    """The sample's page at its level (and ``background`` and ``edges``), as the app previews it, and the picture at the
-    page's size."""
+def make_page(sample: str, preset: str, background: str = "As is", edges: str = "Smooth", make: str = "Paint by numbers"
+              ) -> tuple[Image.Image, api.Page]:
+    """The sample's page at its level (and ``background``, ``edges`` and ``make``), as the app previews it, and the picture at
+    the page's size."""
     picture = api.open_picture(SAMPLES / sample)
-    settings = api.settings(preset, background=background, edges=edges)
+    settings = api.settings(preset, background=background, edges=edges, make=make)
     page = api.make_page(picture, api.framed(settings, picture.upright), preview=True)
     if page.warnings("png") and page.warnings("png")[0].code.startswith("subject"):
         raise SystemExit(f"{sample}: {page.warnings('png')[0].message}")
@@ -182,7 +184,10 @@ def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     GALLERY.mkdir(parents=True, exist_ok=True)
     pages = {}
+    only = set(sys.argv[1:])  # the names of the gallery pages to make again, and no banner (all, when none is named)
     for name, sample, preset, *background in GALLERY_ITEMS:
+        if only and name not in only:
+            continue
         source, page = make_page(sample, preset, *background)
         pages[name] = (source, page)
         level = preset
@@ -191,10 +196,15 @@ def main() -> None:
         if len(background) > 1 and background[1] == "Straight":
             level += ", straight edges"
         labels = ["Original", f"Coloring page ({level}: {page.colors} colors, {page.regions:,} regions)", "Painted"]
+        if len(background) > 2:  # a Make that is not paint by numbers: a pattern, and the guide to its glass
+            labels = ["Original", f"Pattern ({background[2].lower()}, {preset}: {page.regions:,} pieces, {page.colors} glasses)",
+                      "Color guide"]
         panels = [source, page.image("page"), page.image("completed")]
         strip(panels, labels).save(GALLERY / f"{name}.jpg", quality=86, optimize=True, progressive=True)
         print(f"{name}: {page.colors} colors, {page.regions} regions")
 
+    if only:
+        return
     source, page = pages["photo-lion"]
 
     def art(size: tuple[int, int]) -> Image.Image:

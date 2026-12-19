@@ -4,6 +4,20 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.120] - 2026-12-19
+
+### Added
+- The benchmark takes `--make` (Paint by numbers, Stained glass, Faux stained glass, Punch needle) and scores every page by
+  the share of its regions a glazier couldn't cut (`uncuttable_fraction`, `uncuttable_pieces`), so a glass page is judged
+  against the paint page of the same picture. Its quality goals for glass and punch needle are in
+  `benchmarks/QUALITY_BENCHMARKS.md`, with the measured results (22 images, 66 cases per make): of 1,025 pieces of glass 1
+  can't be cut, against 3,025 of 47,713 on paint pages; no region under the smallest; paint pages unchanged pixel for
+  pixel. The price, named there: about 4 more ΔE00 than a paint page, and the face features of three small faces.
+
+### Fixed
+- `core/measures.py` takes no part of the package again (the stained-glass analysis imported `glass`), so the benchmark can
+  load it beside any version; `measure_page` takes a function that finds the pieces that can't be cut.
+
 ## [2.0.119] - 2026-12-19
 
 ### Added
