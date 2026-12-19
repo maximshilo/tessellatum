@@ -434,6 +434,13 @@ class Page:
             return None
         return exporting.glass_facts_of(self._page, self.settings.facts_settings())
 
+    def yarn(self):
+        """A page made for punch needle's yarn (``core.yarn.YarnFacts``: its loops, and the yarn in all and for each color, in
+        meters), as the Analysis page tells it; None for any other page."""
+        if not exporting.is_punch(self._page):
+            return None
+        return exporting.yarn_facts_of(self._page, self.settings.facts_settings())
+
     def image(self, variant: str = "page"):
         """The page drawn as a picture (a Pillow RGB image, the page's own pixels, without the legend): ``"page"``,
         ``"completed"`` (painted in), ``"tinted"``, ``"lines"`` (without its numbers) or ``"values"`` (painted in

@@ -72,15 +72,19 @@ EDGES = (SMOOTH, STRAIGHT)
 STRAIGHTNESS_MM = 3.0
 STRAIGHT_LINE_ART = "straight-line-art"
 # What a page is made as (``Handling.make``): a page to paint by numbers, or a pattern of pieces of glass (see ``glass``),
-# real, to be cut from sheets, or faux, painted on a pane. Line art is drawn by its own lines, which pieces would leave:
-# its page is made to paint by numbers, and says so.
-PAINT, GLASS, FAUX_GLASS = "Paint by numbers", "Stained glass", "Faux stained glass"
-MAKES = (PAINT, GLASS, FAUX_GLASS)
+# real, to be cut from sheets, or faux, painted on a pane, or the page for punch needle (the page at the size of a loop,
+# printed mirrored: it is worked from the back). Line art is drawn by its own lines, which pieces would leave: its page is
+# made to paint by numbers, and says so.
+PAINT, GLASS, FAUX_GLASS, PUNCH = "Paint by numbers", "Stained glass", "Faux stained glass", "Punch needle"
+MAKES = (PAINT, GLASS, FAUX_GLASS, PUNCH)
 # The narrowest part and the smallest area of a piece of glass, and how deep an inside curve of its outline may be as a
 # share of its opening, by default (stated approximations: no one publishes a minimum or a maximum).
 NARROWEST_PIECE_MM = 10.0
 SMALLEST_PIECE_MM2 = 400.0
 DEEPEST_CURVE = 0.5
+# How tall a loop of yarn stands, by default: the brush of a page for punch needle, and its smallest region is two
+# loops by two. The research measured pages at 10 mm loops on A3 (a stated approximation: needles run from 3 to 12 mm).
+LOOP_MM = 10.0
 GLASS_LINE_ART = "glass-line-art"
 # A color the painter always uses that isn't on the page (``Handling.always_use``): nothing in the picture is nearest
 # it, or it is within the margin of another of them.
@@ -105,8 +109,8 @@ NOTICES = {
     IN_COLOR + LINE_ART: "Line art has no subject to cut out, so the whole page is in the look.",
     STRAIGHT_LINE_ART: "Line art is drawn by its own lines, which straight edges would leave, so this page's edges are "
                        "its own, as with Smooth.",
-    GLASS_LINE_ART: "Line art is drawn by its own lines, which pieces of glass would leave, so this page is made to "
-                    "paint by numbers.",
+    GLASS_LINE_ART: "Line art is drawn by its own lines, which pieces of glass or loops of yarn would leave, so this page "
+                    "is made to paint by numbers.",
     ALWAYS_UNUSED: "Some of the colors you always use aren't on this page: no part of the picture is near enough to "
                    "them, or two of them are too close to tell apart.",
 }
@@ -343,7 +347,9 @@ class Handling:
     pieces to cut from sheet glass, none narrower than ``narrowest_piece_mm`` or smaller than ``smallest_piece_mm2``
     (the brush and the smallest region where those are larger), and every piece with an inside curve deeper than
     ``deepest_curve`` of its opening, or a ring round another, cut in two (see ``glass``); Faux stained glass, the same
-    page for painting on a pane, its pieces as the difficulty makes them, none cut.
+    page for painting on a pane, its pieces as the difficulty makes them, none cut; Punch needle, today's page with the
+    loop of yarn, ``loop_mm`` tall, for its brush and two loops by two for its smallest region, printed mirrored (see
+    ``render.mirrored``): it is worked from the back.
 
     And in what ``look`` (see ``looks``): the picture's colors mapped, after what is in it has been found, before its
     colors and regions are made of it; Colors, as it is. ``look_colors``, (name, RGB) each, are the colors the look is
@@ -369,6 +375,7 @@ class Handling:
     narrowest_piece_mm: float = NARROWEST_PIECE_MM
     smallest_piece_mm2: float = SMALLEST_PIECE_MM2
     deepest_curve: float = DEEPEST_CURVE
+    loop_mm: float = LOOP_MM
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
     paints: tuple[tuple[str, tuple[int, int, int]], ...] = ()
@@ -825,6 +832,11 @@ def piece_params(params: DifficultyParams, handling: Handling) -> DifficultyPara
     """``params`` as a page made as Stained glass is made with them: the brush no narrower than the narrowest piece and the
     smallest region no smaller than the smallest piece (a coarser difficulty keeps its own), and no region smaller in the
     faces and subject, where a piece is as small as anywhere. ``params`` itself for any other page."""
+    if handling.make == PUNCH:
+        return replace(
+            params, min_width_mm=max(params.min_width_mm, handling.loop_mm),
+            min_region_area_mm2=max(params.min_region_area_mm2, 4.0 * handling.loop_mm ** 2), detail_weight=1,
+        )
     if handling.make != GLASS:
         return params
     return replace(
@@ -1504,7 +1516,7 @@ def _page_regions(
                 resized, background, built_color, built_palette, min_area_px, min_width_px, levels.detail,
                 params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights, **eased,
             )
-    if kept is not None and handling.make == GLASS:
+    if kept is not None and handling.make in (GLASS, PUNCH):
         # Smoothing settles a region by a vote reaching as far as the brush, which on the broad brush of a piece of glass
         # (up to 25 mm) can carry the subject's regions past its edge, and the background's in. The pieces keep to the
         # subject, as a painted page's do to within a pixel or two, and the sketch to what is behind it.
@@ -1865,7 +1877,7 @@ def _seen(m: _Making) -> _Seen:
     # smallest region are at least that, as the page's own rules say them (see ``piece_params``).
     m.params = piece_params(m.params, m.handling)
     # A pattern of pieces, of glass or faux, draws its lines at the lead's or the leading's width.
-    m.style = replace(m.style, pattern=m.handling.make != PAINT)
+    m.style = replace(m.style, pattern=m.handling.make in (GLASS, FAUX_GLASS), mirror=m.handling.make == PUNCH)
     # A page that leaves its background blank keeps its subject, cut out to its edge; where it can't, it is made as
     # is, the same page, and says why (``GeneratedPage.notice``).
     kept_made = None

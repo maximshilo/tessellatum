@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.119] - 2026-12-19
+
+### Added
+- Punch needle, a fourth Make: today's page at the size of a loop. The brush is at least the **Loop size** (10 mm by
+  default, from 3 to 16; the smallest region is two loops by two) and no region is smaller in a face or the subject.
+  The pattern is **printed mirrored**, as a punch needle is worked from the back: the PDF, PNG, SVG and the tiled sheets
+  flip its lines, marks and the places of its numbers (a number still reads left to right), while the screen and the
+  color guide show the front. The legend and the Analysis page say so, and count the **yarn**: the loops, each one's
+  yarn (twice the loop's height and a step along the row), the **Stitch spacing** (2 mm) and **Yarn to spare** (20 %)
+  set under Document > Advanced > Page facts, each color's beside its swatch. Line art is made to paint by numbers, as
+  with glass. The API's page tells the yarn (`page.yarn()`).
+
 ## [2.0.118] - 2026-12-19
 
 ### Added

@@ -63,7 +63,9 @@ from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME,
 from tessellatum.core.paints import distinct, paints_text, parse_paints
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, EDGES, GLASS, MAKES, PAINT, SMOOTH, Handling, piece_params
+from tessellatum.core.pipeline import (
+    AS_IS, BACKGROUNDS, EDGES, GLASS, MAKES, PAINT, PUNCH, SMOOTH, Handling, piece_params,
+)
 from tessellatum.core.print_size import CUSTOM as CUSTOM_PAPER
 from tessellatum.core.print_size import MM_PER_INCH, PAPERS, PaperFormat, custom_paper, print_scale
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -111,7 +113,7 @@ SUBSECTION_INDENT = 12  # how much further in a subsection's settings start (the
 FLASH_MS = 1500  # how long a setting found stays outlined
 PAGE_SECTIONS = {
     settings.SOURCE: (PICTURE, "Picture handling"),
-    settings.GENERATION: ("Make", "Glass pieces", "Difficulty", "Detail", "Shape", "Faces and subject"),
+    settings.GENERATION: ("Make", "Glass pieces", "Needle", "Difficulty", "Detail", "Shape", "Faces and subject"),
     settings.COLORS: ("Medium", "Look", "Source of colors", "Palette", "Mixing"),
     settings.DOCUMENT: ("Page", "Lines and numbers", "Tone", "Legend"),
 }
@@ -350,8 +352,9 @@ class ControlsPanel(QWidget):
             "subject_in_color": self.subject_color_check, "always_use": self.always_use_button,
         }
         self._lay_out(preset_row, colors_from_row)
-        self._glass_shown = False  # the Glass pieces section folds until the page is made as Stained glass
+        self._made_as = PAINT  # the Glass pieces and Needle sections fold until the page is made as theirs
         self.sections["Glass pieces"].toggle.setChecked(False)
+        self.sections["Needle"].toggle.setChecked(False)
         self._connect()
 
         self._show_preset(difficulty.DEFAULT_PRESET)
@@ -1160,7 +1163,7 @@ class ControlsPanel(QWidget):
             self._base_tone = self.tone_combo.currentText()
         params = self.preset_params(self._base_preset)
         grays = dict(zip(TONE_FIELDS, TONES[self._base_tone]))
-        glass = self.make_combo.currentText() == GLASS
+        glass = self.make_combo.currentText() in (GLASS, PUNCH)  # a page of pieces: held to limits, as the difficulty says
         for name, control in self.controls.items():
             if control.setting.owner == settings.DIFFICULTY:
                 control.set_reference(getattr(params, name), self._base_preset)
@@ -1858,16 +1861,18 @@ class ControlsPanel(QWidget):
         """What the page's pieces are held to, as the sidebar shows it (see ``pipeline.piece_params``)."""
         return Handling(
             make=self.make_combo.currentText(), narrowest_piece_mm=self.controls["narrowest_piece_mm"].value(),
-            smallest_piece_mm2=self.controls["smallest_piece_mm2"].value(),
+            smallest_piece_mm2=self.controls["smallest_piece_mm2"].value(), loop_mm=self.controls["loop_mm"].value(),
         )
 
     def _show_glass_pieces(self) -> None:
-        """The Glass pieces section open while the page is made as Stained glass, and folded otherwise: it opens or folds
-        as Make changes, and a painter's own fold or opening stays until it does."""
-        glass = self.make_combo.currentText() == GLASS
-        if glass != self._glass_shown:
-            self._glass_shown = glass
-            self.sections["Glass pieces"].toggle.setChecked(glass)
+        """The Glass pieces section open while the page is made as Stained glass, the Needle section while it is made as
+        Punch needle, and folded otherwise: each opens or folds as Make changes, and a painter's own fold or opening
+        stays until it does."""
+        made = self.make_combo.currentText()
+        if made != self._made_as:
+            self._made_as = made
+            self.sections["Glass pieces"].toggle.setChecked(made == GLASS)
+            self.sections["Needle"].toggle.setChecked(made == PUNCH)
 
     def _on_look_changed(self) -> None:
         self._show_paints()  # a look makes its own colors: Colors from and mixing stand aside, but for its subject's

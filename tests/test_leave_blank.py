@@ -308,3 +308,11 @@ def test_a_pattern_of_glass_with_the_background_left_blank_cuts_the_subject_and_
     assert (ids[~_disk(ids.shape)] < 0).all()  # no piece outside the subject: the background is paper, sketched
     assert page._page.model.sketch  # the background's light lines
     assert page._page.painting.lead is not None
+
+
+def test_a_page_for_punch_needle_with_the_background_left_blank_keeps_to_the_subject(tmp_path, cut_out):
+    page = _page(_picture(tmp_path), make="Punch needle")
+    model = page._page.model
+    assert page._page.notice is None and model.left_blank and model.style.mirror
+    ids = model.region_id_map
+    assert (ids[~_disk(ids.shape)] < 0).all() and model.sketch

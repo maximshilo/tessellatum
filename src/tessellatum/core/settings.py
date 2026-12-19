@@ -30,7 +30,7 @@ from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.pipeline import (
-    AS_IS, BACKGROUNDS, EDGES, FAUX_GLASS, GLASS, LEAVE_BLANK, MAKES, PAINT, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT,
+    AS_IS, BACKGROUNDS, EDGES, FAUX_GLASS, GLASS, LEAVE_BLANK, MAKES, PAINT, PUNCH, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT,
     Handling,
 )
 from tessellatum.core.print_size import (
@@ -257,6 +257,13 @@ SETTINGS: tuple[Setting, ...] = (
         "leaves a curve at most half as deep as it is wide; lower cuts more pieces, higher fewer. Curves under 5 mm deep "
         "are left. A piece with a ring round another is always cut.",
     ),
+    # The loop of a page made as Make: Punch needle (see ``pipeline.piece_params``): not the difficulty's, so it keeps the preset.
+    Setting(
+        "loop_mm", HANDLING, REGIONS, "Loop size", "mm", 3.0, 16.0, 0.5,
+        "With Make: Punch needle: how tall a loop of yarn stands: the page's brush is at least this wide, and its smallest "
+        "region two loops by two, so the page is as coarse as the needle can work. Needles run from about 3 mm (a fine "
+        "one) to 12 mm (a rug needle); 10 is a medium needle.",
+    ),
     # When a color mixed from the painter's paints earns its place (Mix colors from my paints; see quantize.MixRule).
     Setting(
         "mix_gain_de00", HANDLING, REGIONS, "Mix if closer by", "ΔE00", 1.0, 10.0, 0.5,
@@ -447,6 +454,14 @@ SETTINGS: tuple[Setting, ...] = (
         "10% to 20% is the usual advice.",
     ),
     Setting(
+        "stitch_spacing_mm", FACTS, FACTS_GROUP, "Stitch spacing", "mm", 1.0, 6.0, 0.5,
+        "With Make: Punch needle: how far apart the loops go, along a row and between rows. The yarn is worked out from it: a loop every 2 mm is a dense fine-needle fill, 4 to 6 mm a rug.",
+    ),
+    Setting(
+        "yarn_spare_pct", FACTS, FACTS_GROUP, "Yarn to spare", "%", 0.0, 100.0, 5.0,
+        "With Make: Punch needle: how much more yarn to have than the loops take, for what is cut off, pulled out and mistaken. 20% is a cautious start.",
+    ),
+    Setting(
         "glass_waste_pct", FACTS, FACTS_GROUP, "Glass to spare", "%", 0.0, 100.0, 5.0,
         "With Make: Stained glass: how much more glass to buy than the pieces take, for what the cuts leave. A pattern "
         "with curves wastes 20% to 30%; a pattern of straight pieces, less.",
@@ -494,12 +509,15 @@ ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 ONLY_WITH_STRAIGHT = "Only with Edges: Straight."
 ONLY_WITH_GLASS = "Only with Make: Stained glass."
+ONLY_WITH_PUNCH = "Only with Make: Punch needle."
 ONLY_WITH_A_PATTERN = "Only with Make: Stained glass or Faux stained glass."
 NOT_ON_A_PATTERN = "Not with Make: Stained glass or Faux stained glass: see Pattern line."
 
 
 def _no_smaller_pieces(chosen: Mapping) -> str | None:
-    return "Not with Make: Stained glass." if chosen.get("make") == GLASS else None
+    if chosen.get("make") in (GLASS, PUNCH):
+        return "Not with Make: Stained glass or Punch needle."
+    return None
 
 
 def _on_a_pattern(chosen: Mapping) -> str | None:
@@ -508,6 +526,10 @@ def _on_a_pattern(chosen: Mapping) -> str | None:
 
 def _on_a_pattern_instead(chosen: Mapping) -> str | None:
     return NOT_ON_A_PATTERN if chosen.get("make") in (GLASS, FAUX_GLASS) else None
+
+
+def _with_punch(chosen: Mapping) -> str | None:
+    return None if chosen.get("make") == PUNCH else ONLY_WITH_PUNCH
 
 
 def _with_glass(chosen: Mapping) -> str | None:
@@ -609,6 +631,8 @@ _SLIDER_META: dict[str, tuple] = {
     "straightness_mm": (GENERATION, "Shape", PRECISE, LENGTH,
                         ("facets", "geometric", "straight sides", "low poly", "polygons", "tape", "masking"),
                         lambda chosen: None if chosen.get("edges") == STRAIGHT else ONLY_WITH_STRAIGHT),
+    "loop_mm": (GENERATION, "Needle", PRECISE, LENGTH, ("punch needle", "rug", "tufting", "loop", "needle", "yarn", "pile"),
+                _with_punch),
     "narrowest_piece_mm": (GENERATION, "Glass pieces", PRECISE, LENGTH,
                            ("glass", "stained glass", "neck", "cutting", "piece width", "lead"), _with_glass),
     "smallest_piece_mm2": (GENERATION, "Glass pieces", PRECISE, AREA,
@@ -677,6 +701,10 @@ _SLIDER_META: dict[str, tuple] = {
               _painted),
     "spare_pct": (DOCUMENT, "Advanced · Page facts", ADVANCED, PERCENT,
                   ("paint needed", "how much paint", "waste", "extra paint"), _painted),
+    "stitch_spacing_mm": (DOCUMENT, "Advanced · Page facts", ADVANCED, LENGTH,
+                          ("yarn needed", "how much yarn", "loops", "rows", "punch needle", "rug"), _with_punch),
+    "yarn_spare_pct": (DOCUMENT, "Advanced · Page facts", ADVANCED, PERCENT,
+                       ("yarn needed", "how much yarn", "waste", "extra yarn", "punch needle"), _with_punch),
     "glass_waste_pct": (DOCUMENT, "Advanced · Page facts", ADVANCED, PERCENT,
                         ("glass needed", "how much glass", "waste", "offcuts", "scrap", "cutting loss"), _with_glass),
 }
@@ -809,6 +837,9 @@ MAKE_TOOLTIPS = {
            "to cut, and every one with an inside curve it can't follow, or a ring round another, cut in two. Set the "
            "limits below; they are cautious approximations.",
     FAUX_GLASS: "The same pattern to paint on a pane with liquid leading: its pieces as the Difficulty makes them, none cut.",
+    PUNCH: "The page for a punch needle or a rug: no region narrower than a loop or smaller than two loops by two, and the "
+           "pattern printed mirrored, as it is worked from the back (the color guide and the screen show the front). "
+           "The facts count yarn.",
 }
 MAKE_TOOLTIP = "What the page is made as. " + " ".join(f"{name}: {tip}" for name, tip in MAKE_TOOLTIPS.items())
 EDGES_TOOLTIP = (
@@ -877,7 +908,8 @@ CHOICES: tuple[Choice, ...] = (
            aliases=("level", "difficulty", "preset")),
     Choice("make", "Make", ENUM, PAINT, "handling/make", GENERATION, "Make", INTENT, MAKE_TOOLTIP,
            options=MAKES, option_tips=MAKE_TOOLTIPS, field="Handling.make",
-           aliases=("stained glass", "glass", "faux glass", "leaded glass", "lead came", "suncatcher", "window")),
+           aliases=("stained glass", "glass", "faux glass", "leaded glass", "lead came", "suncatcher", "window", "punch needle",
+                    "rug", "tufting", "needle", "yarn", "mirrored")),
     Choice("paper", "Paper", ENUM, DEFAULT_PAPER, "style/paper", DOCUMENT, "Page", INTENT, PAPER_TOOLTIP,
            options=PAPER_CHOICES, option_tips=PAPER_TOOLTIPS, field="PageStyle.paper",
            aliases=("sheet", "page size", "A3", "A2", "A1", "letter", "legal", "tabloid", "ledger", "US", "canvas",
@@ -956,6 +988,7 @@ INTERNAL_FIELDS = {
     "PageStyle.min_line_width_px": "the thinnest a line is drawn in pixels, from the page's resolution",
     "PageStyle.leader_dot_ratio": "the leader's dot, a fixed multiple of its width",
     "PageStyle.pattern": "whether the lines are a pattern's (Make says: Stained glass or Faux stained glass)",
+    "PageStyle.mirror": "whether the pattern prints mirrored (Make says: Punch needle, worked from the back)",
     "Handling.strokes": "the detail strokes, painted on the canvas with the detail brush rather than set",
     "Handling.edits": "the region edits, made on the page's regions by hand rather than set",
 }

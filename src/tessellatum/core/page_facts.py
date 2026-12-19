@@ -136,6 +136,8 @@ COVERAGE_CM2_ML = 100.0
 COATS = 2.0
 SPARE_PCT = 20.0
 GLASS_WASTE_PCT = 20.0  # more glass than the pieces take, for what the cuts leave (see ``glass.GlassFacts``)
+STITCH_SPACING_MM = 2.0  # how far apart a punch needle's loops go (see ``yarn``)
+YARN_SPARE_PCT = 20.0  # more yarn than the loops take
 
 
 @dataclass(frozen=True)
@@ -144,7 +146,8 @@ class FactsSettings:
     ``region_seconds`` a region takes, its outline traced at ``outline_cm_min`` and its area filled in at
     ``fill_cm2_min`` a coat; on a screen, ``screen_region_seconds`` a region; a slow painter ``slow_factor`` times as
     long; ``coverage_cm2_ml`` a milliliter of paint covers in a coat, ``coats`` of it, and ``spare_pct`` more to spare;
-    a page of glass ``glass_waste_pct`` more glass than its pieces take; and whether the legend prints the facts
+    a page of glass ``glass_waste_pct`` more glass than its pieces take; a page for punch needle a loop every
+    ``stitch_spacing_mm`` and ``yarn_spare_pct`` more yarn to spare; and whether the legend prints the facts
     (``on_legend``, see ``legend_text``)."""
 
     region_seconds: float = REGION_SECONDS
@@ -156,6 +159,8 @@ class FactsSettings:
     coats: float = COATS
     spare_pct: float = SPARE_PCT
     glass_waste_pct: float = GLASS_WASTE_PCT
+    stitch_spacing_mm: float = STITCH_SPACING_MM
+    yarn_spare_pct: float = YARN_SPARE_PCT
     on_legend: bool = False
 
 
@@ -396,6 +401,19 @@ def glass_legend_text(glass: GlassFacts, lead: bool = True) -> str:
 def glass_swatch_texts(glass: GlassFacts) -> tuple[str, ...]:
     """Each legend glass's area to buy as the legend prints it beside its swatch: "120 sq cm"."""
     return tuple(f"{area:.0f} sq cm" for area in glass.color_cm2)
+
+
+def yarn_legend_text(yarn: YarnFacts, loop_mm: float, spacing_mm: float, spare_pct: float) -> str:
+    """A page for punch needle's facts as the legend prints them above its swatches: that it is worked from the back, and
+    the yarn."""
+    return _ascii(
+        f"Worked from the back: this pattern is printed mirrored. Loops {loop_mm:g} mm, {spacing_mm:g} mm apart. "
+        f"Yarn {yarn.total_m:,.0f} m in all, {spare_pct:g}% to spare; each color's beside it.")
+
+
+def yarn_swatch_texts(yarn: YarnFacts) -> tuple[str, ...]:
+    """Each legend color's yarn as the legend prints it beside its swatch: "45 m"."""
+    return tuple(f"{m:.0f} m" for m in yarn.color_m)
 
 
 def swatch_ml_texts(facts: PageFacts, mixes=None, names=()) -> tuple[str, ...]:
