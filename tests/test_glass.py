@@ -601,14 +601,17 @@ def test_a_piece_an_edit_leaves_uncuttable_is_counted_and_a_pattern_with_none_co
     ids[20:180, 20:180] = 0
     ids[70:130, 70:130] = 1  # a piece in a hole of the first: it has a ring round another piece
     rules = glass.rules_for(100.0, 2.0, 0.5)
-    found = measures.measure_page(ids, [], 2, 2.0, 1.0, 1.0, 5.0, 4.0, rules)
+    def failing(region_ids):
+        return glass.failing_pieces(region_ids, rules)
+
+    found = measures.measure_page(ids, [], 2, 2.0, 1.0, 1.0, 5.0, 4.0, failing)
     assert found.uncuttable.tolist() == [0]
     titles = {title.split(":")[0]: regions for title, _meaning, regions in analysis.issue_groups(found)}
     assert titles["Pieces that can't be cut"] == [0]
     # Without the rules (any page but glass), nothing is counted, and an unringed pattern has none.
     assert measures.measure_page(ids, [], 2, 2.0, 1.0, 1.0, 5.0, 4.0).uncuttable.size == 0
     plain = np.zeros((200, 200), np.int32)
-    assert measures.measure_page(plain, [], 1, 2.0, 1.0, 1.0, 5.0, 4.0, rules).uncuttable.size == 0
+    assert measures.measure_page(plain, [], 1, 2.0, 1.0, 1.0, 5.0, 4.0, failing).uncuttable.size == 0
 
 
 def test_a_glass_page_as_made_has_no_piece_that_cannot_be_cut_when_measured_by_the_app():
@@ -619,7 +622,8 @@ def test_a_glass_page_as_made_has_no_piece_that_cannot_be_cut_when_measured_by_t
     rules = glass.rules_for(model.params.min_region_area_mm2 * scale.px_per_mm ** 2, scale.px_per_mm,
                             model.handling.deepest_curve)
     found = measures.measure_page(model.region_id_map, model.labels, model.legend_size, scale.px_per_mm,
-                                  model.params.min_width_mm, model.params.min_region_area_mm2, 5.0, scale.px_per_pt, rules)
+                                  model.params.min_width_mm, model.params.min_region_area_mm2, 5.0, scale.px_per_pt,
+                                  lambda ids: glass.failing_pieces(ids, rules))
     assert found.uncuttable.size <= 1  # the cut leaves at most a stubborn one (0.2 % of the benchmark's pieces)
 
 
@@ -855,3 +859,15 @@ def test_the_sidebar_opens_the_needle_section_with_punch_needle_and_the_glass_on
     assert panel.sections["Glass pieces"].is_expanded() and not panel.sections["Needle"].is_expanded()
     panel.make_combo.setCurrentText(PAINT)
     assert not panel.sections["Glass pieces"].is_expanded() and not panel.sections["Needle"].is_expanded()
+
+
+def test_measures_takes_no_part_of_the_package_so_the_benchmark_can_load_it_beside_any_version():
+    import ast
+    from pathlib import Path
+
+    from tessellatum.core import measures
+
+    tree = ast.parse(Path(measures.__file__).read_text(encoding="utf-8"))
+    imported = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    imported |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+    assert imported <= {"__future__", "math", "dataclasses", "cv2", "numpy"}
