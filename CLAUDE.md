@@ -101,6 +101,25 @@ changes. Update it in the same PR as the change it describes:
 - The repository's About (description, topics) and badges should match what
   the project is; mention it to the user when a change makes them stale.
 
+## Fitting a feature into the app
+
+A feature isn't done when it works; it's done when a painter finds it where
+they'd look. Hand tests keep catching features reachable only through a menu,
+so for any change to the UI:
+
+- **Spec before code.** Name the neighboring features, the surface it lives
+  on, and the painter's journey with its click count. Fill in how it behaves
+  in every state it meets (edits, looks, blank backgrounds, export), and
+  agree the wording.
+- **A menu is never a feature's only home.** It can mirror the feature, but
+  the real entry is where the painter's attention already is (the sidebar,
+  the canvas, the toolbar).
+- **Show a thin working slice early**, before the plan is nearly done, not a
+  finished UI at the end.
+- **Run the journey yourself in the real window** before calling a task done,
+  and say what you saw. Passing tests aren't the check.
+- If `plans/UX-INTEGRATION.md` exists, it has the full checklist.
+
 ## Running
 
 ```
