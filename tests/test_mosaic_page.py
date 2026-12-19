@@ -206,3 +206,54 @@ def test_the_analysis_page_judges_tiles_as_tiles_not_by_the_brushs_rule():
     assert len(titles) == 2 and titles[0] == "Tiles with no number"
     plain = dict(analysis.metric_rows(found))
     assert "Narrowest region" in plain and len(analysis.issue_groups(found)) == 6
+
+
+def test_the_vector_completed_version_strokes_the_joints_over_paints_that_merge_neighbors():
+    from tessellatum.core import export, painting
+
+    mosaic_page = _page(Handling(edges=MOSAIC, tile_mm=8.0))
+    ops = export._grout_ops(mosaic_page.drawing, mosaic_page.painting)
+    assert ops[0] == f"1 J 1 j {export._num(mosaic_page.painting.grout_px)} w {export._gray(painting.GROUT_GRAY)} G"
+    assert ops.count("S") >= 1, "the page's lines, stroked"
+    plain = _page(Handling())
+    assert export._grout_ops(plain.drawing, plain.painting) == []
+
+
+def test_merging_two_tiles_makes_one_bigger_tile_and_splitting_one_cuts_it_in_two():
+    from tessellatum.core.edits import MERGE, SPLIT, RegionEdit
+
+    handling = Handling(edges=MOSAIC, tile_mm=8.0)
+    base = _page(handling)
+    ids = base.analysis.region_id_map
+    height, width = ids.shape
+    # two tiles side by side in the middle of the page
+    row = height // 2
+    first = int(ids[row, width // 2])
+    xs = np.flatnonzero(ids[row] != first)
+    second = int(ids[row, xs[xs > width // 2][0]])
+    assert first != second
+    points = ((width // 2 + 0.5) / width, (row + 0.5) / height), ((xs[xs > width // 2][0] + 0.5) / width, (row + 0.5) / height)
+    merged = _page(Handling(edges=MOSAIC, tile_mm=8.0, edits=(RegionEdit(MERGE, points),)))
+    assert merged.num_regions == base.num_regions - 1, "only the two named tiles join, not every neighbor of their color"
+    # a lone tile is smaller than the smallest region a part may be (two tiles), so it can't be cut in two: said, not made
+    cut = _page(Handling(edges=MOSAIC, tile_mm=8.0, edits=(RegionEdit(SPLIT, ((0.5, 0.4), (0.5, 0.6))),)))
+    assert cut.num_regions == base.num_regions
+
+
+def test_recoloring_a_tile_to_its_neighbors_color_leaves_two_tiles_with_a_joint_between_them():
+    from tessellatum.core.edits import RECOLOR, RegionEdit
+
+    handling = Handling(edges=MOSAIC, tile_mm=8.0)
+    base = _page(handling)
+    ids = base.analysis.region_id_map
+    height, width = ids.shape
+    row = height // 2
+    colors = base.painting.region_color
+    # two tiles that touch across the disc's edge, in two colors
+    column = next(x for x in range(width - 1)
+                  if ids[row, x] >= 0 and ids[row, x + 1] >= 0 and ids[row, x] != ids[row, x + 1]
+                  and colors[ids[row, x]] != colors[ids[row, x + 1]])
+    other = int(ids[row, column + 1])
+    rgb = base.painting.palette_rgb[int(colors[other])]
+    edited = _page(Handling(edges=MOSAIC, tile_mm=8.0, edits=(RegionEdit(RECOLOR, (((column + 0.5) / width, (row + 0.5) / height),), rgb),)))
+    assert edited.num_regions == base.num_regions, "the tile is still a tile of its own"

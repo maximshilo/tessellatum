@@ -177,14 +177,18 @@ def apply_edits(
     picture_bgr: np.ndarray | None = None,
     min_area_px: int = 1,
     min_width_px: float = 1.0,
+    keep_apart: bool = False,
 ) -> EditedRegions:
     """``edits`` made, in order, on a page's regions: ``region_id_map`` (HxW int, -1 in no region), ``region_color``
     (each region's palette index), ``palette_bgr`` (Kx3 uint8). ``printed`` (HxW bool) is the ink the page prints,
     which no merge crosses. A recolor takes a palette color within ``margin_de00`` (CIEDE2000) of its color, the
     nearest; otherwise its color is added, as ``new_color`` makes it (what the painter's paints mix to, say), or as it
     is. A split colors its parts from ``picture_bgr`` (the picture at the page's size; without it, each part keeps the
-    region's color), and keeps each at least ``min_area_px`` and ``min_width_px`` wide (see ``SPLIT``). The arrays given
-    are not changed: the ones returned are new where an edit changed them."""
+    region's color), and keeps each at least ``min_area_px`` and ``min_width_px`` wide (see ``SPLIT``). With
+    ``keep_apart`` (a mosaic's tiles) no region joins another of its color it touches: a recolor changes one tile's
+    color, a merge joins only the two regions it names. The arrays given are not changed: the ones returned are new
+    where an edit changed them."""
+    join = (lambda *_args, **_kwargs: None) if keep_apart else _join_same_color
     ids = region_id_map
     colors = region_color
     palette = palette_bgr
@@ -215,7 +219,7 @@ def apply_edits(
             footprints.append(_footprint(ids, boxes, parts))
             colors = _colored_parts(ids, boxes, colors, palette, region, parts, picture_bgr)
             for part in parts:
-                _join_same_color(ids, boxes, colors, part, free, apart=set(parts))
+                join(ids, boxes, colors, part, free, apart=set(parts))
             outcomes.append(EditOutcome(True))
             continue
         at = [ids[y, x] for x, y in (pixel_at(p, (w, h)) for p in edit.points)]
@@ -243,7 +247,7 @@ def apply_edits(
             footprints.append(_footprint(ids, boxes, regions))
             colors[regions] = into
             for region in regions:
-                _join_same_color(ids, boxes, colors, region, free)
+                join(ids, boxes, colors, region, free)
             outcomes.append(EditOutcome(True, merged=edit.kind == CHANGE_COLOR))
             continue
         if edit.kind == RECOLOR:
@@ -255,7 +259,7 @@ def apply_edits(
                 added.append(index)
             footprints.append(_footprint(ids, boxes, [region]))
             colors[region] = index
-            _join_same_color(ids, boxes, colors, region, free)
+            join(ids, boxes, colors, region, free)
             outcomes.append(EditOutcome(True, new_color=is_new))
         elif edit.kind == MERGE:
             region, into = at
@@ -267,7 +271,7 @@ def apply_edits(
                 continue
             footprints.append(_footprint(ids, boxes, [region]))
             boxes.join(ids, into, region)
-            _join_same_color(ids, boxes, colors, into, free)
+            join(ids, boxes, colors, into, free)
             outcomes.append(EditOutcome(True))
     if len(footprints) < len(outcomes):
         footprints.append(None)
