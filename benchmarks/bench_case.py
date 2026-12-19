@@ -421,6 +421,7 @@ def main() -> int:
     parser.add_argument("--look", default="Colors", help="the Look the page is made in, and scored against (2.0.70)")
     parser.add_argument("--edges", default="Smooth", help="the Edges choice the page is made with (2.0.107)")
     parser.add_argument("--straightness", type=float, default=None, help="Edges: Straight's Straightness in mm")
+    parser.add_argument("--tile-mm", type=float, default=None, help="Edges: Mosaic's Tile size in mm")
     parser.add_argument(
         "--stability",
         action="store_true",
@@ -514,6 +515,7 @@ def main() -> int:
             print("this version has no Edges", file=sys.stderr)
             return 2
         straight = {} if args.straightness is None else {"straightness_mm": args.straightness}
+        straight |= {} if args.tile_mm is None else {"tile_mm": args.tile_mm}
         page_options["handling"] = dataclasses.replace(
             page_options.get("handling", Handling()), edges=args.edges, **straight
         )
