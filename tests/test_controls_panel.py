@@ -77,11 +77,12 @@ def test_every_setting_has_a_slider_in_its_section_with_its_tooltip_and_unit(pan
         choice = settings.choice(name)
         assert panel.sections[panel.section_key(choice)].body.isAncestorOf(widget), name
         assert panel.pages[choice.category].isAncestorOf(widget), name
-    # The tone on top, its grays in Advanced; only the Advanced groups and their subsections start folded away.
+    # The tone on top, its grays in Advanced; only the Advanced groups and their subsections start folded away, and the
+    # Glass pieces: Make's limits for a page that isn't glass, which open with Make: Stained glass.
     assert panel.sections["Tone"].body.isAncestorOf(panel.tone_combo)
     folded = {name for name, section in panel.sections.items() if not section.is_expanded()}
     groups = {controls_panel.advanced_key(c) for c in (settings.GENERATION, settings.COLORS, settings.DOCUMENT)}
-    assert folded == groups | {name for name, section in panel.sections.items() if section.nested}
+    assert folded == groups | {name for name, section in panel.sections.items() if section.nested} | {"Glass pieces"}
     group = panel.sections[controls_panel.advanced_key(settings.GENERATION)]
     group.toggle.click()
     assert group.is_expanded() and not group.body.isHidden()

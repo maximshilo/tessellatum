@@ -56,6 +56,7 @@ box scoring and unclipping) for text, with shape filters on paper.
 | Greedy graph coloring | Measuring every region's width with a handful of distance transforms |
 | Crack-graph traversal | One line per boundary between two regions, each drawn exactly once |
 | Douglas-Peucker simplification | Edges: Straight, each boundary between two junctions a few straight sides, its junctions held, so neighbors share it |
+| Convex hull and convexity defects | Make: Stained glass, finding the inside curves of a piece's outline deeper than their opening, and cutting across them |
 | Constrained Laplacian smoothing | Lines smoothed by at most a pixel; ink outlines that keep their topology |
 | Color-weighted Gaussian voting | Settling texture edges while keeping the picture's own |
 | Even-odd scan-line filling | Drawing a page again at print size from its outlines |
