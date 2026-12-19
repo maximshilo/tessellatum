@@ -119,6 +119,13 @@ def main(argv: list[str] | None = None) -> int:
         "Straightness (mm, --straightness); scored as any page is, against the picture",
     )
     run_p.add_argument(
+        "--make",
+        choices=["Paint by numbers", "Stained glass", "Faux stained glass", "Punch needle"],
+        default="Paint by numbers",
+        help="the Make choice every page is made with (from 2.0.114): Stained glass holds every piece to what a glazier can cut, "
+        "Punch needle to the size of a loop; scored as any page is, against the picture, and by the pieces that cannot be cut",
+    )
+    run_p.add_argument(
         "--straightness", type=float, default=None, help="Edges: Straight's Straightness in mm (the setting's default)"
     )
     run_p.add_argument(
@@ -238,7 +245,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "machine": _machine_info(),
                 "settings": {"threads": args.threads, "paper": args.paper, "background": args.background,
-                             "look": args.look, "edges": args.edges, "straightness": args.straightness,
+                             "look": args.look, "edges": args.edges, "make": args.make, "straightness": args.straightness,
                              "stability": args.stability},
                 "cases": results,
             }
@@ -279,6 +286,8 @@ def _run_case(
         cmd += ["--look", args.look]
     if args.edges != "Smooth":
         cmd += ["--edges", args.edges]
+    if args.make != "Paint by numbers":
+        cmd += ["--make", args.make]
     if args.straightness is not None:
         cmd += ["--straightness", str(args.straightness)]
     if args.stability:
