@@ -876,7 +876,7 @@ TEXT_ON_PAGE = Stage("text on page", _made_elsewhere, cached=False)
 REGIONS = Stage("regions", _regions, reads=frozenset({
     "params.sharpest_corner_deg", "params.corner_contrast_de00", "params.edge_settling", "params.edge_color_step_de00",
     "params.detail_weight", "params.min_width_mm", "handling.face_tone_step_de00", "handling.mark_contrast",
-    "handling.mark_length_mm",
+    "handling.mark_length_mm", "handling.make",
 }), cancellable=True)
 EDITS = Stage("edits", _edits_step, reads=frozenset({
     "handling.edits", "handling.mix_paints", "handling.paints", "handling.mix_gain_de00", "handling.mix_min_share_pct",
@@ -1504,6 +1504,13 @@ def _page_regions(
                 resized, background, built_color, built_palette, min_area_px, min_width_px, levels.detail,
                 params.edge_settling, params.edge_color_step_de00, params.detail_weight, corner_rule, weights, **eased,
             )
+    if kept is not None and handling.make == GLASS:
+        # Smoothing settles a region by a vote reaching as far as the brush, which on the broad brush of a piece of glass
+        # (up to 25 mm) can carry the subject's regions past its edge, and the background's in. The pieces keep to the
+        # subject, as a painted page's do to within a pixel or two, and the sketch to what is behind it.
+        region_id_map = np.where(kept, region_id_map, -1).astype(np.int32)
+        if background is not None:
+            background = np.where(kept, -1, background).astype(np.int32)
     if kept is not None:
         region_color = np.where(region_color >= colors, region_color - colors, region_color).astype(region_color.dtype)
     if in_faces is not None:

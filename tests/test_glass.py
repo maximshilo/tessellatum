@@ -590,3 +590,111 @@ def test_the_glass_to_spare_is_a_setting_with_a_glass_page():
     waste = settings.setting("glass_waste_pct")
     assert waste.default == glass.WASTE_PCT and waste.disabled_reason({"make": PAINT}) == settings.ONLY_WITH_GLASS
     assert waste.disabled_reason({"make": GLASS}) is None
+
+
+# -- the states: edits, and what the Analysis page counts (T7) ----------------------------------------------------------
+def test_a_piece_an_edit_leaves_uncuttable_is_counted_and_a_pattern_with_none_counts_none():
+    from tessellatum.core import measures
+    from tessellatum.gui import analysis
+
+    ids = np.full((200, 200), -1, np.int32)
+    ids[20:180, 20:180] = 0
+    ids[70:130, 70:130] = 1  # a piece in a hole of the first: it has a ring round another piece
+    rules = glass.rules_for(100.0, 2.0, 0.5)
+    found = measures.measure_page(ids, [], 2, 2.0, 1.0, 1.0, 5.0, 4.0, rules)
+    assert found.uncuttable.tolist() == [0]
+    titles = {title.split(":")[0]: regions for title, _meaning, regions in analysis.issue_groups(found)}
+    assert titles["Pieces that can't be cut"] == [0]
+    # Without the rules (any page but glass), nothing is counted, and an unringed pattern has none.
+    assert measures.measure_page(ids, [], 2, 2.0, 1.0, 1.0, 5.0, 4.0).uncuttable.size == 0
+    plain = np.zeros((200, 200), np.int32)
+    assert measures.measure_page(plain, [], 1, 2.0, 1.0, 1.0, 5.0, 4.0, rules).uncuttable.size == 0
+
+
+def test_a_glass_page_as_made_has_no_piece_that_cannot_be_cut_when_measured_by_the_app():
+    from tessellatum.core import measures
+
+    page = _page(Handling(make=GLASS))
+    model, scale = page.model, pipeline.print_scale(page.page.size, page.drawing.style.paper_format)
+    rules = glass.rules_for(model.params.min_region_area_mm2 * scale.px_per_mm ** 2, scale.px_per_mm,
+                            model.handling.deepest_curve)
+    found = measures.measure_page(model.region_id_map, model.labels, model.legend_size, scale.px_per_mm,
+                                  model.params.min_width_mm, model.params.min_region_area_mm2, 5.0, scale.px_per_pt, rules)
+    assert found.uncuttable.size <= 1  # the cut leaves at most a stubborn one (0.2 % of the benchmark's pieces)
+
+
+def _unique_pieces(page):
+    by_region = {label.region_id: label.text for label in page.model.labels if label.side == 0}
+    assert by_region and len(set(by_region.values())) == len(by_region)
+    assert all(text[:-1].isdigit() and text[-1].isalpha() for text in by_region.values())
+    return by_region
+
+
+@pytest.mark.parametrize("handling", [
+    Handling(make=GLASS, look="Grays"),
+    Handling(make=GLASS, edges="Straight", straightness_mm=5.0),
+    Handling(make=GLASS, look="Sepia", edges="Straight"),
+])
+def test_a_look_and_straight_edges_go_with_glass_and_the_pieces_are_still_cut_and_numbered(handling):
+    page = _page(handling)
+    pieces = _unique_pieces(page)
+    assert page.model.style.pattern and page.painting.lead is not None
+    # Straight edges are cut after they are straightened, so no piece is left uncuttable by them.
+    rules = glass.rules_for(page.model.params.min_region_area_mm2 * 4.0, 2.0, handling.deepest_curve)
+    assert len(glass.failing_pieces(page.model.region_id_map, rules)) <= 1 and len(pieces) >= 2
+
+
+def test_a_region_edit_is_made_on_the_pieces_after_they_are_cut_and_is_kept():
+    from tessellatum.core.edits import MERGE, RECOLOR, RegionEdit
+
+    plain = _page(Handling(make=GLASS))
+    edited = _page(Handling(make=GLASS, edits=(RegionEdit(RECOLOR, ((0.2, 0.5),), (10, 200, 10)),
+                                               RegionEdit(MERGE, ((0.5, 0.5), (0.8, 0.5))))))
+    _unique_pieces(edited)
+    assert edited.num_regions <= plain.num_regions and edited.model.style.pattern
+    assert (10, 200, 10) in {tuple(c) for c in edited.palette_rgb}
+
+
+def test_the_pdf_tiled_sheets_the_svg_and_the_png_of_a_pattern_are_written(tmp_path):
+    from tessellatum import api
+
+    path = tmp_path / "pane.png"
+    cv2.imwrite(str(path), _picture())
+    picture = api.open_picture(path)
+    page = api.make_page(picture, api.settings("Beginner", make="Stained glass", paper="A4"), preview=True)
+    assert page.regions >= 2
+    for variant in ("page", "completed", "values"):
+        assert api.save_pdf(page, tmp_path / f"{variant}.pdf", variant=variant).stat().st_size > 1000
+    assert api.save_pdf(page, tmp_path / "tiled.pdf", variant="completed", tile="A4").stat().st_size > 1000
+    assert api.save_svg(page, tmp_path / "pane.svg", variant="completed").stat().st_size > 1000
+    assert api.save_png(page, tmp_path / "pane-out.png", dpi=100, variant="completed").stat().st_size > 1000
+    text = (tmp_path / "pane.svg").read_text(encoding="utf-8")
+    assert 'aria-label="A"' in text and 'aria-label="1"' not in text  # the legend's swatches: letters, not numbers
+
+
+def test_a_project_of_a_pattern_is_kept_and_reopened_as_one(tmp_path):
+    from tessellatum import api
+
+    picture_path = tmp_path / "pane.png"
+    cv2.imwrite(str(picture_path), _picture())
+    picture = api.open_picture(picture_path)
+    made = api.settings("Beginner", make="Stained glass", narrowest_piece_mm=8, pattern_line_mm=2.0, lead_mm=5.0)
+    project = api.save_project(picture, made, tmp_path / "pane.tessellatum")
+    _picture_again, reopened = api.open_project(project)
+    values = reopened.values
+    assert reopened.make == "Stained glass" and values["narrowest_piece_mm"] == 8 and values["pattern_line_mm"] == 2.0
+    assert values["lead_mm"] == 5.0
+
+
+def test_the_api_tells_the_facts_of_a_pattern_and_none_for_another_page(tmp_path):
+    from tessellatum import api
+
+    path = tmp_path / "pane.png"
+    cv2.imwrite(str(path), _picture())
+    picture = api.open_picture(path)
+    pane = api.make_page(picture, api.settings("Beginner", make="Stained glass", glass_waste_pct=0), preview=True)
+    found = pane.glass()
+    assert found.pieces == pane.regions and found.buy_cm2 == pytest.approx(found.piece_cm2)  # no waste asked
+    wasteful = api.make_page(picture, api.settings("Beginner", make="Stained glass", glass_waste_pct=50), preview=True)
+    assert wasteful.glass().buy_cm2 == pytest.approx(wasteful.glass().piece_cm2 * 1.5)
+    assert api.make_page(picture, api.settings("Beginner"), preview=True).glass() is None

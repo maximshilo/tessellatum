@@ -4,6 +4,18 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.118] - 2026-12-19
+
+### Added
+- Stained glass in every state a page meets. The Analysis page lists **Pieces that can't be cut** (a merge or recolor
+  can leave a piece with a deep inside curve or a ring; the edit is kept, and the piece is counted so a Split can cut
+  it). A look, Straight edges, a region edit, Leave blank, a tiled PDF, an SVG, a PNG and a saved project all go with
+  a pattern, tested together. The API's page tells a pattern's facts (`page.glass()`).
+
+### Fixed
+- Stained glass with the background left blank: on the broad brush of glass (up to 25 mm) the smoothing carried the
+  subject's pieces past its cut-out edge (a quarter of the page at 16 mm). The pieces now keep to the subject.
+
 ## [2.0.117] - 2026-12-19
 
 ### Added

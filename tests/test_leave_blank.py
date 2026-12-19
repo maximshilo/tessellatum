@@ -296,3 +296,15 @@ def test_the_lock_keeper_s_raft_and_pole_are_left_blank_in_two_strokes():
     raft = DetailStroke(BLANK, 0.059, ((0.347, 0.81), (0.694, 0.81)))
     after = iou(api.make_page(picture, base.replace(strokes=(pole, raft)), preview=True))
     assert before < 0.8 and after > 0.9
+
+
+def test_a_pattern_of_glass_with_the_background_left_blank_cuts_the_subject_and_sketches_the_rest(tmp_path, cut_out):
+    picture = _picture(tmp_path)
+    page = _page(picture, make="Stained glass")
+    assert page._page.notice is None and page._page.model.left_blank and page._page.model.style.pattern
+    pieces = {label.region_id: label.text for label in page._page.model.labels if label.side == 0}
+    assert pieces and all(text[:-1].isdigit() and text[-1].isalpha() for text in pieces.values())
+    ids = page._page.model.region_id_map
+    assert (ids[~_disk(ids.shape)] < 0).all()  # no piece outside the subject: the background is paper, sketched
+    assert page._page.model.sketch  # the background's light lines
+    assert page._page.painting.lead is not None

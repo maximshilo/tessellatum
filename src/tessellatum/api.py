@@ -427,6 +427,13 @@ class Page:
         """The page's facts, as the Analysis page tells them: difficulty, painting time, paint."""
         return self._facts
 
+    def glass(self):
+        """A pattern of stained glass's facts (``core.glass.GlassFacts``: its pieces and glasses, the glass to buy with the
+        waste allowance, the lead), as the Analysis page tells them; None for any other page."""
+        if not exporting.is_glass(self._page):
+            return None
+        return exporting.glass_facts_of(self._page, self.settings.facts_settings())
+
     def image(self, variant: str = "page"):
         """The page drawn as a picture (a Pillow RGB image, the page's own pixels, without the legend): ``"page"``,
         ``"completed"`` (painted in), ``"tinted"``, ``"lines"`` (without its numbers) or ``"values"`` (painted in

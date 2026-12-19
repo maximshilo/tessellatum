@@ -211,6 +211,12 @@ def issue_groups(measures) -> list[tuple[str, str, list[int]]]:
             translate("analysis", "Too small for their number inside: it is written beside them."),
             m.on_leaders.tolist(),
         ),
+        (
+            translate("analysis", "Pieces that can't be cut"),
+            translate("analysis", "A piece of glass with an inside curve deeper than it is wide, or a hole: it can't be cut "
+                                  "from a sheet as it is. A merge or a recolor made it; cut it in two with a Split."),
+            m.uncuttable.tolist(),
+        ),
     ]
 
 
