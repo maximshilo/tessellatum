@@ -4,6 +4,17 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.117] - 2026-12-19
+
+### Added
+- The legend and the facts of a stained glass pattern. Each swatch of the legend carries its glass's letter (A, B ... AA)
+  in place of a number, the palette inspector, the region inspector and the edit menus call a color by it, and Find a
+  color finds it. With Page facts on the legend, it says what a piece's number means (12B: the twelfth piece, cut from
+  glass B), the pieces and glasses, the glass to buy (the pieces' area and Glass to spare more for the cuts, 20 %) and
+  the lead, and each glass's area to buy beside its swatch. The Analysis page lists the same (Pieces, Glass to buy,
+  Lead) in place of the painting time and the paint, which a pattern has none of. Glass to spare is a setting in
+  Document > Advanced > Page facts. A page of Paint by numbers is unchanged.
+
 ## [2.0.116] - 2026-12-19
 
 ### Added

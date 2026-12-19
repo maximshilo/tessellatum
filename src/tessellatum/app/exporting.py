@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from tessellatum.core import difficulty, export, mixing, page_facts, svg, swatches, tiling
+from tessellatum.core import difficulty, export, glass, mixing, page_facts, svg, swatches, tiling
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts
 from tessellatum.core.painting import Version
@@ -102,6 +102,41 @@ def wants_recipes(legend: str, paints) -> bool:
     return legend == NAME_RECIPE and bool(paints)
 
 
+def is_glass(page: GeneratedPage) -> bool:
+    """Whether ``page`` is a pattern of pieces of glass, its pieces numbered by place and glass (see ``glass``)."""
+    model = getattr(page, "model", None)
+    return model is not None and bool(getattr(model, "piece_text", None))
+
+
+def color_label(page: GeneratedPage, index: int) -> int | str:
+    """What ``page``'s legend calls its color ``index``: its number, or on a pattern of glass its letter."""
+    return glass.color_code(index) if is_glass(page) else index + 1
+
+
+def glass_facts_of(page: GeneratedPage, facts_settings: page_facts.FactsSettings) -> glass.GlassFacts:
+    """The facts of ``page``, a pattern of glass (made with a model), as its legend and the Analysis page tell them."""
+    model = page.model
+    height, width = model.region_id_map.shape
+    px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
+    return glass.glass_facts(
+        model.region_id_map, model.region_color, model.strokes, (width, height), px_per_mm, len(page.palette_rgb),
+        facts_settings.glass_waste_pct,
+    )
+
+
+def glass_legend(page: GeneratedPage, facts_settings: page_facts.FactsSettings, on_legend: bool) -> LegendFacts | None:
+    """What the legend of ``page`` prints of a pattern of glass: each swatch's glass letter always, and with ``on_legend``
+    the facts too (what a number says, the pieces, the glass and the lead, each glass's area beside it); None for any
+    other page."""
+    if not is_glass(page):
+        return None
+    codes = tuple(glass.color_code(index) for index in range(len(page.palette_rgb)))
+    if not on_legend:
+        return LegendFacts("", None, codes)
+    found = glass_facts_of(page, facts_settings)
+    return LegendFacts(page_facts.glass_legend_text(found), page_facts.glass_swatch_texts(found), codes)
+
+
 def legend_facts(facts: page_facts.PageFacts, page: GeneratedPage, paint: bool) -> LegendFacts:
     """``facts`` as ``page``'s legend prints them: the paragraph, and on ``paint`` (on paper) each color's paint."""
     names = list(page.color_names or ())
@@ -122,7 +157,11 @@ def facts_of(page: GeneratedPage, facts_settings: page_facts.FactsSettings, medi
 
 def printed_facts(page: GeneratedPage, facts_settings: page_facts.FactsSettings, medium: str) -> LegendFacts | None:
     """What ``page``'s legend prints of its facts, if the settings put them on it, else None."""
-    if not facts_settings.on_legend or page.model is None:
+    if page.model is None:
+        return None
+    if is_glass(page):
+        return glass_legend(page, facts_settings, facts_settings.on_legend)
+    if not facts_settings.on_legend:
         return None
     return legend_facts(facts_of(page, facts_settings, medium), page, medium != difficulty.SCREEN_MEDIUM)
 

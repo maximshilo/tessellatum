@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from tessellatum.core import glass
 from tessellatum.gui.i18n import translate
 
 MM_PER_POINT = 25.4 / 72.0
@@ -43,11 +44,15 @@ class RegionInfo:
     placement: str  # "inside", "on a leader", "cramped" or "none"
     number_pt: float | None  # the number's size in points, or None if it has none
     sides: int  # the other sides of the region its number is also written on
+    color_code: str = ""  # what the page calls the color in place of its number: a glass's letter on a page of glass
+    piece: str = ""  # what a piece of glass's number says ("12B"); empty on any other page
 
     def lines(self) -> list[str]:
-        color = translate("region_inspector", "Color {0}").format(self.color_number) + (
+        color = translate("region_inspector", "Color {0}").format(self.color_code or self.color_number) + (
             f", {self.color_name}" if self.color_name else ""
         )
+        if self.piece:
+            color = translate("region_inspector", "Piece {0}: ").format(self.piece) + color
         lines = [
             color,
             translate("region_inspector", "Area: {0:,.1f} mm²").format(self.area_mm2),
@@ -85,8 +90,10 @@ def region_info(model, region_id: int, stats, px_per_mm: float, color_names, wid
         placement = "cramped" if first.cramped else "on a leader" if first.leader is not None else "inside"
         points = first.font_size / px_per_mm / MM_PER_POINT
     names = list(color_names or [])
+    pieces = getattr(model, "piece_text", None) or {}
     return RegionInfo(
         region_id=region_id, color_number=color + 1, color_name=names[color] if color < len(names) else "",
+        color_code=glass.color_code(color) if pieces else "", piece=pieces.get(region_id, ""),
         area_mm2=float(stats.areas[region_id]) / px_per_mm ** 2,
         width_mm=(x1 - x0) / px_per_mm, height_mm=(y1 - y0) / px_per_mm,
         widest_brush_mm=widest_px / px_per_mm, placement=placement, number_pt=points,

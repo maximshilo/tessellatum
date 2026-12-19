@@ -39,8 +39,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from tessellatum.app.exporting import is_glass
+from tessellatum.core import glass, page_facts
 from tessellatum.core.color import bgr_to_lab
-from tessellatum.core import page_facts
 from tessellatum.core.measures import ColorCoverage
 from tessellatum.gui.fields import ChoiceCombo
 from tessellatum.gui.i18n import number, term, translate
@@ -72,10 +73,16 @@ class PaletteColor:
     name: str
     recipe: tuple[str, ...]  # how it is mixed from the paints, a line each; empty if it isn't
     lab: tuple[float, float, float]
+    code: str = ""  # what the legend calls it in place of its number: a glass's letter on a page of glass
 
     @property
     def number(self) -> int:
         return self.index + 1
+
+    @property
+    def label(self) -> str:
+        """What the page and its legend call the color: its glass's letter, else its number."""
+        return self.code or str(self.number)
 
     @property
     def hex(self) -> str:
@@ -99,13 +106,14 @@ def palette_colors(page) -> list[PaletteColor]:
     if not rgbs:
         return []
     labs = bgr_to_lab(np.asarray([rgb[::-1] for rgb in rgbs], dtype=np.uint8))
+    pieces = is_glass(page)
     names = list(page.color_names or [])
     mixes = list(page.mixes or [])
     return [
         PaletteColor(
             index=index, rgb=rgb, name=names[index] if index < len(names) else "",
             recipe=tuple(mixes[index]) if index < len(mixes) and mixes[index] else (),
-            lab=tuple(float(v) for v in labs[index]),
+            lab=tuple(float(v) for v in labs[index]), code=glass.color_code(index) if pieces else "",
         )
         for index, rgb in enumerate(rgbs)
     ]
@@ -130,8 +138,10 @@ def matches(color: PaletteColor, text: str) -> bool:
     text = text.strip().casefold().lstrip("#")
     if not text:
         return True
+    if color.code and text == color.code.casefold():
+        return True
     if text.isdigit():
-        return color.number == int(text)
+        return color.number == int(text) and not color.code
     return any(word.startswith(text) for word in color.name.casefold().split()) or text in color.name.casefold()
 
 
@@ -145,7 +155,7 @@ def paint_text(color: PaletteColor, paint_ml) -> str:
 
 def describe(color: PaletteColor, coverage: ColorCoverage | None, px_per_mm: float | None, paint_ml=None) -> str:
     """The color in words, for its accessible name and tooltip."""
-    parts = [translate("palette_inspector", "Color {0}").format(color.number)]
+    parts = [translate("palette_inspector", "Color {0}").format(color.label)]
     if color.name:
         parts.append(color.name)
     parts.append(color.hex)
@@ -534,11 +544,11 @@ class PaletteInspector(QWidget):
             share = ""
             if self._coverage is not None and color.index < len(self._coverage.pixels):
                 share = f"   {number(self._coverage.share(color.index) * 100, 1)}%"
-            text = str(color.number) if grid else f"{color.number}   {color.name}".rstrip() + share
+            text = color.label if grid else f"{color.label}   {color.name}".rstrip() + share
             item = QListWidgetItem(swatch(QColor(*color.rgb), size, outline), text)
             item.setData(INDEX_ROLE, color.index)
             words = describe(color, self._coverage, self._px_per_mm, self._paint_ml)
-            tip = f"{color.number} {color.name}: {color.hex}, RGB {color.rgb_text}".replace(" :", ":")
+            tip = f"{color.label} {color.name}: {color.hex}, RGB {color.rgb_text}".replace(" :", ":")
             if color.recipe:
                 tip += translate("palette_inspector", "\nMixed: ") + " + ".join(color.recipe)
             if self._coverage is not None:
@@ -577,7 +587,7 @@ class PaletteInspector(QWidget):
             return
         color = self._colors[index]
         self.detail_swatch.setPixmap(swatch(QColor(*color.rgb), 40, QColor(0, 0, 0, 60)).pixmap(40, 40))
-        self.detail_title.setText(f"{color.number}  {color.name}".rstrip())
+        self.detail_title.setText(f"{color.label}  {color.name}".rstrip())
         self.detail_values.setText(translate("palette_inspector", "{0} · RGB {1}").format(color.hex, color.rgb_text))
         self.detail_recipe.setText(
             translate("palette_inspector", "Mixed: ") + " + ".join(color.recipe) if color.recipe else ""

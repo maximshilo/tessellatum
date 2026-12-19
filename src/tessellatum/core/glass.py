@@ -27,9 +27,13 @@ from typing import Callable
 import cv2
 import numpy as np
 
+from tessellatum.core.page_facts import GLASS_WASTE_PCT
+
 # The most cuts made of one piece of the page, parts and parts of parts together: a piece that still fails after them
 # is left as it is, the rest of what the craft needs to be told by the painter.
 MAX_CUTS = 12
+# How much more glass than the pieces take to buy, for what the cuts leave: 20 to 30 % is usual for a pattern with curves.
+WASTE_PCT = GLASS_WASTE_PCT
 # How far from a concavity's deepest point, in mm, a cut may end on the outline (nearer is the same concavity's own
 # side, which a cut there would not separate).
 _NEAR_MM = 3.0
@@ -68,6 +72,49 @@ def rules_for(min_area_px: float, px_per_mm: float, deepest_curve: float, deep_m
     return CuttingRules(
         min_area_px=max(1, int(round(min_area_px))), deep_ratio=float(deepest_curve),
         deep_min_px=float(deep_min_mm) * px_per_mm, near_px=_NEAR_MM * px_per_mm,
+    )
+
+
+@dataclass(frozen=True)
+class GlassFacts:
+    """What a page of glass tells to the glazier: its ``pieces``, in ``glasses`` colors of glass; the area of the pieces
+    (``piece_cm2``) and what to buy of it with the waste allowance (``buy_cm2``), each glass's too (``color_cm2``, to
+    buy, in legend order); and the lead to cut and fit (``lead_mm``: every line once, and the panel's edge)."""
+
+    pieces: int
+    glasses: int
+    piece_cm2: float
+    buy_cm2: float
+    lead_mm: float
+    color_cm2: tuple[float, ...]
+
+
+def glass_facts(region_id_map: np.ndarray, region_color: np.ndarray, strokes, size: tuple[int, int], px_per_mm: float,
+                colors: int, waste_pct: float = WASTE_PCT) -> GlassFacts:
+    """The facts of the page of ``region_id_map`` (each region's glass ``region_color[id]``, -1 in none), ``colors`` legend
+    glasses, its lines ``strokes`` (see ``PageModel.strokes``), on paper at ``px_per_mm``: arithmetic on one pass over
+    the map. The glass to buy is the pieces' area and ``waste_pct`` more, for what the cuts leave."""
+    ids = np.asarray(region_id_map)
+    inside = ids >= 0
+    areas = np.bincount(ids[inside].ravel()) if inside.any() else np.zeros(0, dtype=np.int64)
+    present = np.flatnonzero(areas)
+    cm2 = 1.0 / (px_per_mm * px_per_mm * 100.0)
+    color_of = np.asarray(region_color, dtype=np.int64)[present]
+    count = max(int(colors), int(color_of.max()) + 1 if color_of.size else 0)
+    per_color = np.bincount(color_of, weights=areas[present], minlength=count)[:colors] * cm2
+    keep = 1.0 + max(0.0, waste_pct) / 100.0
+    width, height = size
+    lead_px = 2.0 * (width + height)  # the panel's edge is leaded too
+    for stroke in strokes:
+        if len(stroke) < 2:
+            continue
+        x, y = stroke[:, 0], stroke[:, 1]
+        if (x <= 0.5).all() or (x >= width - 1.5).all() or (y <= 0.5).all() or (y >= height - 1.5).all():
+            continue  # along the page's edge: counted with it
+        lead_px += float(np.hypot(*np.diff(stroke, axis=0).T).sum())
+    return GlassFacts(
+        pieces=int(present.size), glasses=int(np.count_nonzero(per_color)), piece_cm2=float(areas.sum()) * cm2,
+        buy_cm2=float(areas.sum()) * cm2 * keep, lead_mm=lead_px / px_per_mm, color_cm2=tuple(float(a) * keep for a in per_color),
     )
 
 

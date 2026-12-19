@@ -102,6 +102,7 @@ Every setting in the sidebar, by page and section, as the app defines it. This p
 | **Paint coverage** (`coverage_cm2_ml`) | Advanced · Page facts | Advanced | 20 cm²/ml to 400 cm²/ml (5 cm²/ml) | 100 cm²/ml |  |  |  |  |  | at once | paint needed, how much paint, ml, spreading rate | How much a milliliter of paint covers in one coat. About 100 for an artists' acrylic brushed on (makers state 60 to 100); more for a fluid paint, less for a thick one or on canvas that soaks it up. |
 | **Coats** (`coats`) | Advanced · Page facts | Advanced | 1.0 to 4.0 (0.5) | 2.0 |  |  |  |  |  | at once | paint needed, how much paint, layers | How many coats each color gets. Light colors usually take two to hide the printed lines and numbers. |
 | **Paint to spare** (`spare_pct`) | Advanced · Page facts | Advanced | 0 % to 100 % (5 %) | 20 % |  |  |  |  |  | at once | paint needed, how much paint, waste, extra paint | How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot. 10% to 20% is the usual advice. |
+| **Glass to spare** (`glass_waste_pct`) | Advanced · Page facts | Advanced | 0 % to 100 % (5 %) | 20 % |  |  |  |  |  | at once | glass needed, how much glass, waste, offcuts, scrap, cutting loss | With Make: Stained glass: how much more glass to buy than the pieces take, for what the cuts leave. A pattern with curves wastes 20% to 30%; a pattern of straight pieces, less. |
 
 ## Where they are kept
 

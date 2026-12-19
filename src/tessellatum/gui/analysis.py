@@ -102,15 +102,45 @@ def facet_rows(facets, paint: bool = True) -> list[tuple[str, str, str]]:
     return rows
 
 
-def fact_rows(facts, paint: bool = True) -> list[tuple[str, str, str]]:
+def glass_rows(glass, waste_pct: float) -> list[tuple[str, str, str]]:
+    """``glass`` (``core.glass.GlassFacts``), a pattern of stained glass's facts, as (name, value, tooltip) rows: its pieces,
+    the glass to buy and the lead."""
+    return [
+        (
+            translate("analysis", "Pieces"),
+            translate("analysis", "{0:,} in {1} glasses").format(glass.pieces, glass.glasses),
+            translate("analysis", "The pieces to cut, and how many different glasses they are cut from: each is numbered "
+                                  "by its place on the page, then its glass's letter."),
+        ),
+        (
+            translate("analysis", "Glass to buy"),
+            translate("analysis", "{0:,.0f} cm² ({1:,.0f} cm² of pieces and {2:g}% to spare)").format(
+                glass.buy_cm2, glass.piece_cm2, waste_pct),
+            translate("analysis", "The area of the pieces, and more for what the cuts leave; each glass's is beside "
+                                  "its swatch in the legend. Set the allowance under Document > "
+                                  "Advanced > Page facts."),
+        ),
+        (
+            translate("analysis", "Lead"),
+            translate("analysis", "about {0:.1f} m, the panel's edge too").format(glass.lead_mm / 1000),
+            translate("analysis", "Lead came along every line once, and round the edge, worked out on the printed "
+                                  "page."),
+        ),
+    ]
+
+
+def fact_rows(facts, paint: bool = True, glass: bool = False) -> list[tuple[str, str, str]]:
     """``facts`` (``core.page_facts.PageFacts``) as the Analysis page lists them: (name, value, tooltip) rows. Without
-    ``paint`` (colored on a screen), the difficulty and the coloring time."""
+    ``paint`` (colored on a screen), the difficulty and the coloring time; for a pattern of ``glass``, the difficulty
+    only (it has no paint to take or time to paint: see ``glass_rows``)."""
     rows = [(
         translate("analysis", "Difficulty"),
         page_facts.difficulty_text(facts.difficulty, term),
         translate("analysis", "From 1 to 10, from the page's colors, how small its regions are on paper and how many "
                               "of its numbers are written beside their regions."),
     )]
+    if glass:
+        return rows
     settings_tip = translate("analysis", "Set what it is worked out from under Document > Advanced > Page facts.")
     hours = translate("analysis", "{0} (an estimate)").format(page_facts.hours_text(facts.hours, term))
     if not paint:
@@ -256,20 +286,22 @@ class AnalysisPanel(QWidget):
     def facts(self):
         return self._facts
 
-    def show_facts(self, facts, paint: bool = True, facets=None) -> None:
+    def show_facts(self, facts, paint: bool = True, facets=None, glass=None, waste_pct: float = 0.0) -> None:
         """Show ``facts`` (``core.page_facts.PageFacts``), the painting time and paint only with ``paint`` (on paper);
         None hides them, until a page is measured. A page of straight edges adds its ``facets``
-        (``core.straight.Facets``)."""
+        (``core.straight.Facets``); a pattern of stained glass, its ``glass`` facts (``core.glass.GlassFacts``, with its
+        ``waste_pct``) in place of the painting time and the paint."""
         self._facts = facts
         while self.facts_layout.rowCount():
             self.facts_layout.removeRow(0)
         shown = facts is not None
         for widget in (self.facts_heading, self.facts_box):
             widget.setVisible(shown)
-        self.facts_note.setVisible(shown and not paint)
+        self.facts_note.setVisible(shown and not paint and glass is None)
         if not shown:
             return
-        for name, value, tip in fact_rows(facts, paint) + ([] if facets is None else facet_rows(facets, paint)):
+        rows = fact_rows(facts, paint, glass is not None) + ([] if glass is None else glass_rows(glass, waste_pct))
+        for name, value, tip in rows + ([] if facets is None else facet_rows(facets, paint and glass is None)):
             text = QLabel(value)
             text.setWordWrap(True)
             text.setTextInteractionFlags(Qt.TextSelectableByMouse)

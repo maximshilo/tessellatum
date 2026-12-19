@@ -99,6 +99,8 @@ class LegendFacts:
 
     text: str
     ml: tuple[str, ...] | None = None
+    # What each swatch says in place of its number, in legend order (a glass's letter on a page of glass).
+    codes: tuple[str, ...] | None = None
 
 
 def cell_mm(detail: str, ml: bool = False) -> float:
@@ -314,6 +316,7 @@ def render_legend(
         return _swatch_grid(palette_bgr, width, px_per_mm, detail, names, recipes)
     palette_rgb = [(int(bgr[2]), int(bgr[1]), int(bgr[0])) for bgr in palette_bgr]
     ml = facts.ml if facts is not None else None
+    codes = facts.codes if facts is not None else None
     parts = []
     if text:
         lines = facts_lines(text, width / px_per_mm - 2 * SWATCH_GAP_MM)
@@ -322,7 +325,8 @@ def render_legend(
         if heading:
             parts.append(_heading_strip(heading, width, px_per_mm))
         parts.append(_swatch_grid(
-            palette_bgr[start:stop], width, px_per_mm, cell_detail, texts=texts, first=start + 1, ml=ml is not None
+            palette_bgr[start:stop], width, px_per_mm, cell_detail, texts=texts, first=start + 1, ml=ml is not None,
+            codes=codes,
         ))
     legend = Image.new("RGB", (width, sum(part.height for part in parts)), "white")
     y = 0
@@ -367,6 +371,7 @@ def _swatch_grid(
     texts: list[list[LegendText]] | None = None,
     first: int = 1,
     ml: bool = False,
+    codes: Sequence[str] | None = None,
 ) -> Image.Image:
     """The swatches of ``palette_bgr`` in a wrapped grid, numbered from ``first``, with ``texts`` beside them (as
     ``swatch_texts`` gives them for ``detail``, ``names`` and ``recipes`` if None), in cells wide enough for each
@@ -394,7 +399,7 @@ def _swatch_grid(
 
         draw.rectangle([x0, y0, x1, y1], fill=rgb, outline="black", width=border)
 
-        text = str(index + first)
+        text = codes[index + first - 1] if codes is not None else str(index + first)
         text_color = number_fill(rgb)
         bbox = draw.textbbox((0, 0), text, font=font)
         tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]

@@ -17,7 +17,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from tessellatum.app import exporting
-from tessellatum.app.exporting import legend_facts, mix_recipes, printed_facts
+from tessellatum.app.exporting import glass_legend, is_glass, legend_facts, mix_recipes, printed_facts
 from tessellatum.app.jobs import EXPORT, PRINT_LAYOUT, RECIPES, SAVE, Job, page_task
 from tessellatum.core import difficulty, export, pipeline, swatches, tiling
 from tessellatum.core.difficulty import SCREEN_MEDIUM
@@ -103,6 +103,8 @@ class ExportController:
         (see ``page_facts``); on a screen, no paint."""
         host = self.host
         chosen = host.controls.snapshot()
+        if is_glass(page):  # its letters on the swatches always; its facts where the page facts are on the legend
+            return glass_legend(page, chosen.facts_settings(), chosen.legend_facts)
         facts = host.pages.page_facts() if chosen.legend_facts and page is host.current_page else None
         return None if facts is None else legend_facts(facts, page, chosen.medium != difficulty.SCREEN_MEDIUM)
 
