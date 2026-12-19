@@ -878,7 +878,7 @@ REGIONS = Stage("regions", _regions, reads=frozenset({
     "handling.mark_length_mm",
 }), cancellable=True)
 EDITS = Stage("edits", _edits_step, reads=frozenset({
-    "handling.edits", "handling.mix_paints", "handling.paints", "handling.mix_gain_de00", "handling.mix_min_share_pct",
+    "handling.edits", "handling.edges", "handling.mix_paints", "handling.paints", "handling.mix_gain_de00", "handling.mix_min_share_pct",
     "params.palette_margin_de00",
 }), cached=False)
 STRAIGHTEN = Stage("straighten", _straighten_step)
@@ -1752,7 +1752,7 @@ def _edited(handling: Handling, params: DifficultyParams, region_id_map, region_
 
     edited = apply_edits(
         handling.edits, region_id_map, region_color, palette_bgr, printed_ink, params.palette_margin_de00, new_color,
-        resized, min_area_px, min_width_px,
+        resized, min_area_px, min_width_px, keep_apart=handling.edges == MOSAIC,
     )
     added_mixes, changed_mixes = [], {}
     if recipes:

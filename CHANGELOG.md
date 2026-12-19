@@ -4,6 +4,16 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.116] - 2026-12-20
+
+### Fixed
+- A mosaic's PDF and SVG, in their completed and values versions, have the grout too: the paints' areas merge two
+  neighboring tiles of one color, so the joints are stroked over them, along every tile's outline, as the PNG draws them.
+- A painter's edit on a mosaic keeps its tiles: a recolor changes the one tile's color (it no longer melts into the
+  neighbors of its new color, taking their joints with it), a merge joins the two tiles it names and no others, and a
+  change of color or a merge of colors leaves every tile its own. A lone tile can't be split: each part must be as
+  large as the smallest region, two tiles.
+
 ## [2.0.115] - 2026-12-20
 
 ### Added

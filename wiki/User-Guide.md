@@ -580,6 +580,8 @@ records the resolution that prints it on this paper.
   the page prints gets none: its color is on the Tinted version and the Completed one. The legend says how many tiles
   there are and how many to have with some to spare (**To spare**, under Document > Advanced > Page facts), and prints
   each color's count beside its swatch; the Analysis page has a Tiles row.
+  Your edits keep the tiles: recolor changes one tile's color, merge joins the two tiles you click, and a lone tile can't
+  be split (each part has to be two tiles large). The PDF, SVG and PNG all draw the grout.
 
 Straight shows best on a coarser page: a lower **Difficulty**, or a larger **Smallest region**, so that the facets are a
 thumb across rather than a few millimeters. It changes only the regions' shapes: the colors, the legend and the numbers
