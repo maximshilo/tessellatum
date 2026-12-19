@@ -255,7 +255,7 @@ def test_a_page_drawn_larger_has_the_same_pieces():
 def test_make_is_a_choice_on_the_generation_page_with_its_limits_in_a_section_under_it():
     make = settings.choice("make")
     assert (make.category, make.section, make.level) == (settings.GENERATION, "Make", settings.INTENT)
-    assert make.options == (PAINT, GLASS, FAUX_GLASS) and make.default == PAINT
+    assert make.options == (PAINT, GLASS, FAUX_GLASS, "Punch needle") and make.default == PAINT
     for name in ("narrowest_piece_mm", "smallest_piece_mm2", "deepest_curve"):
         setting = settings.setting(name)
         assert (setting.category, setting.section) == (settings.GENERATION, "Glass pieces")
@@ -698,3 +698,160 @@ def test_the_api_tells_the_facts_of_a_pattern_and_none_for_another_page(tmp_path
     wasteful = api.make_page(picture, api.settings("Beginner", make="Stained glass", glass_waste_pct=50), preview=True)
     assert wasteful.glass().buy_cm2 == pytest.approx(wasteful.glass().piece_cm2 * 1.5)
     assert api.make_page(picture, api.settings("Beginner"), preview=True).glass() is None
+
+
+# -- punch needle: the page at the size of a loop, printed mirrored, with its yarn (T8) --------------------------------
+PUNCH = pipeline.PUNCH
+
+
+def test_punch_needle_holds_the_page_to_the_loop_and_two_loops_by_two():
+    params = params_for_preset("Beginner")
+    held = pipeline.piece_params(params, Handling(make=PUNCH, loop_mm=8.0))
+    assert held.min_width_mm == 8.0 and held.min_region_area_mm2 == 4 * 8.0 ** 2 and held.detail_weight == 1
+    coarse = pipeline.piece_params(params_for_preset("Beginner"), Handling(make=PUNCH, loop_mm=3.0))
+    assert coarse.min_width_mm == max(params.min_width_mm, 3.0)  # a coarser difficulty keeps its own
+    assert pipeline.piece_params(params, Handling(make=PAINT)) is params
+
+
+def test_a_page_for_punch_needle_is_numbered_by_color_drawn_plain_and_flagged_to_print_mirrored():
+    page = _page(Handling(make=PUNCH))
+    style = page.model.style
+    assert style.mirror and not style.pattern and style.line_mm == style.line_width_mm
+    assert all(label.text.isdigit() for label in page.model.labels) and page.painting.lead is None
+    assert not _page(Handling()).model.style.mirror and not _page(Handling(make=GLASS)).model.style.mirror
+
+
+def test_a_mirrored_drawing_is_the_page_left_for_right_and_numbers_still_read_left_to_right():
+    from tessellatum.core.render import mirrored
+
+    page = _page(Handling(make=PUNCH), vector=True)
+    drawing = page.drawing
+    flipped, width = mirrored(drawing), drawing.size[0]
+    assert flipped.strokes[0][0, 0] == pytest.approx((width - 1) - drawing.strokes[0][0, 0])
+    assert flipped.labels[0].text == drawing.labels[0].text  # the text itself isn't reversed
+    left, top, right, bottom = drawing.labels[0].box
+    assert flipped.labels[0].box == (width - right, top, width - left, bottom)
+    again = mirrored(flipped)
+    assert all(np.allclose(a, b) for a, b in zip(again.strokes, drawing.strokes))
+    assert [label.box for label in again.labels] == [label.box for label in drawing.labels]
+    if drawing.ink is not None:
+        assert np.array_equal(again.ink, drawing.ink)
+
+
+def test_the_pattern_prints_mirrored_and_the_color_guide_and_a_painted_page_do_not():
+    from tessellatum.app import exporting
+    from tessellatum.core.painting import Version
+
+    punch, paint = _page(Handling(make=PUNCH), vector=True), _page(Handling(), vector=True)
+    for version in (Version.PAGE, Version.LINES):
+        assert exporting.printed_drawing(punch, version) is not punch.drawing
+        assert exporting.printed_drawing(paint, version) is paint.drawing
+    for version in (Version.COMPLETED, Version.TINTED, Version.VALUES):
+        assert exporting.printed_drawing(punch, version) is punch.drawing
+
+
+def test_the_printed_lines_of_a_punch_pattern_are_the_front_flipped(tmp_path):
+    from tessellatum.core import export
+    from tessellatum.core.painting import Version
+    from tessellatum.core.render import mirrored
+
+    page = _page(Handling(make=PUNCH), vector=True)
+    front = np.asarray(export.rasterize(page.drawing, 60, Version.LINES, page.painting).convert("L")).astype(int)
+    back = np.asarray(export.rasterize(mirrored(page.drawing), 60, Version.LINES, page.painting).convert("L")).astype(int)
+    assert front.shape == back.shape and np.abs(front[:, ::-1] - back).mean() < 3.0
+    assert np.abs(front - back).mean() > 1.0  # and the two are not the same picture
+
+
+def test_a_punch_pattern_is_written_mirrored_by_every_writer_and_its_guide_is_not(tmp_path):
+    from tessellatum import api
+
+    path = tmp_path / "pane.png"
+    cv2.imwrite(str(path), _picture())
+    picture = api.open_picture(path)
+    page = api.make_page(picture, api.settings("Beginner", make="Punch needle", paper="A4"), preview=True)
+    for name, write in (("a.pdf", lambda p: api.save_pdf(page, p)), ("a-tiled.pdf", lambda p: api.save_pdf(page, p, tile="A4")),
+                        ("a.svg", lambda p: api.save_svg(page, p)), ("a.png", lambda p: api.save_png(page, p, dpi=60))):
+        assert write(tmp_path / name).stat().st_size > 1000
+    # The lines written are the front's mirror image; the written color guide is the front itself.
+    from tessellatum.core import export
+    from tessellatum.core.painting import Version
+    from tessellatum.core.render import mirrored
+
+    drawing = page._page.drawing
+    lines, guide = tmp_path / "lines.png", tmp_path / "guide.png"
+    api.save_png(page, lines, dpi=60, variant="lines")
+    api.save_png(page, guide, dpi=60, variant="completed")
+
+    def page_part(path, of):
+        image = np.asarray(cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)).astype(int)
+        return image[: of.shape[0]]
+
+    def drawn(d, version):
+        return np.asarray(export.rasterize(d, 60, version, page._page.painting).convert("L")).astype(int)
+
+    front_lines, back_lines = drawn(drawing, Version.LINES), drawn(mirrored(drawing), Version.LINES)
+    assert np.abs(page_part(lines, back_lines) - back_lines).mean() < 1.0
+    assert np.abs(page_part(lines, back_lines) - front_lines).mean() > 1.0
+    front_guide = drawn(drawing, Version.COMPLETED)
+    assert np.abs(page_part(guide, front_guide) - front_guide).mean() < 1.0
+
+
+def test_the_yarn_of_a_page_is_its_loops_by_what_each_takes_and_a_color_its_area_of_it():
+    from tessellatum.core import yarn
+
+    ids = np.full((100, 100), -1, np.int32)
+    ids[:, :50] = 0
+    ids[:, 50:] = 1
+    found = yarn.yarn_facts(ids, np.array([0, 1]), 1.0, 2, loop_mm=10.0, spacing_mm=2.0, spare_pct=0.0)
+    # 100 x 100 mm in 2 mm squares: 2500 loops, each 2 x 10 + 2 = 22 mm of yarn: 55 m, half of it in each color.
+    assert found.loops == 2500 and found.total_m == pytest.approx(55.0) and found.color_m == pytest.approx((27.5, 27.5))
+    assert yarn.yarn_facts(ids, np.array([0, 1]), 1.0, 2, 10.0, 2.0, 20.0).total_m == pytest.approx(66.0)
+    assert yarn.yarn_facts(ids, np.array([0, 1]), 1.0, 2, 10.0, 4.0, 0.0).loops == 625  # spaced wider: a quarter of them
+
+
+def test_the_legend_and_the_analysis_page_of_a_punch_page_say_yarn_and_not_paint(tmp_path):
+    from tessellatum.app import exporting
+    from tessellatum.core.page_facts import FactsSettings
+    from tessellatum.gui import analysis
+
+    page = _page(Handling(make=PUNCH), vector=True)
+    assert exporting.is_punch(page) and not exporting.is_glass(page) and not exporting.is_punch(_page(Handling()))
+    facts = exporting.printed_facts(page, FactsSettings(on_legend=True), "Paper")
+    assert "printed mirrored" in facts.text and "Yarn" in facts.text and "Paint" not in facts.text
+    assert len(facts.ml) == len(page.palette_rgb) and all(text.endswith(" m") for text in facts.ml)
+    assert facts.codes is None  # numbers by color, as a painted page
+    assert exporting.printed_facts(page, FactsSettings(on_legend=False), "Paper") is None
+    found = exporting.yarn_facts_of(page, FactsSettings())
+    rows = analysis.yarn_rows(found, 10.0, 20.0)
+    assert [row[0] for row in rows] == ["Worked from", "Yarn"] and f"{found.loops:,}" in rows[1][1]
+    names = [row[0] for row in analysis.fact_rows(exporting.facts_of(page, FactsSettings(), "Paper"), True, glass=True)]
+    assert names == ["Difficulty"]
+
+
+def test_the_loop_and_the_yarn_are_settings_that_go_with_punch_needle():
+    loop = settings.setting("loop_mm")
+    assert (loop.category, loop.section, loop.default) == (settings.GENERATION, "Needle", pipeline.LOOP_MM)
+    assert loop.disabled_reason({"make": PAINT}) == settings.ONLY_WITH_PUNCH and loop.disabled_reason({"make": PUNCH}) is None
+    assert loop.disabled_reason({"make": GLASS}) == settings.ONLY_WITH_PUNCH
+    for name in ("stitch_spacing_mm", "yarn_spare_pct"):
+        assert settings.setting(name).disabled_reason({"make": GLASS}) == settings.ONLY_WITH_PUNCH
+        assert settings.setting(name).disabled_reason({"make": PUNCH}) is None
+    detail = settings.setting("detail_weight")  # a page of loops has no smaller regions in a face either
+    assert "Punch needle" in detail.disabled_reason({"make": PUNCH, "detail": True})
+
+
+def test_line_art_is_made_to_paint_by_numbers_for_punch_needle_too_and_says_so():
+    page = _page(Handling(make=PUNCH), picture=_line_art())
+    assert page.notice == pipeline.GLASS_LINE_ART and not page.model.style.mirror
+
+
+def test_the_sidebar_opens_the_needle_section_with_punch_needle_and_the_glass_one_with_glass(panel):
+    panel.make_combo.setCurrentText(PUNCH)
+    assert panel.sections["Needle"].is_expanded() and not panel.sections["Glass pieces"].is_expanded()
+    assert panel.controls["loop_mm"].isEnabled() and not panel.controls["narrowest_piece_mm"].isEnabled()
+    assert panel.get_handling().make == PUNCH and not panel.controls["detail_weight"].isEnabled()
+    assert "10 mm" in panel.preset_description.text() and "regions to paint" not in panel.preset_description.text()
+    panel.make_combo.setCurrentText(GLASS)
+    assert panel.sections["Glass pieces"].is_expanded() and not panel.sections["Needle"].is_expanded()
+    panel.make_combo.setCurrentText(PAINT)
+    assert not panel.sections["Glass pieces"].is_expanded() and not panel.sections["Needle"].is_expanded()

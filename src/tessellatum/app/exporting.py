@@ -20,7 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Mapping
 
-from tessellatum.core import difficulty, export, glass, mixing, page_facts, svg, swatches, tiling
+from tessellatum.core import difficulty, export, glass, mixing, page_facts, render, svg, swatches, tiling, yarn
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts
 from tessellatum.core.painting import Version
@@ -108,6 +108,32 @@ def is_glass(page: GeneratedPage) -> bool:
     return model is not None and bool(getattr(model, "piece_text", None))
 
 
+def is_punch(page: GeneratedPage) -> bool:
+    """Whether ``page`` is made for punch needle: worked from the back, its pattern printed mirrored."""
+    model = getattr(page, "model", None)
+    return model is not None and bool(getattr(getattr(model, "style", None), "mirror", False))
+
+
+def yarn_facts_of(page: GeneratedPage, facts_settings: page_facts.FactsSettings) -> yarn.YarnFacts:
+    """The yarn of ``page``, made for punch needle (made with a model), as its legend and the Analysis page tell it."""
+    model = page.model
+    height, width = model.region_id_map.shape
+    px_per_mm = print_scale((width, height), page.drawing.style.paper_format).px_per_mm
+    return yarn.yarn_facts(
+        model.region_id_map, model.region_color, px_per_mm, len(page.palette_rgb), model.handling.loop_mm,
+        facts_settings.stitch_spacing_mm, facts_settings.yarn_spare_pct,
+    )
+
+
+def yarn_legend(page: GeneratedPage, facts_settings: page_facts.FactsSettings) -> LegendFacts:
+    """What the legend of ``page``, made for punch needle, prints of its facts when they are on it: that it is worked from
+    the back, and the yarn, each color's beside its swatch."""
+    found = yarn_facts_of(page, facts_settings)
+    text = page_facts.yarn_legend_text(
+        found, page.model.handling.loop_mm, facts_settings.stitch_spacing_mm, facts_settings.yarn_spare_pct)
+    return LegendFacts(text, page_facts.yarn_swatch_texts(found))
+
+
 def color_label(page: GeneratedPage, index: int) -> int | str:
     """What ``page``'s legend calls its color ``index``: its number, or on a pattern of glass its letter."""
     return glass.color_code(index) if is_glass(page) else index + 1
@@ -163,6 +189,8 @@ def printed_facts(page: GeneratedPage, facts_settings: page_facts.FactsSettings,
         return glass_legend(page, facts_settings, facts_settings.on_legend)
     if not facts_settings.on_legend:
         return None
+    if is_punch(page):
+        return yarn_legend(page, facts_settings)
     return legend_facts(facts_of(page, facts_settings, medium), page, medium != difficulty.SCREEN_MEDIUM)
 
 
@@ -202,6 +230,14 @@ def _atomic(path: Path, write: Callable[[Path], object]):
     return result
 
 
+def printed_drawing(page: GeneratedPage, version: Version):
+    """What ``version`` of ``page`` prints from: its drawing, or on a page for punch needle, which is worked from the back,
+    its mirror image for the pattern (the page and its lines), never for the color guide or the picture shown, which are
+    the front (see ``render.mirrored``)."""
+    drawing = page.drawing
+    return render.mirrored(drawing) if drawing.style.mirror and version in (Version.PAGE, Version.LINES) else drawing
+
+
 def write_pdf(page: GeneratedPage, path: Path, version: Version = Version.PAGE, recipes=None,
               facts: LegendFacts | None = None, tile: str | None = None,
               overlap_mm: float = tiling.OVERLAP_MM) -> tuple[int, int]:
@@ -210,13 +246,13 @@ def write_pdf(page: GeneratedPage, path: Path, version: Version = Version.PAGE, 
     ``overlap_mm`` (see ``tiling``). Returns the page's pixels (width, height)."""
     if tile is None:
         _atomic(path, lambda temp: export.save_pdf(
-            page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
+            printed_drawing(page, version), page.palette_rgb, temp, version=version, painting=page.painting,
             names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
         ))
     else:
         sheet = tiling.tile_sheet(tile)
         _atomic(path, lambda temp: tiling.save_tiled_pdf(
-            page.drawing, page.palette_rgb, temp, sheet, overlap_mm, version=version, painting=page.painting,
+            printed_drawing(page, version), page.palette_rgb, temp, sheet, overlap_mm, version=version, painting=page.painting,
             names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
         ))
     return page.page.size
@@ -233,7 +269,7 @@ def write_svg(page: GeneratedPage, path: Path, version: Version = Version.PAGE, 
     """``version`` of ``page`` (made as vectors) as an SVG at ``path``, its legend under it with ``recipes`` and
     ``facts``, its regions' shapes hidden under it (see ``svg``). Returns the page's pixels (width, height)."""
     _atomic(path, lambda temp: svg.save_svg(
-        page.drawing, page.palette_rgb, temp, version=version, painting=page.painting,
+        printed_drawing(page, version), page.palette_rgb, temp, version=version, painting=page.painting,
         names=page.color_names or None, recipes=recipes, mixes=page.mixes or None, facts=facts,
     ))
     return page.page.size
@@ -244,7 +280,7 @@ def write_png(page: GeneratedPage, path: Path, dpi: float, version: Version = Ve
     """``version`` of ``page`` (made as vectors) drawn as a PNG at ``dpi`` at ``path`` (see ``export.export_png``).
     Returns the PNG's page's pixels (width, height)."""
     return _atomic(path, lambda temp: export.export_png(
-        page.drawing, page.palette_rgb, temp, dpi, version, page.painting, names=page.color_names or None,
+        printed_drawing(page, version), page.palette_rgb, temp, dpi, version, page.painting, names=page.color_names or None,
         recipes=recipes, mixes=page.mixes or None, facts=facts,
     ))
 

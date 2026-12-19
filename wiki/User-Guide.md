@@ -567,14 +567,21 @@ records the resolution that prints it on this paper.
   brush and smallest region are not larger (a coarser Difficulty keeps its own). Glass can't be cut round a deep inside
   curve, or to leave a hole, so a piece with a curve deeper than **Deepest inside curve** of its opening (half as
   deep as wide by default; curves under 5 mm are left), or with another piece inside it, is cut in two by a straight
-  line across the curve, or from the hole to the edge: one more line of the pattern, and a piece more. The colors,
-  the legend is the page's. No one publishes minimum sizes, so these limits are cautious starting
-  points to set to the glass and the cutter you have. The **Glass pieces** section on the Generation page opens
+  line across the curve, or from the hole to the edge: one more line of the pattern, and a piece more. The colors are
+  the page's; its numbers are below. No one publishes minimum sizes, so these limits are cautious starting points to
+  set to the glass and the cutter you have. The **Glass pieces** section on the Generation page opens
   with Stained glass; it is folded for the other choices.
 - **Faux stained glass**: the page as the Difficulty makes it, for painting on a pane with liquid leading: no limits
   on the pieces and none cut.
+- **Punch needle**: today's page at the size of a loop, for a punch needle or a rug. The brush is at least the **Loop
+  size** (10 mm by default) and the smallest region two loops by two. A punch needle is worked from the back, so the
+  pattern is **printed mirrored** (left for right: the PDF, PNG, SVG and the tiled sheets; a number still reads left to
+  right) while the screen and the color guide show the front. With Page facts on the legend it says so and counts the
+  **yarn**: from each color's area, the loops (one every **Stitch spacing**, 2 mm) and each one's yarn, with **Yarn to
+  spare** (20 %), the total and each color's beside its swatch; the Analysis page lists it in place of the paint. The
+  **Needle** section opens with Punch needle.
 
-**The pattern.** On both, the lines print at the width of the lead, **Pattern line** (1.6 mm; Line width stands aside),
+**The pattern.** On both glass choices, the lines print at the width of the lead, **Pattern line** (1.6 mm; Line width stands aside),
 and they run unbroken under the marks a face prints, since a glazier's cut doesn't end there. On Stained glass each
 piece is numbered by its place on the page, reading like a book, with its glass's letter beside it: **12B** is the
 twelfth piece, cut from glass B.

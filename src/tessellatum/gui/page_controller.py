@@ -15,7 +15,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QPalette
 
 from tessellatum.app import errors
-from tessellatum.app.exporting import glass_facts_of, is_glass
+from tessellatum.app.exporting import glass_facts_of, is_glass, is_punch, yarn_facts_of
 from tessellatum.app.history import SETTINGS
 from tessellatum.app.jobs import ANALYSIS as ANALYSIS_JOB
 from tessellatum.app.jobs import EXPORT, INSPECTION, PREVIEW, PRINT_LAYOUT, RECIPES, SAVE, Job, page_task
@@ -640,11 +640,15 @@ class PageController:
         if facts is not None and page is not None and page.model is not None and page.model.straight:
             height, width = page.model.region_id_map.shape
             facets = straight.facet_facts(page.model.strokes, (width, height), self.host._page_px_per_mm())
-        glass = None
+        glass = yarn = None
         chosen = self.host.controls.snapshot().facts_settings()
         if facts is not None and page is not None and is_glass(page):
             glass = glass_facts_of(page, chosen)
-        self.host.analysis.show_facts(facts, paint, facets, glass, chosen.glass_waste_pct)
+        if facts is not None and page is not None and is_punch(page):
+            yarn = yarn_facts_of(page, chosen)
+        self.host.analysis.show_facts(
+            facts, paint, facets, glass, chosen.glass_waste_pct, yarn,
+            page.model.handling.loop_mm if yarn is not None else 0.0, chosen.yarn_spare_pct)
         self.host.inspector.set_paint(facts.color_ml if facts is not None and paint else None)
         page = self.host.current_page
         shown = self.host._legend_facts_shown

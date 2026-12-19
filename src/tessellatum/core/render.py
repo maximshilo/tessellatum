@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Callable
 
@@ -155,6 +155,9 @@ class PageStyle:
     pattern_line_mm: float = PATTERN_LINE_MM
     pattern: bool = False
     lead_mm: float = LEAD_MM  # the finished lead, drawn over the color guide of a pattern (see ``painting.completed``)
+    # A page for punch needle is worked from the back: what prints is its mirror image (see ``mirrored``), never what
+    # is drawn on screen or the color guide, which are the front. Set by the pipeline from what the page is made as.
+    mirror: bool = False
     min_line_width_px: float = MIN_LINE_WIDTH_PX
     line_gray: int = LINE_GRAY
     label_gray: int = LABEL_GRAY
@@ -247,6 +250,29 @@ class PageDrawing:
     ink_gray: int
     lettering: list[np.ndarray] | None
     sketch: list[np.ndarray] = field(default_factory=list)
+
+
+def mirrored(drawing: PageDrawing) -> PageDrawing:
+    """``drawing`` as its mirror image, left for right, as a pattern worked from the back is printed: its lines, ink, letters,
+    leaders and numbers' places are flipped, but a number's own text is not: it still reads left to right."""
+    width = drawing.size[0]
+
+    def flip(path: np.ndarray) -> np.ndarray:
+        out = np.array(path, dtype=np.float64)
+        out[:, 0] = (width - 1) - out[:, 0]  # pixel centers at integer coordinates
+        return out
+
+    def label(found: Label) -> Label:
+        left, top, right, bottom = found.box
+        leader = None if found.leader is None else tuple((float(width - 1 - x), float(y)) for x, y in found.leader)
+        return replace(found, box=(width - right, top, width - left, bottom), leader=leader)
+
+    return replace(
+        drawing, strokes=[flip(s) for s in drawing.strokes], labels=[label(found) for found in drawing.labels],
+        ink=None if drawing.ink is None else np.ascontiguousarray(drawing.ink[:, ::-1]),
+        lettering=None if drawing.lettering is None else [flip(r) for r in drawing.lettering],
+        sketch=[flip(s) for s in drawing.sketch],
+    )
 
 
 @dataclass
