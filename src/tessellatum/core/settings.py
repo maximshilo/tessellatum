@@ -262,7 +262,7 @@ SETTINGS: tuple[Setting, ...] = (
         "loop_mm", HANDLING, REGIONS, "Loop size", "mm", 3.0, 16.0, 0.5,
         "With Make: Punch needle: how tall a loop of yarn stands: the page's brush is at least this wide, and its smallest "
         "region two loops by two, so the page is as coarse as the needle can work. Needles run from about 3 mm (a fine "
-        "one) to 12 mm (a rug needle); 10 is where the page was measured, on A3.",
+        "one) to 12 mm (a rug needle); 10 is a medium needle.",
     ),
     # When a color mixed from the painter's paints earns its place (Mix colors from my paints; see quantize.MixRule).
     Setting(
