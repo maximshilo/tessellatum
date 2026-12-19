@@ -260,7 +260,7 @@ def test_edges_is_a_choice_on_the_generation_page_with_its_slider_beside_it():
     edges, straightness = settings.choice("edges"), settings.setting("straightness_mm")
     assert (edges.category, edges.section, edges.level) == (settings.GENERATION, "Shape", settings.INTENT)
     assert (straightness.category, straightness.section) == (settings.GENERATION, "Shape")
-    assert edges.options == (SMOOTH, STRAIGHT) and edges.default == SMOOTH
+    assert edges.options == (SMOOTH, STRAIGHT, "Mosaic") and edges.default == SMOOTH
     assert straightness.default == pipeline.STRAIGHTNESS_MM and straightness.minimum < straightness.default
     assert straightness.default < straightness.maximum
 

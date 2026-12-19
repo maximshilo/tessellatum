@@ -44,6 +44,7 @@ from tessellatum.core.boundaries import trace_boundaries
 from tessellatum.core.straight import straighten_regions
 from tessellatum.core.render import PAPER, Label, PageDrawing, PageStyle, RenderedPage, ink_coverage, render_page
 from tessellatum.core.stages import Lazy, Result, Stage
+from tessellatum.core import mosaic
 from tessellatum.core import strokes as brush
 from tessellatum.core.strokes import DetailStroke
 from tessellatum.core.text import MAX_BOX_HEIGHT_MM as MAX_TEXT_HEIGHT_MM
@@ -65,8 +66,12 @@ MODEL_MISSING, NO_SUBJECT, FILLS_FRAME, LINE_ART = (
 )
 # How a page's boundaries run (``Handling.edges``): as the picture's own curves, smoothed, or as straight sides: every
 # region a facet (see ``straight``). Line art's are its own lines, which a facet would leave: its page says so.
-SMOOTH, STRAIGHT = "Smooth", "Straight"
-EDGES = (SMOOTH, STRAIGHT)
+SMOOTH, STRAIGHT, MOSAIC = "Smooth", "Straight", "Mosaic"
+EDGES = (SMOOTH, STRAIGHT, MOSAIC)
+# A mosaic's tile on paper, by default (a tessera of Roman work: 5-15 mm; fine work 4 mm and under), and the size of the
+# tiles in a face as a share of it (a mosaic sets its finest stones in the faces): see ``core.mosaic``.
+TILE_MM = 6.0
+FACE_TILE_PCT = 50.0
 # How far a straight side may stray from the boundary it replaces, on paper, by default: a facet the size of a thumb.
 STRAIGHTNESS_MM = 3.0
 STRAIGHT_LINE_ART = "straight-line-art"
@@ -145,6 +150,7 @@ STAGES = {
     "text": "Finding text",
     "regions": "Building the regions",
     "straighten": "Straightening the edges",
+    "mosaic": "Laying the tiles",
     "edits": "Making your edits",
     "contours": "Outlining the regions",
     "render": "Placing the numbers and drawing the page",
@@ -322,7 +328,10 @@ class Handling:
 
     ``edges``, one of ``EDGES``: how the regions' boundaries run. Smooth, as the picture draws them; Straight, each a
     few straight sides no further than ``straightness_mm`` from the boundary it replaces, the regions facets (see
-    ``straight``). On a picture drawn from its colors; line art keeps its own lines.
+    ``straight``); Mosaic, tiles of about one size (``tile_mm``, and ``face_tile_pct`` of that in a face) laid along the
+    picture's edges, each a region with a color of its own (see ``mosaic``): the brush is the tile (see
+    ``effective_params``). On a picture drawn from its colors; line art keeps its own lines with Straight, and is
+    drawn as tiles with Mosaic.
 
     And in what ``look`` (see ``looks``): the picture's colors mapped, after what is in it has been found, before its
     colors and regions are made of it; Colors, as it is. ``look_colors``, (name, RGB) each, are the colors the look is
@@ -344,6 +353,8 @@ class Handling:
     brush_px: float = BRUSH_PX
     edges: str = SMOOTH
     straightness_mm: float = STRAIGHTNESS_MM
+    tile_mm: float = TILE_MM
+    face_tile_pct: float = FACE_TILE_PCT
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
     paints: tuple[tuple[str, tuple[int, int, int]], ...] = ()
@@ -590,6 +601,15 @@ def export_long_edge(image_bgr: np.ndarray, paper: PaperFormat = A4) -> int:
     return long_edge_at_dpi((w, h), paper=paper)
 
 
+def effective_params(params: DifficultyParams, handling: Handling) -> DifficultyParams:
+    """``params`` as the page is made with them: with Edges: Mosaic the tile is the brush, so the narrowest part of a
+    region and the smallest region are the tile's width and two tiles' area (what the prototype measured the tiles
+    with), whatever the difficulty says; the rest of the difficulty (the colors, the smoothing) stands."""
+    if handling.edges != MOSAIC:
+        return params
+    return replace(params, min_width_mm=handling.tile_mm, min_region_area_mm2=2.0 * handling.tile_mm ** 2)
+
+
 def working_long_edge(
     image_bgr: np.ndarray, params: DifficultyParams, handling: Handling = Handling(), paper: PaperFormat = A4
 ) -> int:
@@ -604,6 +624,7 @@ def working_long_edge(
     A page asked for at a larger size is this page drawn there (see ``generate``). The printed page's size follows the
     picture's shape, so a squarer picture, which prints smaller, is made at fewer pixels.
     """
+    params = effective_params(params, handling)
     h, w = image_bgr.shape[:2]
     long_edge = PREVIEW_LONG_EDGE
     if params.min_width_mm > 0 and handling.brush_px > 0:
@@ -758,7 +779,7 @@ def _palette(quantized: tuple, plain: tuple | None, in_color: tuple | None, *, m
 
 def _regions(picture: np.ndarray, palette: tuple, ink: tuple | None, levels: _Detail | None, found: tuple | None,
              found_text: list | None, kept: tuple | None, *, halo_px: float, paper: PaperFormat, min_area_px: int,
-             min_width_px: float, thin_px: float, params: DifficultyParams, handling: Handling,
+             min_width_px: float, thin_px: float, tiled: bool, params: DifficultyParams, handling: Handling,
              check_cancelled: Callable[[], None]) -> _PageRegions:
     """The regions stage's step (see ``_page_regions``): of ``picture`` in its look, in its ``palette`` (the palette
     stage's value), with line art's ``ink``, the detail ``levels`` (None on line art), the faces ``found``, the text and
@@ -767,7 +788,7 @@ def _regions(picture: np.ndarray, palette: tuple, ink: tuple | None, levels: _De
         picture, palette[0], palette[1], None if ink is None else ink[1], halo_px,
         levels if levels is not None else _Detail(None, None, None, None, None, None),
         None if found is None else found[0], found_text or [], params, handling, paper, min_area_px, min_width_px,
-        thin_px, check_cancelled, None if kept is None else kept[0],
+        thin_px, check_cancelled, None if kept is None else kept[0], tiled,
     )
 
 
@@ -791,6 +812,22 @@ def _straighten_step(
     )
     _read_only(region_id_map, region_color)
     return replace(regions, region_id_map=region_id_map, region_color=region_color)
+
+
+def _mosaic_step(
+    regions: _PageRegions, picture: np.ndarray, palette: tuple, found: tuple | None, *, tile_px: float,
+    face_share: float, check_cancelled: Callable[[], None],
+) -> _PageRegions:
+    """The mosaic stage's step (see ``mosaic.lay_tiles``): ``regions`` as tiles, each a region with the legend color
+    nearest to ``picture`` where it lies. The regions made with the tile as their brush are the edges the rows follow;
+    the faces are where the tiles are ``face_share`` of the size."""
+    ids = regions.region_id_map
+    faces = None if found is None else found[0]
+    fine = mosaic.fine_area(mosaic.boxes_of(faces), ids.shape) if faces is not None and face_share < 1.0 else None
+    layout = mosaic.lay_tiles(ids, tile_px, fine, face_share, check_cancelled=check_cancelled)
+    colors = mosaic.tile_colors(picture, layout.tile_id_map, palette[1]).astype(regions.region_color.dtype)
+    _read_only(layout.tile_id_map, colors)
+    return replace(regions, region_id_map=layout.tile_id_map, region_color=colors)
 
 
 def _sketch_step(regions: _PageRegions, *, smoothing_px: float) -> list[np.ndarray]:
@@ -835,6 +872,7 @@ EDITS = Stage("edits", _edits_step, reads=frozenset({
     "params.palette_margin_de00",
 }), cached=False)
 STRAIGHTEN = Stage("straighten", _straighten_step)
+MOSAIC_TILES = Stage("mosaic", _mosaic_step, cancellable=True)
 SKETCH = Stage("sketch", _sketch_step)
 
 
@@ -1273,6 +1311,7 @@ def generate(
     small as ``style.min_label_pt`` asks, at any fraction of a pixel (see ``render.render_page``). Its regions are
     the same: the page is made as without it, and its numbers placed again (see ``draw_page``).
     """
+    params = effective_params(params, handling)
     working_edge = working_long_edge(image_bgr, params, handling, style.paper_format)
     drawn = long_edge > working_edge
     if drawn or vector:
@@ -1386,6 +1425,7 @@ def _page_regions(
     thin_px: float,
     check_cancelled: Callable[[], None],
     kept: np.ndarray | None = None,
+    tiled: bool = False,
 ) -> _PageRegions:
     """The region stage of ``_make_page``: the regions of ``resized``, its page, from ``labels``, its quantized colors,
     as the difficulty and the handling ask, and the ink printed with them. ``found_text`` is the lines of text found in
@@ -1393,7 +1433,10 @@ def _page_regions(
 
     ``kept`` (HxW bool), on a page that leaves its background blank, is the subject cut out: no region spans its edge,
     each side keeping the brush's rule and the smallest size, and the regions outside it are the page's background,
-    left blank (``_PageRegions.background``). Picture drawn from its colors only."""
+    left blank (``_PageRegions.background``). Picture drawn from its colors only.
+
+    ``tiled``, for a page that is laid out as a mosaic (see ``mosaic``): its regions are the edges the tiles follow, and
+    no skin tones are settled nor marks printed in the faces, as the tiles take their colors from the picture."""
     h, w = resized.shape[:2]
     ink_gray = 0
     region_labels = labels
@@ -1454,7 +1497,8 @@ def _page_regions(
             )
     if kept is not None:
         region_color = np.where(region_color >= colors, region_color - colors, region_color).astype(region_color.dtype)
-    if in_faces is not None:
+    # (A mosaic takes neither: its tiles take their colors from the picture, finer in a face, and no mark is printed.)
+    if in_faces is not None and not tiled:
         # A face's skin or fur is painted in a few large tones: each region there in the color nearest it, and the ones
         # a faint step from a neighbor joined to it.
         region_id_map, region_color = tones.settle_tones(
@@ -1787,7 +1831,8 @@ def _seen(m: _Making) -> _Seen:
     # Through ``detect_ink``, the name the benchmark times the stage by (``benchmarks/bench_case.py``); its page is
     # keyed as ``page`` is.
     line_art, ink_lines = detect_ink(m.image_bgr, resized, m.long_edge, m.handling.ink_gap_mm)
-    drawn_by_ink = bool(m.handling.line_art and line_art.is_line_art and ink_lines.any())
+    # A mosaic draws a cartoon's ink as a row of dark tiles along it, not as printed lines.
+    drawn_by_ink = bool(m.handling.line_art and line_art.is_line_art and ink_lines.any() and m.handling.edges != MOSAIC)
     notice = None
     ink_made = _ink_result(m.image_bgr, page, m.handling.ink_gap_mm, (line_art, ink_lines)) if drawn_by_ink else None
     # An anti-aliased edge is at least the pixels right beside the ink, however fine the page.
@@ -1903,7 +1948,7 @@ def _cut(m: _Making, seen: _Seen, picture_made: Result, palette_made: Result) ->
     regions_made = REGIONS.run(
         _cache, m.image_bgr, picture_made, palette_made, seen.ink_made, seen.levels_made, seen.found_made, text_made,
         seen.kept_made, settings=m.settings(), check_cancelled=m.check_cancelled, halo_px=seen.halo_px, paper=paper,
-        min_area_px=min_area_px, min_width_px=min_width_px, thin_px=thin_px,
+        min_area_px=min_area_px, min_width_px=min_width_px, thin_px=thin_px, tiled=m.handling.edges == MOSAIC,
     )
     _labels, palette_bgr, palette_mixes = palette_made.value
     if m.handling.edges == STRAIGHT:
@@ -1914,6 +1959,15 @@ def _cut(m: _Making, seen: _Seen, picture_made: Result, palette_made: Result) ->
             _cache, m.image_bgr, regions_made, seen.levels_made, tolerance_px=print_scale((w, h), paper).mm_to_px(
                 m.handling.straightness_mm), min_width_px=min_width_px, min_area_px=min_area_px,
             colors=len(palette_bgr),
+        )
+    if m.handling.edges == MOSAIC:
+        # The regions made with the tile as the brush are the edges; the page is laid out as tiles along them. The
+        # edits are made on the tiles: a recolor is a tile's.
+        m.begin("mosaic")
+        regions_made = MOSAIC_TILES.run(
+            _cache, m.image_bgr, regions_made, picture_made, palette_made, seen.found_made,
+            tile_px=print_scale((w, h), paper).mm_to_px(m.handling.tile_mm),
+            face_share=m.handling.face_tile_pct / 100.0, check_cancelled=m.check_cancelled,
         )
     made = regions_made.value
     region_id_map, region_color = made.region_id_map, made.region_color

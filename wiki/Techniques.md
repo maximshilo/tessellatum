@@ -55,6 +55,7 @@ box scoring and unclipping) for text, with shape filters on paper.
 | Heap-ordered region merging | Smallest-first merge of regions below the minimum area |
 | Greedy graph coloring | Measuring every region's width with a handful of distance transforms |
 | Crack-graph traversal | One line per boundary between two regions, each drawn exactly once |
+| Centroidal Voronoi tiling | Edges: Mosaic, tiles of one size laid in rows along the picture's edges: Lloyd relaxation under a Chebyshev metric turned along a direction field from the distance to the region boundaries (after Hausner), Numba |
 | Douglas-Peucker simplification | Edges: Straight, each boundary between two junctions a few straight sides, its junctions held, so neighbors share it |
 | Constrained Laplacian smoothing | Lines smoothed by at most a pixel; ink outlines that keep their topology |
 | Color-weighted Gaussian voting | Settling texture edges while keeping the picture's own |
