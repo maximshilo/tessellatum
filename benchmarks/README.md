@@ -144,6 +144,11 @@ picture in the same look: a gray page against the picture in colors would be all
 error. Compare such a run with a Colors run of the same version for what the look
 does to the regions, the numbers and the palette; a version without it fails each
 case, saying so.
+`--make "Stained glass"` (from 2.0.114; also `"Faux stained glass"` and `"Punch needle"`) makes every page with
+that Make choice and scores it as any page: against the picture, and by the pieces that can't be cut (below). A glass
+page holds every piece to what a glazier can cut (10 mm wide, 400 mm², no deep inside curve), so it is a coarser page
+than the same difficulty's paint-by-numbers page by design: read its ΔE00 and its region count against the other
+makes at the same level, not against the preset's own page, and a version without Make fails each case, saying so.
 
 A preset named with `-PaintsN` (from 1.0.19), say `Medium-Paints24`, is that
 preset with its colors chosen from N synthetic paints, as the app's Colors from:
@@ -493,6 +498,7 @@ whether a brush can paint the bands a gradient breaks into:
 | unlabeled | regions without a number | lower (0) |
 | slivers | share of the page a round brush as wide as the page's own (3 mm until 0.1.48) can't paint without crossing into another region, but for the points of corners down to 20° (from 0.1.50); `case.json` also records the share of the page in those points, as `corner_tip_fraction` | lower |
 | gradient slivers | the same share of the image's gradient areas, where a gradient breaking into thin bands would show; `case.json` also records the largest share inside one area, as `gradient_sliver_fraction_max` | lower |
+| uncuttable | share of the page's regions a glazier couldn't cut from a sheet, by the default cutting rules (a deep inside curve, deeper than half its opening, or a hole with another piece in it); `case.json` also records their count, as `uncuttable_pieces` (from 2.0.114, on every page, so a paint-by-numbers page is judged against the pages made as glass) | lower (0 on a page made as Stained glass) |
 | bands | regions no brush twice the page's own wide fits in, and at least 4 times as long as they are wide: the shape of the bands a gradient breaks into; `case.json` also records their share of the page, as `band_area_fraction` | informational |
 | labels too small | share of numbers printing smaller than the page's smallest number (6 pt until 0.1.48; "labels < 6 pt" until 0.1.51); `case.json` also records the smallest, as `min_label_pt` | lower (0) |
 | labels on lines | numbers with any ink of a line in their box: of the page's lines, or of the leader lines that point a number into its region | lower (0) |
