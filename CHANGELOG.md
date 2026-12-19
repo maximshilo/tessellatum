@@ -4,6 +4,19 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.115] - 2026-12-20
+
+### Added
+- A mosaic has grout. **Grout joint** (4 to 30% of the tile, 12 by default) is the joint between tiles in the
+  completed painting, drawn in a cement gray; the page prints the tiles' outlines.
+- A tile with no room for a number at the page's smallest size gets none (no leader, nothing written across lines): the
+  color guide, and the Tinted version, show its color. The legend of a mosaic says how many tiles there are and how many
+  to have with some to spare, and prints each color's tiles beside its swatch in place of its paint; the Analysis page
+  has a Tiles row, and measures a mosaic as tiles (their count, size and the ones with no number), not as regions
+  against the brush's rule (its overlays are off); the status line and the palette inspector say tiles.
+- The Difficulty's description of a mosaic says the tile and about how many make a page, and the greyed-out Brush
+  width and Smallest region say what the tile makes them. **To spare** (was Paint to spare) is for tiles too.
+
 ## [2.0.114] - 2026-12-20
 
 ### Added

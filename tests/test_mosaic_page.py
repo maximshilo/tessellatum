@@ -125,13 +125,15 @@ def test_edges_has_mosaic_with_its_two_sliders_beside_it():
 
 
 def test_the_tile_sliders_are_disabled_unless_edges_is_mosaic_and_the_brush_ones_are_with_it():
-    for edges, tile_reason, brush_reason in ((SMOOTH, settings.ONLY_WITH_MOSAIC, None),
-                                              (MOSAIC, None, settings.SET_BY_THE_TILE)):
-        chosen = {"edges": edges}
-        assert settings.setting("tile_mm").disabled_reason(chosen) == tile_reason
-        assert settings.setting("face_tile_pct").disabled_reason(chosen) == tile_reason
-        assert settings.setting("min_width_mm").disabled_reason(chosen) == brush_reason
-        assert settings.setting("min_region_area_mm2").disabled_reason(chosen) == brush_reason
+    for name in ("tile_mm", "face_tile_pct", "joint_pct"):
+        assert settings.setting(name).disabled_reason({"edges": SMOOTH}) == settings.ONLY_WITH_MOSAIC
+        assert settings.setting(name).disabled_reason({"edges": MOSAIC}) is None
+    for name in ("min_width_mm", "min_region_area_mm2"):
+        assert settings.setting(name).disabled_reason({"edges": SMOOTH}) is None
+        assert settings.setting(name).disabled_reason({"edges": STRAIGHT}) is None
+    # said with the tile's own numbers, where the field shows the difficulty's
+    assert "5 mm wide" in settings.setting("min_width_mm").disabled_reason({"edges": MOSAIC, "tile_mm": 5.0})
+    assert "50 mm" in settings.setting("min_region_area_mm2").disabled_reason({"edges": MOSAIC, "tile_mm": 5.0})
 
 
 def test_a_project_keeps_the_tile_and_an_older_app_refuses_it():
@@ -140,3 +142,67 @@ def test_a_project_keeps_the_tile_and_an_older_app_refuses_it():
     assert projects.FORMAT_VERSION == 9
     migrated = projects._MIGRATIONS[8]({"format_version": 8})
     assert migrated["format_version"] == 9
+
+
+# -- the page: grout, the numbers, the facts ----------------------------------------------------------------------------
+def test_the_completed_version_has_grout_between_tiles_and_no_other_page_has_any():
+    from tessellatum.core import painting
+
+    mosaic_page = _page(Handling(edges=MOSAIC, tile_mm=8.0))
+    assert mosaic_page.painting.grout_px > 0
+    done = np.asarray(painting.completed(mosaic_page.painting))
+    grout = (done == painting.GROUT_GRAY).all(axis=2)
+    ids = mosaic_page.painting.region_id_map
+    assert grout.sum() > 0.05 * ids.size, "joints a few pixels wide between thousands of tiles"
+    mask = painting.grout_mask(ids, mosaic_page.painting.grout_px)
+    assert mask[ids < 0].sum() == 0
+    assert grout[mask].all()
+    assert _page(Handling()).painting.grout_px == 0
+
+
+def test_a_tile_too_small_for_a_number_has_none_and_no_leader():
+    page = _page(Handling(edges=MOSAIC, tile_mm=2.0, face_tile_pct=100.0), edge=400)
+    labels = page.model.labels
+    assert len(labels) < page.num_regions, "a 2 mm tile at 400 px has no room for a number"
+    assert all(label.leader is None for label in labels)
+    roomy = _page(Handling(edges=MOSAIC, tile_mm=10.0))
+    assert len(roomy.model.labels) == roomy.num_regions
+
+
+def test_a_mosaics_facts_count_its_tiles_with_some_to_spare():
+    from tessellatum.core import page_facts
+
+    page = _page(Handling(edges=MOSAIC, tile_mm=8.0))
+    model = page.model
+    scale = print_scale(model.region_id_map.shape[::-1], A4)
+    facts = page_facts.page_facts(
+        model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), scale.px_per_mm, mosaic=True)
+    assert facts.total_tiles == page.num_regions
+    assert len(facts.tiles) == len(page.palette_rgb)
+    assert facts.spare_pct == page_facts.FactsSettings().spare_pct
+    legend = page_facts.legend_text(facts)
+    assert f"{facts.total_tiles:,} tiles in all" in legend and "to spare" in legend and "Painting time" not in legend
+    swatches = page_facts.swatch_ml_texts(facts)
+    assert len(swatches) == len(facts.tiles) and all(text.endswith(" tiles") for text in swatches)
+    plain = page_facts.page_facts(
+        model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), scale.px_per_mm)
+    assert plain.tiles == () and "Painting time" in page_facts.legend_text(plain)
+    assert page_facts.with_spare(100, 20.0) == 120 and page_facts.with_spare(101, 10.0) == 112
+
+
+def test_the_analysis_page_judges_tiles_as_tiles_not_by_the_brushs_rule():
+    from tessellatum.core import measures
+    from tessellatum.gui import analysis
+
+    page = _page(Handling(edges=MOSAIC, tile_mm=8.0))
+    model = page.model
+    scale = print_scale(model.region_id_map.shape[::-1], A4)
+    found = measures.measure_page(
+        model.region_id_map, model.labels, model.legend_size, scale.px_per_mm, model.params.min_width_mm,
+        model.params.min_region_area_mm2, model.style.min_label_pt, scale.px_per_pt)
+    rows = dict(analysis.metric_rows(found, tiles=True))
+    assert "Tiles" in rows and "Narrowest region" not in rows and "Thinner than the brush" not in rows
+    titles = [title for title, _meaning, _ids in analysis.issue_groups(found, tiles=True)]
+    assert len(titles) == 2 and titles[0] == "Tiles with no number"
+    plain = dict(analysis.metric_rows(found))
+    assert "Narrowest region" in plain and len(analysis.issue_groups(found)) == 6

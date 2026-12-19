@@ -63,7 +63,7 @@ from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME,
 from tessellatum.core.paints import distinct, paints_text, parse_paints
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, EDGES, SMOOTH, Handling
+from tessellatum.core.pipeline import AS_IS, BACKGROUNDS, EDGES, MOSAIC, SMOOTH, Handling
 from tessellatum.core.print_size import CUSTOM as CUSTOM_PAPER
 from tessellatum.core.print_size import MM_PER_INCH, PAPERS, PaperFormat, custom_paper, print_scale
 from tessellatum.core.render import DEFAULT_TONE, TONE_FIELDS, TONES, PageStyle
@@ -1129,6 +1129,8 @@ class ControlsPanel(QWidget):
             self._show_choice(self.tone_combo, self._base_tone if back else CUSTOM_TONE)
         if name in settings.SHEET_SETTINGS:
             self._on_print_changed()
+        if name == "tile_mm":
+            self._show_enablement()  # the brush's reasons say the tile's width
         self._save()
 
     @staticmethod
@@ -1162,7 +1164,11 @@ class ControlsPanel(QWidget):
                 section.show_changed(bool(self._changes_in(key)))
         base = self._base_preset
         custom = self.preset_combo.currentText() == CUSTOM
-        if not custom:
+        if hasattr(self, "edges_combo") and self.edges_combo.currentText() == MOSAIC:
+            # A mosaic's page is of tiles, not of regions: the difficulty's region sizes don't apply.
+            self.preset_description.setText(difficulty.describe_tiles(
+                params, self.controls["tile_mm"].value(), self.controls["face_tile_pct"].value(), self._paper(), term))
+        elif not custom:
             practical = difficulty.practical(base, self._paper(), term)
             self.preset_description.setText(f"{practical}\n{difficulty.describe(params, term)}" if practical
                                             else difficulty.describe(params, term))
@@ -1841,7 +1847,7 @@ class ControlsPanel(QWidget):
             "paper": self.paper_combo.currentText(),
             "medium": self.medium_combo.currentText(), "colors_from": self.colors_from_combo.currentText(),
             "mix_paints": self.mix_check.isChecked(), "look": self.look_combo.currentText(),
-            "edges": self.edges_combo.currentText(),
+            "edges": self.edges_combo.currentText(), "tile_mm": self.controls["tile_mm"].value(),
             "legend_detail": self.legend_combo.currentText(),
             "subject_in_color": self.subject_color_check.isChecked(),
             **{name: check.isChecked() for name, check in self._switches.items()},

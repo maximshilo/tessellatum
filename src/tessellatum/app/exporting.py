@@ -24,7 +24,7 @@ from tessellatum.core import difficulty, export, mixing, page_facts, svg, swatch
 from tessellatum.core.color_names import hex_code
 from tessellatum.core.legend import NAME_RECIPE, LegendFacts
 from tessellatum.core.painting import Version
-from tessellatum.core.pipeline import GeneratedPage
+from tessellatum.core.pipeline import MOSAIC, GeneratedPage
 from tessellatum.core.print_size import MM_PER_INCH, print_scale
 
 LOW_DPI = 150  # under this, a PNG's lines and numbers print soft
@@ -117,6 +117,7 @@ def facts_of(page: GeneratedPage, facts_settings: page_facts.FactsSettings, medi
     return page_facts.page_facts(
         model.region_id_map, model.region_color, model.labels, len(page.palette_rgb), px_per_mm, page.mixes,
         page.color_names, facts_settings, screen=medium == difficulty.SCREEN_MEDIUM,
+        mosaic=model.handling.edges == MOSAIC,
     )
 
 

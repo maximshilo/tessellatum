@@ -30,7 +30,7 @@ from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.pipeline import (
-    AS_IS, BACKGROUNDS, EDGES, LEAVE_BLANK, MOSAIC, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT, Handling,
+    AS_IS, BACKGROUNDS, EDGES, LEAVE_BLANK, MOSAIC, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT, TILE_MM, Handling,
 )
 from tessellatum.core.print_size import (
     CUSTOM_MAX_MM, CUSTOM_MIN_MM, PAPERS, paper_size_text,
@@ -243,6 +243,12 @@ SETTINGS: tuple[Setting, ...] = (
         "change size gradually into the rest, and the page has more tiles. Where no face is found it changes "
         "nothing.",
     ),
+    Setting(
+        "joint_pct", HANDLING, REGIONS, "Grout joint", "%", 4.0, 30.0, 1.0,
+        "With Edges: Mosaic: how wide the grout between tiles is, as a share of the tile: 12% is 0.7 mm on a 6 mm "
+        "tile, about what real work leaves (1.5 mm on a 12 mm sheet tile). It is drawn in the completed painting; "
+        "the page prints the tiles' outlines.",
+    ),
     # The facets of a page with Edges: Straight (see ``straight``).
     Setting(
         "straightness_mm", HANDLING, REGIONS, "Straightness", "mm", 1.0, 8.0, 0.5,
@@ -426,9 +432,10 @@ SETTINGS: tuple[Setting, ...] = (
         "How many coats each color gets. Light colors usually take two to hide the printed lines and numbers.",
     ),
     Setting(
-        "spare_pct", FACTS, FACTS_GROUP, "Paint to spare", "%", 0.0, 100.0, 5.0,
-        "How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot. "
-        "10% to 20% is the usual advice.",
+        "spare_pct", FACTS, FACTS_GROUP, "To spare", "%", 0.0, 100.0, 5.0,
+        "How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot "
+        "(10% to 20% is the usual advice); and, in a mosaic, how many more tiles than the page has, for the ones that "
+        "break or are cut wrong.",
     ),
 )
 
@@ -473,12 +480,25 @@ ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 ONLY_WITH_STRAIGHT = "Only with Edges: Straight."
 ONLY_WITH_MOSAIC = "Only with Edges: Mosaic."
-SET_BY_THE_TILE = "With Edges: Mosaic the tile is the brush: set it with Tile size."
 
 
-def _unless_mosaic(chosen: Mapping) -> str | None:
-    """Why a setting the tile sets is not the painter's to move: with Edges: Mosaic, the tile is the brush."""
-    return SET_BY_THE_TILE if chosen.get("edges") == MOSAIC else None
+def _tile(chosen: Mapping) -> float:
+    return float(chosen.get("tile_mm", TILE_MM))
+
+
+def _brush_is_the_tile(chosen: Mapping) -> str | None:
+    """Why the Brush width is not the painter's to move: with Edges: Mosaic, the tile is the brush."""
+    if chosen.get("edges") != MOSAIC:
+        return None
+    return f"With Edges: Mosaic the tile is the brush, {_tile(chosen):g} mm wide: set it with Tile size."
+
+
+def _smallest_is_two_tiles(chosen: Mapping) -> str | None:
+    """Why the Smallest region is not the painter's to move: with Edges: Mosaic, it is two tiles' area."""
+    if chosen.get("edges") != MOSAIC:
+        return None
+    return (f"With Edges: Mosaic the smallest region is two tiles, {2 * _tile(chosen) ** 2:g} mm²: set the tile with "
+            f"Tile size.")
 
 
 def _unless(choice: str, reason: str) -> Callable[[Mapping], str | None]:
@@ -568,14 +588,16 @@ _SLIDER_META: dict[str, tuple] = {
     "paper_black_lstar": (COLORS, "Palette", PRECISE, LIGHTNESS,
                           ("darkest black", "black point", "printer", "dark colors"), _on_paper),
     "min_region_area_mm2": (GENERATION, "Detail", PRECISE, AREA,
-                            ("region size", "smallest area", "minimum region", "detail"), _unless_mosaic),
+                            ("region size", "smallest area", "minimum region", "detail"), _smallest_is_two_tiles),
     "min_width_mm": (GENERATION, "Detail", PRECISE, LENGTH,
-                     ("brush", "brush width", "tip", "minimum width", "thin parts"), _unless_mosaic),
+                     ("brush", "brush width", "tip", "minimum width", "thin parts"), _brush_is_the_tile),
     "brush_px": (GENERATION, "Advanced · Resolution", ADVANCED, PIXELS,
                  ("pixels across brush", "resolution", "precision", "quality"), None),
     "tile_mm": (GENERATION, "Shape", PRECISE, LENGTH,
                 ("tiles", "tesserae", "stones", "mosaic", "tile size", "grout"),
                 lambda chosen: None if chosen.get("edges") == MOSAIC else ONLY_WITH_MOSAIC),
+    "joint_pct": (GENERATION, "Shape", PRECISE, PERCENT, ("grout", "joint", "gaps", "mosaic", "cement"),
+                  lambda chosen: None if chosen.get("edges") == MOSAIC else ONLY_WITH_MOSAIC),
     "face_tile_pct": (GENERATION, "Shape", PRECISE, PERCENT,
                       ("tiles in faces", "finer tiles", "face tiles", "mosaic", "tesserae", "vermiculatum"),
                       lambda chosen: None if chosen.get("edges") == MOSAIC else ONLY_WITH_MOSAIC),

@@ -147,8 +147,9 @@ class StatusBar(QStatusBar):
         self.state_icon.setPixmap(icons.pixmap(name, getattr(_colors(), role), 16, self.devicePixelRatioF()))
 
     # -- The page and the view ----------------------------------------------------------
-    def set_page(self, colors: int | None, regions: int | None) -> None:
-        text = translate("status", "{colors} colors · {regions:,} regions")
+    def set_page(self, colors: int | None, regions: int | None, tiles: bool = False) -> None:
+        text = (translate("status", "{colors} colors · {regions:,} tiles") if tiles
+                else translate("status", "{colors} colors · {regions:,} regions"))
         self.page_label.setText("" if colors is None else text.format(colors=colors, regions=regions))
 
     def set_size(self, pixels: tuple[int, int] | None, printed_mm: tuple[float, float] | None, paper: str = "") -> None:

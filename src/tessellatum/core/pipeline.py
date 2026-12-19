@@ -72,6 +72,8 @@ EDGES = (SMOOTH, STRAIGHT, MOSAIC)
 # tiles in a face as a share of it (a mosaic sets its finest stones in the faces): see ``core.mosaic``.
 TILE_MM = 6.0
 FACE_TILE_PCT = 50.0
+# The grout between tiles, as a share of a tile's width (the prototype's 12%: 1.5 mm on a 12 mm tile, as sheet mosaic is laid).
+JOINT_PCT = 12.0
 # How far a straight side may stray from the boundary it replaces, on paper, by default: a facet the size of a thumb.
 STRAIGHTNESS_MM = 3.0
 STRAIGHT_LINE_ART = "straight-line-art"
@@ -355,6 +357,7 @@ class Handling:
     straightness_mm: float = STRAIGHTNESS_MM
     tile_mm: float = TILE_MM
     face_tile_pct: float = FACE_TILE_PCT
+    joint_pct: float = JOINT_PCT
     # The painter's own paints, (name, RGB) each: given, the palette is chosen from them (see ``quantize``) and the
     # legend calls them by their names. Empty, the colors are the picture's own.
     paints: tuple[tuple[str, tuple[int, int, int]], ...] = ()
@@ -599,6 +602,13 @@ def export_long_edge(image_bgr: np.ndarray, paper: PaperFormat = A4) -> int:
     the PDF, and a PNG at any resolution (see ``export.rasterize``)."""
     h, w = image_bgr.shape[:2]
     return long_edge_at_dpi((w, h), paper=paper)
+
+
+def _grout_px(handling: Handling, size: tuple[int, int], paper: PaperFormat) -> float:
+    """The width of a mosaic's joints on a page of ``size`` made for ``paper``, in pixels; 0 on any other page."""
+    if handling.edges != MOSAIC:
+        return 0.0
+    return print_scale(size, paper).mm_to_px(handling.tile_mm * handling.joint_pct / 100.0)
 
 
 def effective_params(params: DifficultyParams, handling: Handling) -> DifficultyParams:
@@ -1161,7 +1171,7 @@ def draw_page(
     )
     printing = dict(
         ink=printed_ink, ink_gray=model.ink_gray, clearable=clearable, lettering=letters, min_side_area_px=min_area_px,
-        vector=vector, sketch=sketch,
+        vector=vector, sketch=sketch, numberless_when_cramped=handling.edges == MOSAIC,
     )
     rendered = render_page(
         (w, h), regions, region_id_map, style, check_cancelled=check_cancelled, strokes=strokes, **printing
@@ -1188,6 +1198,7 @@ def draw_page(
         palette_rgb=model.palette_rgb,
         ink=rendered.picture_ink,
         ink_gray=rendered.drawing.ink_gray,
+        grout_px=_grout_px(handling, (w, h), paper),
     )
     if progress_callback is not None:
         progress_callback(_STAGE_PROGRESS["render"])
@@ -2053,7 +2064,7 @@ def _drawn(m: _Making, seen: _Seen, cut: _Cut) -> _Drawn:
 
     m.begin("render")
     printing = dict(ink=printed_ink, ink_gray=made.ink_gray, lettering=letters, min_side_area_px=cut.min_area_px,
-                    sketch=sketch)
+                    sketch=sketch, numberless_when_cramped=m.handling.edges == MOSAIC)
     rendered = render_page(
         (w, h), regions, region_id_map, m.style, clearable=clearable, check_cancelled=m.check_cancelled, **printing
     )
@@ -2103,6 +2114,7 @@ def _assembled(m: _Making, asked: Handling, seen: _Seen, cut: _Cut, drawn: _Draw
         palette_rgb=[(int(b[2]), int(b[1]), int(b[0])) for b in palette_bgr[order]],
         ink=rendered.picture_ink,
         ink_gray=rendered.drawing.ink_gray,
+        grout_px=_grout_px(m.handling, (w, h), m.style.paper_format),
     )
     palette_rgb = painting.palette_rgb[: len(used)]
     in_faces, in_subject, _both = (None, np.zeros((h, w), dtype=bool), None) if seen.found_made is None else \
