@@ -4,6 +4,14 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.117] - 2026-12-20
+
+### Added
+- The benchmark takes `--edges Mosaic` and `--tile-mm`; the quality benchmarks name what a mosaic is judged on
+  (tiles of one size along the edges, faces kept, the paint page's targets a mosaic gives up by design) and the
+  wiki's Quality page has its measured cost against the smooth page, on the benchmark and the holdout images.
+- The gallery has a cartoon and a portrait as mosaics (`docs/make_assets.py` takes extra settings per item).
+
 ## [2.0.116] - 2026-12-20
 
 ### Fixed

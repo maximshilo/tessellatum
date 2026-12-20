@@ -101,6 +101,37 @@ of the holdout set, which is not taken for line art, is straightened and shows t
 perfect page (ΔE00 0.74) to 3.66 at Beginner: a cartoon's thin outlines are regions, and a facet's side cuts through
 them.
 
+### Edges: Mosaic
+
+A mosaic is a style too, so it is scored against the pictures as the paint page is, and the difference is a cost to
+weigh (set `mo-smooth` against `mo-mosaic`, version 2.0.116, the 22 benchmark images at Beginner, Medium and Realistic
+as previews, 66 cases, with the default 6 mm tile; and the 10 holdout images, 30 cases, once, on the final code). A page
+with Edges: Smooth is the page it was: all 66 tuned cases came out pixel for pixel the same as `main`'s.
+
+| Measure, Smooth → Mosaic (6 mm tiles, A4) | 22 benchmark images | 10 holdout images |
+|---|---|---|
+| ΔE00 mean (the tiles' colors, not the grout) | 4.81 → 6.73 | 5.14 → 8.03 |
+| SSIM | 0.735 → 0.633 | 0.715 → 0.580 |
+| ΔE00 mean, photos | 5.21 → 6.78 | 5.02 → 7.13 |
+| ΔE00 mean, faces | 4.04 → 5.38 | 3.98 → 7.55 |
+| ΔE00 mean, cartoons | 5.05 → 9.41 | 3.59 → 7.95 |
+| Regions (tiles) per page, mean | 898 → 1,713 | 1,149 → 1,373 |
+| Face features lost | 0 → 0 of 105 | 0 → 4 of 72 |
+
+A page of tiles follows the picture less closely than a page of regions that follow its edges, which is what the style
+is: a tile that crosses an edge takes one color across it. Tiles are of one size (the middle 80% of their area is within
+0.87 to 1.15 of the nominal tile) and lie along the picture's edges (a tile's boundary is within a tile of an edge for
+0.82 to 0.86 of it, by tile size). What it costs most is detail finer than a tile: thin lines and small faces. A
+cartoon's ink becomes a row of dark tiles, so at 6 mm its outline is coarse (use a 3 to 5 mm tile); and the four face
+features lost on the holdout are in two pictures whose faces are small, a cat asleep on a bench and a group portrait,
+where an eye is smaller than the face's own tiles (half a tile, by default). The tile is the setting to move: Mosaic's
+Tile size reaches 2 mm. The Difficulty sets a mosaic's colors only, since the tile is the brush; its tile count is the same
+at Beginner, Medium and Realistic.
+
+The completed painting draws the joints in a cement gray (12% of the tile by default), which on a screen adds some
+8 ΔE00 to the whole page and is what a mosaic looks like, so the benchmark scores the tiles' colors. Speed isn't claimed
+for this version: the benchmark ran while the machine was busy.
+
 ## Platforms and scaling
 
 `docs/check_layout.py` draws the window on each sidebar page, with a region picked (a fix and the list of region
