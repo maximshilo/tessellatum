@@ -53,8 +53,8 @@ GALLERY_ITEMS = [
     ("cartoon-grays", "m-cartoon-bold-lines-reaper.png", "Medium"),
     ("photo-background-blank", "l-photo-palermo-castle.jpg", "Medium", "Leave blank"),
     ("photo-straight-edges", "l-photo-lion.jpg", "Beginner", "As is", "Straight"),
-    ("cartoon-mosaic", "m-cartoon-bold-lines-girl.png", "Medium", "As is", "Mosaic", {"tile_mm": 5.0}),
-    ("portrait-mosaic", "l-painting-face-girl-with-a-pearl-earring.jpg", "Medium", "As is", "Mosaic", {"tile_mm": 4.0}),
+    ("cartoon-mosaic", "m-cartoon-bold-lines-girl.png", "Medium", "As is", "Mosaic", {"tile_mm": 5.0, "joint_pct": 8.0}),
+    ("portrait-mosaic", "l-painting-face-girl-with-a-pearl-earring.jpg", "Medium", "As is", "Mosaic", {"tile_mm": 4.0, "joint_pct": 8.0}),
 ]
 
 PAPER = (255, 255, 255)

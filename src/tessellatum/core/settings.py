@@ -244,10 +244,10 @@ SETTINGS: tuple[Setting, ...] = (
         "nothing.",
     ),
     Setting(
-        "joint_pct", HANDLING, REGIONS, "Grout joint", "%", 4.0, 30.0, 1.0,
-        "With Edges: Mosaic: how wide the grout between tiles is, as a share of the tile: 12% is 0.7 mm on a 6 mm "
-        "tile, about what real work leaves (1.5 mm on a 12 mm sheet tile). It is drawn in the completed painting; "
-        "the page prints the tiles' outlines.",
+        "joint_pct", HANDLING, REGIONS, "Grout joint", "%", 0.0, 30.0, 1.0,
+        "With Edges: Mosaic: how wide the grout between tiles is, as a share of the tile. None by default, so the "
+        "tiles touch; 12% is 0.7 mm on a 6 mm tile, about what real work leaves (1.5 mm on a 12 mm sheet tile). "
+        "It is drawn in the completed painting; the page prints the tiles' outlines.",
     ),
     # The facets of a page with Edges: Straight (see ``straight``).
     Setting(
