@@ -30,7 +30,7 @@ from tessellatum.core.difficulty import DifficultyParams
 from tessellatum.core.page_facts import FactsSettings
 from tessellatum.core.legend import DEFAULT_LEGEND_DETAIL, LEGEND_DETAILS, NAME, NAME_HEX_RGB, NAME_RECIPE, NUMBER_ONLY
 from tessellatum.core.pipeline import (
-    AS_IS, BACKGROUNDS, EDGES, LEAVE_BLANK, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT, Handling,
+    AS_IS, BACKGROUNDS, EDGES, LEAVE_BLANK, MOSAIC, SIMPLER, SIMPLEST, SMOOTH, STRAIGHT, TILE_MM, Handling,
 )
 from tessellatum.core.print_size import (
     CUSTOM_MAX_MM, CUSTOM_MIN_MM, PAPERS, paper_size_text,
@@ -226,6 +226,29 @@ SETTINGS: tuple[Setting, ...] = (
         "edges follow the picture's more closely and the brush find parts of a region too thin to paint, and take "
         "longer. At 2, every page is made at about 1,100 px.",
     ),
+    # The tiles of a page with Edges: Mosaic (see ``mosaic``): the tile is the brush, so the Brush width and the
+    # Smallest region follow it.
+    Setting(
+        "tile_mm", HANDLING, REGIONS, "Tile size", "mm", 2.0, 25.0, 0.5,
+        "With Edges: Mosaic: how wide a tile is on the printed page. Real mosaics run from fine work of about 4 mm, "
+        "and down to 1 mm, through the 5-15 mm of most Roman floors to the 10-20 mm of hobby tiles and sheets. "
+        "Smaller tiles keep more of the picture, and there are many more of them (about four times as many at "
+        "half the width): a face needs about a dozen across to read. The tile is the brush: the narrowest part of "
+        "a region and the smallest region follow it.",
+    ),
+    Setting(
+        "face_tile_pct", HANDLING, REGIONS, "Tile size in faces", "%", 40.0, 100.0, 5.0,
+        "With Edges: Mosaic: how wide the tiles in a face are, as a share of the tile size. A mosaic sets its finest "
+        "stones in the faces. At 100% every tile is the same size; lower, a face is laid in finer tiles that "
+        "change size gradually into the rest, and the page has more tiles. Where no face is found it changes "
+        "nothing.",
+    ),
+    Setting(
+        "joint_pct", HANDLING, REGIONS, "Grout joint", "%", 0.0, 30.0, 1.0,
+        "With Edges: Mosaic: how wide the grout between tiles is, as a share of the tile. None by default, so the "
+        "tiles touch; 12% is 0.7 mm on a 6 mm tile, about what real work leaves (1.5 mm on a 12 mm sheet tile). "
+        "It is drawn in the completed painting; the page prints the tiles' outlines.",
+    ),
     # The facets of a page with Edges: Straight (see ``straight``).
     Setting(
         "straightness_mm", HANDLING, REGIONS, "Straightness", "mm", 1.0, 8.0, 0.5,
@@ -409,9 +432,10 @@ SETTINGS: tuple[Setting, ...] = (
         "How many coats each color gets. Light colors usually take two to hide the printed lines and numbers.",
     ),
     Setting(
-        "spare_pct", FACTS, FACTS_GROUP, "Paint to spare", "%", 0.0, 100.0, 5.0,
-        "How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot. "
-        "10% to 20% is the usual advice.",
+        "spare_pct", FACTS, FACTS_GROUP, "To spare", "%", 0.0, 100.0, 5.0,
+        "How much more paint to have than the area takes, for what stays on the brush, the palette and in the pot "
+        "(10% to 20% is the usual advice); and, in a mosaic, how many more tiles than the page has, for the ones that "
+        "break or are cut wrong.",
     ),
 )
 
@@ -455,6 +479,26 @@ IN_A_LOOK_MARGIN = "In a look, the Look's color margin keeps its colors apart."
 ONLY_WITH_LINE_ART = "Only with Print line art's own ink."
 ONLY_WITH_TEXT = "Only with Print text."
 ONLY_WITH_STRAIGHT = "Only with Edges: Straight."
+ONLY_WITH_MOSAIC = "Only with Edges: Mosaic."
+
+
+def _tile(chosen: Mapping) -> float:
+    return float(chosen.get("tile_mm", TILE_MM))
+
+
+def _brush_is_the_tile(chosen: Mapping) -> str | None:
+    """Why the Brush width is not the painter's to move: with Edges: Mosaic, the tile is the brush."""
+    if chosen.get("edges") != MOSAIC:
+        return None
+    return f"With Edges: Mosaic the tile is the brush, {_tile(chosen):g} mm wide: set it with Tile size."
+
+
+def _smallest_is_two_tiles(chosen: Mapping) -> str | None:
+    """Why the Smallest region is not the painter's to move: with Edges: Mosaic, it is two tiles' area."""
+    if chosen.get("edges") != MOSAIC:
+        return None
+    return (f"With Edges: Mosaic the smallest region is two tiles, {2 * _tile(chosen) ** 2:g} mm²: set the tile with "
+            f"Tile size.")
 
 
 def _unless(choice: str, reason: str) -> Callable[[Mapping], str | None]:
@@ -544,11 +588,19 @@ _SLIDER_META: dict[str, tuple] = {
     "paper_black_lstar": (COLORS, "Palette", PRECISE, LIGHTNESS,
                           ("darkest black", "black point", "printer", "dark colors"), _on_paper),
     "min_region_area_mm2": (GENERATION, "Detail", PRECISE, AREA,
-                            ("region size", "smallest area", "minimum region", "detail"), None),
+                            ("region size", "smallest area", "minimum region", "detail"), _smallest_is_two_tiles),
     "min_width_mm": (GENERATION, "Detail", PRECISE, LENGTH,
-                     ("brush", "brush width", "tip", "minimum width", "thin parts"), None),
+                     ("brush", "brush width", "tip", "minimum width", "thin parts"), _brush_is_the_tile),
     "brush_px": (GENERATION, "Advanced · Resolution", ADVANCED, PIXELS,
                  ("pixels across brush", "resolution", "precision", "quality"), None),
+    "tile_mm": (GENERATION, "Shape", PRECISE, LENGTH,
+                ("tiles", "tesserae", "stones", "mosaic", "tile size", "grout"),
+                lambda chosen: None if chosen.get("edges") == MOSAIC else ONLY_WITH_MOSAIC),
+    "joint_pct": (GENERATION, "Shape", PRECISE, PERCENT, ("grout", "joint", "gaps", "mosaic", "cement"),
+                  lambda chosen: None if chosen.get("edges") == MOSAIC else ONLY_WITH_MOSAIC),
+    "face_tile_pct": (GENERATION, "Shape", PRECISE, PERCENT,
+                      ("tiles in faces", "finer tiles", "face tiles", "mosaic", "tesserae", "vermiculatum"),
+                      lambda chosen: None if chosen.get("edges") == MOSAIC else ONLY_WITH_MOSAIC),
     "straightness_mm": (GENERATION, "Shape", PRECISE, LENGTH,
                         ("facets", "geometric", "straight sides", "low poly", "polygons", "tape", "masking"),
                         lambda chosen: None if chosen.get("edges") == STRAIGHT else ONLY_WITH_STRAIGHT),
@@ -732,6 +784,9 @@ EDGES_TOOLTIPS = {
     STRAIGHT: "Every region a facet: its boundaries a few straight sides, to mask with tape or paint with crisp "
               "corners, like cut paper. Set how far a side may stray with Straightness. A cartoon's lines are its own "
               "and stay.",
+    MOSAIC: "The page as tiles of about one size, in rows that follow the picture's edges, each with a color of its "
+            "own and a joint of grout between. Set their width with Tile size. A cartoon's lines become rows of "
+            "dark tiles.",
 }
 EDGES_TOOLTIP = (
     "How the regions' boundaries run, on a picture drawn from its colors. " + " ".join(

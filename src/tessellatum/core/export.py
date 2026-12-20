@@ -40,7 +40,7 @@ from tessellatum.core.legend import (
     plain,
     render_legend,
 )
-from tessellatum.core.painting import Painting, Version, tint_rgb, value_rgb
+from tessellatum.core.painting import GROUT_GRAY, Painting, Version, tint_rgb, value_rgb
 from tessellatum.core.print_size import A4, MM_PER_INCH, PT_PER_INCH, PaperFormat, legend_paper, print_scale
 from tessellatum.core.render import PageDrawing, number_origin
 
@@ -297,6 +297,7 @@ def _page_content(
         resources = {}
         colors = painting.palette_rgb if version is Version.COMPLETED else [value_rgb(c) for c in painting.palette_rgb]
         ops += _fill_ops(painting, colors, scale.px_per_mm, drawing.style.line_smoothing_mm, paper)
+        ops += _grout_ops(drawing, painting)
         ops += _picture_ink_ops(drawing, darken=False)
     elif version is Version.TINTED:
         darken = document.add(b"<< /Type /ExtGState /BM /Darken >>")
@@ -317,6 +318,18 @@ def _page_content(
     else:
         raise ValueError(f"no such version of the page: {version!r}")
     return ops, resources
+
+
+def _grout_ops(drawing: PageDrawing, painting: Painting) -> list[str]:
+    """A mosaic's joints over its painted areas: the page's lines (every tile's outline), stroked ``painting.grout_px``
+    wide in the grout's gray. The areas are the paints', so two tiles of one paint touch without a line between them
+    until this; none on any other page."""
+    if painting.grout_px <= 0 or not drawing.strokes:
+        return []
+    ops = [f"1 J 1 j {_num(painting.grout_px)} w {_gray(GROUT_GRAY)} G"]
+    for group in _stroke_groups(drawing.strokes, painting.grout_px, _cell_scale(drawing.size)):
+        ops += [_path(group, offset=0.5), "S"]
+    return ops
 
 
 def _page_ops(drawing: PageDrawing, px_per_mm: float, numbered: bool = True) -> list[str]:

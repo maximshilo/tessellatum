@@ -113,11 +113,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_p.add_argument(
         "--edges",
-        choices=["Smooth", "Straight"],
+        choices=["Smooth", "Straight", "Mosaic"],
         default="Smooth",
         help="the Edges choice every page is made with (from 2.0.107): Straight makes every region a facet, to its "
-        "Straightness (mm, --straightness); scored as any page is, against the picture",
+        "Straightness (mm, --straightness); Mosaic lays tiles of --tile-mm along the regions (from 2.0.114); scored "
+        "as any page is, against the picture",
     )
+    run_p.add_argument("--tile-mm", type=float, default=None, help="Edges: Mosaic's Tile size in mm (the setting's default)")
     run_p.add_argument(
         "--straightness", type=float, default=None, help="Edges: Straight's Straightness in mm (the setting's default)"
     )
@@ -238,7 +240,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "machine": _machine_info(),
                 "settings": {"threads": args.threads, "paper": args.paper, "background": args.background,
-                             "look": args.look, "edges": args.edges, "straightness": args.straightness,
+                             "look": args.look, "edges": args.edges, "straightness": args.straightness, "tile_mm": args.tile_mm,
                              "stability": args.stability},
                 "cases": results,
             }
@@ -281,6 +283,8 @@ def _run_case(
         cmd += ["--edges", args.edges]
     if args.straightness is not None:
         cmd += ["--straightness", str(args.straightness)]
+    if args.tile_mm is not None:
+        cmd += ["--tile-mm", str(args.tile_mm)]
     if args.stability:
         cmd += ["--stability"]
     try:

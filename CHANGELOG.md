@@ -4,6 +4,55 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.118] - 2026-12-21
+
+### Changed
+- A mosaic has no grout by default: **Grout joint** goes from 0 to 30% of the tile and starts at none, so the
+  completed painting shows the tiles side by side without the gray lines. Raise it for a joint; two tiles of one color
+  show no line between them while it is none.
+
+## [2.0.117] - 2026-12-20
+
+### Added
+- The benchmark takes `--edges Mosaic` and `--tile-mm`; the quality benchmarks name what a mosaic is judged on
+  (tiles of one size along the edges, faces kept, the paint page's targets a mosaic gives up by design) and the
+  wiki's Quality page has its measured cost against the smooth page, on the benchmark and the holdout images.
+- The gallery has a cartoon and a portrait as mosaics (`docs/make_assets.py` takes extra settings per item).
+
+## [2.0.116] - 2026-12-20
+
+### Fixed
+- A mosaic's PDF and SVG, in their completed and values versions, have the grout too: the paints' areas merge two
+  neighboring tiles of one color, so the joints are stroked over them, along every tile's outline, as the PNG draws them.
+- A painter's edit on a mosaic keeps its tiles: a recolor changes the one tile's color (it no longer melts into the
+  neighbors of its new color, taking their joints with it), a merge joins the two tiles it names and no others, and a
+  change of color or a merge of colors leaves every tile its own. A lone tile can't be split: each part must be as
+  large as the smallest region, two tiles.
+
+## [2.0.115] - 2026-12-20
+
+### Added
+- A mosaic has grout. **Grout joint** (4 to 30% of the tile, 12 by default) is the joint between tiles in the
+  completed painting, drawn in a cement gray; the page prints the tiles' outlines.
+- A tile with no room for a number at the page's smallest size gets none (no leader, nothing written across lines): the
+  color guide, and the Tinted version, show its color. The legend of a mosaic says how many tiles there are and how many
+  to have with some to spare, and prints each color's tiles beside its swatch in place of its paint; the Analysis page
+  has a Tiles row, and measures a mosaic as tiles (their count, size and the ones with no number), not as regions
+  against the brush's rule (its overlays are off); the status line and the palette inspector say tiles.
+- The Difficulty's description of a mosaic says the tile and about how many make a page, and the greyed-out Brush
+  width and Smallest region say what the tile makes them. **To spare** (was Paint to spare) is for tiles too.
+
+## [2.0.114] - 2026-12-20
+
+### Added
+- Edges: Mosaic. The page as tiles of about one size laid in rows along the picture's edges, each tile a region with
+  a color of its own, so shading inside an area is kept by the tiles' colors. **Tile size** (2 to 25 mm, 6 by default)
+  is the brush: with it the narrowest part of a region and the smallest region follow it. **Tile size in faces**
+  (40 to 100%, 50 by default) sets a face in finer tiles that grow into the rest, as a mosaic's finest stones are
+  set in the faces; the face marks and tones are left out, as the tiles take their colors from the picture. A
+  cartoon's ink becomes a row of dark tiles. A mosaic is laid out in about half a second at A3 (the layout runs in
+  Numba). The numbers, legend, export and region edits work on tiles as on regions. Projects are format 9.
+
 ## [2.0.113] - 2026-12-18
 
 ### Added

@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 from tessellatum.core.color import bgr_to_lab
 from tessellatum.core import page_facts
 from tessellatum.core.measures import ColorCoverage
+from tessellatum.core.pipeline import MOSAIC
 from tessellatum.gui.fields import ChoiceCombo
 from tessellatum.gui.i18n import number, term, translate
 
@@ -369,8 +370,11 @@ class PaletteInspector(QWidget):
             self.list.setVisible(False)
             self.tools.setVisible(False)
             return
-        self.summary.setText(translate("palette_inspector", "{0} colors, {1:,} regions")
-                             .format(len(self._colors), page.num_regions))
+        model = getattr(page, "model", None)
+        tiles = model is not None and model.handling.edges == MOSAIC
+        summary = (translate("palette_inspector", "{0} colors, {1:,} tiles") if tiles
+                   else translate("palette_inspector", "{0} colors, {1:,} regions"))
+        self.summary.setText(summary.format(len(self._colors), page.num_regions))
         self.list.setVisible(True)
         self.tools.setVisible(True)
 

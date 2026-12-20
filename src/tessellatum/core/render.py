@@ -269,6 +269,7 @@ def render_page(
     min_side_area_px: float | None = None,
     vector: bool = False,
     sketch: list[np.ndarray] | None = None,
+    numberless_when_cramped: bool = False,
 ) -> RenderedPage:
     """Draw the boundaries of ``region_id_map`` + numbers for ``regions`` onto a white ``size`` canvas.
 
@@ -379,6 +380,7 @@ def render_page(
             style.scale(size).mm2_to_px(MIN_REGION_AREA_MM2) if min_side_area_px is None else min_side_area_px
         ),
         exact=vector,
+        numberless_when_cramped=numberless_when_cramped,
         crowded_font_size=(
             min_font_size(
                 size,

@@ -128,6 +128,9 @@ class LabelSpacing:
     # The smallest em size a number with no room anywhere at ``min_font_size`` shrinks to inside its region before it
     # is written across lines (see ``CROWDED_SIZE_RATIO``); None, never smaller than ``min_font_size``.
     crowded_font_size: float | None = None
+    # A region with no room for a number at ``min_font_size`` is left without one: no leader, nothing written across
+    # lines (a mosaic's tile too small to hold one, which the color guide shows instead).
+    numberless_when_cramped: bool = False
 
 
 def min_font_size(
@@ -234,6 +237,8 @@ def place_labels(
             labels.append(label)
 
     room = None
+    if homeless and spacing.numberless_when_cramped:
+        homeless = []
     if homeless:
         room = _LeaderRoom(ids, free, labels, [region.interior_point for region in homeless], spacing, clearable)
         for region in homeless:

@@ -317,6 +317,38 @@ Grays at Medium on the 13 pictures with a subject to cut out: the background 99.
 median 3.0 ΔE00 from the color page's, above 4 on five (the brick facade 5.7, the still life 4.8, the cats 4.5, the
 Swiss castle 4.4, the lock keeper 4.2); regions −37% to +4%.
 
+### Pages of tiles (Edges: Mosaic)
+
+A mosaic (mosaic plan, 2.0.114-2.0.116) is not a paint page with another look: its regions are tiles, laid along the
+edges the page finds, each of about one size. `bench.py run --edges Mosaic [--tile-mm]` scores it as any page is,
+against the picture, but several of the paint page's targets are what a mosaic gives up by design, so they are read as
+that, not as misses:
+
+- **Same-color boundary** (66/66 cases miss it): two tiles of one color touch, and the joint between them is the
+  grout. **Unlabeled** (26/66) and **ink printed recall** (12/12): a tile with no room for a number at the page's smallest
+  size has none (its color is on the Tinted and Completed versions), and a cartoon's ink becomes a row of dark tiles.
+- **Difficulty** sets the colors only. The tile is the brush, so the tile count is the same at Beginner, Medium and
+  Realistic (1,104 tiles for the brick facade at all three).
+- **Fidelity is scored on the tiles' colors, not the grout:** the grout is the cement-gray joint of the completed
+  painting, none by default (the measures were made with the joint at 12% of the tile, which on screen alone adds some
+  8 ΔE00 to every page and is what a mosaic with grout looks like).
+
+What good looks like, and what the 66 tuned cases (17 photos and paintings, the cartoons, the text pages, the flat scene,
+at A4 preview with 6 mm tiles) measured:
+
+| property | measure | target | measured |
+|---|---|---|---|
+| tiles of about one size | the middle 80% of tiles' area against the nominal tile (`core.mosaic.alignment` tests, eight images at four sizes) | 0.8-1.25 | 0.87-1.15 |
+| rows follow the edges | the share of a tile's boundary within a tile of the picture's edges | ≥ 0.80 | 0.82-0.86 by size |
+| resembles | ΔE00 against the paint page at the same colors | within 3 for photos | photos 5.21 → 6.78 (+1.6), faces 4.04 → 5.38 (+1.3); all 4.81 → 6.73 |
+| structure | SSIM against the paint page | | 0.735 → 0.633 (photos 0.694 → 0.615) |
+| faces | the eyes, nose and mouth found on the paint page survive as tiles | none lost | none of 105 lost on the tuned set; 4 of 72 on the holdout, in two pictures whose faces are small (a cat asleep, a group portrait) |
+| line art | its ink as dark tiles | outline readable at 3-5 mm | at 6 mm a thin line is lost: cartoons 5.05 → 9.41 ΔE00 |
+| unchanged elsewhere | a page of Edges: Smooth | pixel for pixel | identical to `main` in all 66 cases |
+
+A mosaic is for a picture whose subject is bigger than a few tiles: where an edge is thinner than a tile the tile takes
+the mixed color across it. A cartoon wants 3 mm tiles or finer; the tile is the setting to move.
+
 ## At the levels
 
 The five levels (0.1.52) give pages many times as many regions as the presets before them (median preview at 1100 px:

@@ -37,8 +37,8 @@ ASSETS = ROOT / "docs" / "assets"
 GALLERY = ROOT / "docs" / "gallery"
 
 # Gallery entries: output name, sample image, difficulty preset, and a Background choice if not As is (Leave blank
-# needs the subject model: tessellatum-cli models download) and an Edges choice if not Smooth. The README shows the
-# first few (see its Gallery).
+# needs the subject model: tessellatum-cli models download), an Edges choice if not Smooth and a dict of other settings
+# (a mosaic's tile). The README shows the first few (see its Gallery).
 GALLERY_ITEMS = [
     ("photo-lion", "l-photo-lion.jpg", "Medium"),
     ("painting-portrait", "l-painting-face-girl-with-a-pearl-earring.jpg", "Medium"),
@@ -53,6 +53,8 @@ GALLERY_ITEMS = [
     ("cartoon-grays", "m-cartoon-bold-lines-reaper.png", "Medium"),
     ("photo-background-blank", "l-photo-palermo-castle.jpg", "Medium", "Leave blank"),
     ("photo-straight-edges", "l-photo-lion.jpg", "Beginner", "As is", "Straight"),
+    ("cartoon-mosaic", "m-cartoon-bold-lines-girl.png", "Medium", "As is", "Mosaic", {"tile_mm": 5.0, "joint_pct": 8.0}),
+    ("portrait-mosaic", "l-painting-face-girl-with-a-pearl-earring.jpg", "Medium", "As is", "Mosaic", {"tile_mm": 4.0, "joint_pct": 8.0}),
 ]
 
 PAPER = (255, 255, 255)
@@ -76,11 +78,12 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
     return ImageFont.load_default(size=size)
 
 
-def make_page(sample: str, preset: str, background: str = "As is", edges: str = "Smooth") -> tuple[Image.Image, api.Page]:
-    """The sample's page at its level (and ``background`` and ``edges``), as the app previews it, and the picture at the
-    page's size."""
+def make_page(sample: str, preset: str, background: str = "As is", edges: str = "Smooth",
+              others: dict | None = None) -> tuple[Image.Image, api.Page]:
+    """The sample's page at its level (and ``background``, ``edges`` and any ``others``), as the app previews it, and the
+    picture at the page's size."""
     picture = api.open_picture(SAMPLES / sample)
-    settings = api.settings(preset, background=background, edges=edges)
+    settings = api.settings(preset, background=background, edges=edges, **(others or {}))
     page = api.make_page(picture, api.framed(settings, picture.upright), preview=True)
     if page.warnings("png") and page.warnings("png")[0].code.startswith("subject"):
         raise SystemExit(f"{sample}: {page.warnings('png')[0].message}")
@@ -190,7 +193,11 @@ def main() -> None:
             level += ", background left blank"
         if len(background) > 1 and background[1] == "Straight":
             level += ", straight edges"
-        labels = ["Original", f"Coloring page ({level}: {page.colors} colors, {page.regions:,} regions)", "Painted"]
+        tiles = len(background) > 1 and background[1] == "Mosaic"
+        if tiles:
+            level += f", mosaic of {background[2]['tile_mm']:g} mm tiles"
+        labels = ["Original", f"Coloring page ({level}: {page.colors} colors, {page.regions:,} {'tiles' if tiles else 'regions'})",
+                  "Painted"]
         panels = [source, page.image("page"), page.image("completed")]
         strip(panels, labels).save(GALLERY / f"{name}.jpg", quality=86, optimize=True, progressive=True)
         print(f"{name}: {page.colors} colors, {page.regions} regions")

@@ -220,6 +220,7 @@ class PageBasis:
     painted_mm2: float
     color_mm2: tuple[float, ...]
     outline_mm: float = 0.0
+    region_counts: tuple[int, ...] = ()  # how many regions each legend color has: a mosaic's tiles of each
 
 
 @dataclass(frozen=True)
@@ -232,6 +233,14 @@ class PageFacts:
     hours: tuple[float, float]
     color_ml: tuple[float, ...]
     paints: tuple[tuple[str, float], ...] = ()
+    # A mosaic's tiles of each legend color (``tiles``, each a region), with ``spare_pct`` more to buy; empty on a
+    # page that is not a mosaic.
+    tiles: tuple[int, ...] = ()
+    spare_pct: float = 0.0
+
+    @property
+    def total_tiles(self) -> int:
+        return int(sum(self.tiles))
 
     @property
     def total_ml(self) -> float:
@@ -251,10 +260,11 @@ def page_basis(region_id_map, region_color, labels, colors: int, px_per_mm: floa
     color_of = np.asarray(region_color, dtype=np.int64)[present]
     count = max(int(colors), int(color_of.max()) + 1 if color_of.size else 0)
     color_mm2 = np.bincount(color_of, weights=areas[present], minlength=count)[:colors] / mm2
+    region_counts = np.bincount(color_of, minlength=count)[:colors]
     return PageBasis(
         difficulty=difficulty(colors, areas[present] / mm2, leaders), regions=int(present.size),
         painted_mm2=float(areas.sum()) / mm2, color_mm2=tuple(float(area) for area in color_mm2),
-        outline_mm=outline_mm(ids, px_per_mm),
+        outline_mm=outline_mm(ids, px_per_mm), region_counts=tuple(int(n) for n in region_counts),
     )
 
 
@@ -275,23 +285,25 @@ def outline_mm(region_id_map, px_per_mm: float) -> float:
 
 
 def facts_of(basis: PageBasis, mixes=None, names=None, facts: FactsSettings = FactsSettings(),
-             screen: bool = False) -> PageFacts:
+             screen: bool = False, mosaic: bool = False) -> PageFacts:
     """The facts of the page measured as ``basis``, its colors called ``names`` and mixed as ``mixes`` say (each
     color's recipe lines, None for a paint), worked out with ``facts``, colored on paper or on a ``screen``: arithmetic
-    only, quick enough for any thread."""
+    only, quick enough for any thread. On a ``mosaic``, with each color's tiles too (``facts.spare_pct`` to spare)."""
     color_ml = tuple(float(ml) for ml in paint_ml(np.asarray(basis.color_mm2, dtype=np.float64), facts))
     hours = painting_hours(basis.regions, basis.outline_mm, basis.painted_mm2, facts, screen)
     return PageFacts(
         difficulty=basis.difficulty, hours=hours, color_ml=color_ml,
         paints=tuple(paints_ml(color_ml, list(names or ()), mixes)),
+        tiles=tuple(basis.region_counts) if mosaic else (), spare_pct=facts.spare_pct if mosaic else 0.0,
     )
 
 
 def page_facts(region_id_map, region_color, labels, colors: int, px_per_mm: float, mixes=None, names=None,
-               facts: FactsSettings = FactsSettings(), screen: bool = False) -> PageFacts:
+               facts: FactsSettings = FactsSettings(), screen: bool = False, mosaic: bool = False) -> PageFacts:
     """The facts of a page at once: ``facts_of`` its ``page_basis``."""
     basis = page_basis(region_id_map, region_color, labels, colors, px_per_mm)
-    return facts_of(basis, mixes, names, facts, screen)
+    return facts_of(basis, mixes, names, facts, screen, mosaic)
+
 
 
 def shown_hours(hours: tuple[float, float]) -> tuple[int, int]:
@@ -321,6 +333,16 @@ def shown_ml(ml: float) -> float:
 # here.
 def _same(text: str) -> str:
     return text
+
+
+def with_spare(tiles: int, spare_pct: float) -> int:
+    """``tiles`` and ``spare_pct`` more, rounded up: how many to have."""
+    return int(math.ceil(tiles * (1.0 + spare_pct / 100.0) - 1e-9))
+
+
+def tiles_text(tiles: int, spare_pct: float, tr: Callable[[str], str] = _same) -> str:
+    """A count of tiles with its spare: "4,012 (4,814 with 20% to spare)"."""
+    return tr("{0:,} ({1:,} with {2:g}% to spare)").format(tiles, with_spare(tiles, spare_pct), spare_pct)
 
 
 def hours_text(hours: tuple[float, float], tr: Callable[[str], str] = _same) -> str:
@@ -366,6 +388,10 @@ def legend_text(facts: PageFacts, names=(), paint: bool = True) -> str:
     coloring time on a screen) and, on ``paint`` (on paper), the paint in all, and the paints that are only mixed into
     the legend's colors (named ``names``)."""
     sentences = [f"Difficulty {difficulty_text(facts.difficulty)}."]
+    if facts.tiles:  # a mosaic: its tiles to have, not its paint or time
+        sentences.append(f"{facts.total_tiles:,} tiles in all, {with_spare(facts.total_tiles, facts.spare_pct):,} "
+                         f"with {facts.spare_pct:g}% to spare; each color's beside it.")
+        return _ascii(" ".join(sentences))
     sentences.append(f"{'Painting' if paint else 'Coloring'} time {hours_text(facts.hours)} (an estimate).")
     if paint:
         sentences.append(f"Paint {ml_text(facts.total_ml)} in all; each color's beside it.")
@@ -380,6 +406,8 @@ def swatch_ml_texts(facts: PageFacts, mixes=None, names=()) -> tuple[str, ...]:
     """Each legend color's paint as the legend prints it beside its swatch: "2.5 ml"; a paint that is also mixed into
     other colors, all of it: "7 ml in all"."""
     mixes, names = list(mixes or ()), list(names or ())
+    if facts.tiles:  # a mosaic: the tiles of each color, as many to have as with the spare
+        return tuple(f"{with_spare(n, facts.spare_pct):,} tiles" for n in facts.tiles)
     totals = dict(facts.paints)
     texts = []
     for index, ml in enumerate(facts.color_ml):
