@@ -32,7 +32,7 @@ shapes to mask with tape. Made at Beginner, where the regions are large enough f
 ## Paintings
 
 **A mosaic portrait.** Tiles are finer in a face (half the size by default), so the eyes, nose and mouth stay
-readable. Made with 4 mm tiles and a thin grout joint (8%; the default is none).
+readable. Made with 4 mm tiles.
 ![Portrait, as a mosaic](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/portrait-mosaic.jpg)
 
 **A portrait.** Face detection keeps the eyes, nose and mouth, and the skin settles into a few large tones.
@@ -43,10 +43,6 @@ darks paper tells apart and spends its colors on the face and the collar, whose 
 ![Dark portrait](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/painting-dark-portrait.jpg)
 
 ## Line art
-
-**A mosaic.** Edges: Mosaic lays tiles of about one size along the picture's edges: a
-cartoon's ink becomes a row of dark tiles, and the legend counts the tiles to buy. Made with 5 mm tiles and a thin grout joint (8%; the default is none).
-![Cartoon, as a mosaic](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/cartoon-mosaic.jpg)
 
 **A bold-line cartoon.** The ink is printed in black and the palette is the artist's own fill colors.
 ![Cartoon](https://raw.githubusercontent.com/maximshilo/tessellatum/main/docs/gallery/cartoon-line-art.jpg)
