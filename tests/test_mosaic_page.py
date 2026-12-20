@@ -148,7 +148,8 @@ def test_a_project_keeps_the_tile_and_an_older_app_refuses_it():
 def test_the_completed_version_has_grout_between_tiles_and_no_other_page_has_any():
     from tessellatum.core import painting
 
-    mosaic_page = _page(Handling(edges=MOSAIC, tile_mm=8.0))
+    assert _page(Handling(edges=MOSAIC, tile_mm=8.0)).painting.grout_px == 0, "none unless asked for"
+    mosaic_page = _page(Handling(edges=MOSAIC, tile_mm=8.0, joint_pct=12.0))
     assert mosaic_page.painting.grout_px > 0
     done = np.asarray(painting.completed(mosaic_page.painting))
     grout = (done == painting.GROUT_GRAY).all(axis=2)
@@ -211,7 +212,7 @@ def test_the_analysis_page_judges_tiles_as_tiles_not_by_the_brushs_rule():
 def test_the_vector_completed_version_strokes_the_joints_over_paints_that_merge_neighbors():
     from tessellatum.core import export, painting
 
-    mosaic_page = _page(Handling(edges=MOSAIC, tile_mm=8.0))
+    mosaic_page = _page(Handling(edges=MOSAIC, tile_mm=8.0, joint_pct=12.0))
     ops = export._grout_ops(mosaic_page.drawing, mosaic_page.painting)
     assert ops[0] == f"1 J 1 j {export._num(mosaic_page.painting.grout_px)} w {export._gray(painting.GROUT_GRAY)} G"
     assert ops.count("S") >= 1, "the page's lines, stroked"

@@ -330,7 +330,8 @@ that, not as misses:
 - **Difficulty** sets the colors only. The tile is the brush, so the tile count is the same at Beginner, Medium and
   Realistic (1,104 tiles for the brick facade at all three).
 - **Fidelity is scored on the tiles' colors, not the grout:** the grout is the cement-gray joint of the completed
-  painting (12% of the tile by default), which on screen alone adds some 8 ΔE00 to every page and is what a mosaic looks like.
+  painting, none by default (the measures were made with the joint at 12% of the tile, which on screen alone adds some
+  8 ΔE00 to every page and is what a mosaic with grout looks like).
 
 What good looks like, and what the 66 tuned cases (17 photos and paintings, the cartoons, the text pages, the flat scene,
 at A4 preview with 6 mm tiles) measured:

@@ -73,7 +73,7 @@ EDGES = (SMOOTH, STRAIGHT, MOSAIC)
 TILE_MM = 6.0
 FACE_TILE_PCT = 50.0
 # The grout between tiles, as a share of a tile's width (the prototype's 12%: 1.5 mm on a 12 mm tile, as sheet mosaic is laid).
-JOINT_PCT = 12.0
+JOINT_PCT = 0.0
 # How far a straight side may stray from the boundary it replaces, on paper, by default: a facet the size of a thumb.
 STRAIGHTNESS_MM = 3.0
 STRAIGHT_LINE_ART = "straight-line-art"

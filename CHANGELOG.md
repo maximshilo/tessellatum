@@ -4,6 +4,13 @@ All notable changes to Tessellatum are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 Each release's notes on GitHub are its section below.
 
+## [2.0.118] - 2026-12-21
+
+### Changed
+- A mosaic has no grout by default: **Grout joint** goes from 0 to 30% of the tile and starts at none, so the
+  completed painting shows the tiles side by side without the gray lines. Raise it for a joint; two tiles of one color
+  show no line between them while it is none.
+
 ## [2.0.117] - 2026-12-20
 
 ### Added
